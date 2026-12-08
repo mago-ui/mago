@@ -21,6 +21,14 @@ if [ $# -gt 0 ]; then
 	targets=("$@")
 fi
 
+# Packages whose cgo code is an optional backend: with CGO_ENABLED=0 the
+# library switches to a pure-Go path, which step 2 builds and vets.
+#   purego/internal/cgo: purego's real-cgo mode; without cgo it uses its own
+#   internal/fakecgo to call dlopen'ed code.
+allowed_cgo=(
+	github.com/ebitengine/purego/internal/cgo
+)
+
 failed=0
 for target in "${targets[@]}"; do
 	goos=${target%/*}
@@ -31,7 +39,8 @@ for target in "${targets[@]}"; do
 	# any `import "C"` shows up in CgoFiles. The standard library is excluded:
 	# it always has a pure-Go fallback (net, os/user, runtime/cgo).
 	cgo_pkgs=$(CGO_ENABLED=1 GOOS=$goos GOARCH=$goarch go list -deps -test \
-		-f '{{if and (not .Standard) (or .CgoFiles .CFiles .CXXFiles .MFiles .SwigFiles)}}{{.ImportPath}}{{end}}' ./...)
+		-f '{{if and (not .Standard) (or .CgoFiles .CFiles .CXXFiles .MFiles .SwigFiles)}}{{.ImportPath}}{{end}}' ./... |
+		grep -vxF -f <(printf '%s\n' "${allowed_cgo[@]}") || true)
 	if [ -n "$cgo_pkgs" ]; then
 		echo "error: packages using cgo for $goos/$goarch:" >&2
 		echo "$cgo_pkgs" | sed 's/^/  /' >&2
