@@ -28,12 +28,17 @@ type options struct {
 	height  int
 	timeout time.Duration
 	backend string
+	scene   string // grid (spike 1.1) or m3 (spike 1.3)
+	full    bool   // m3: redraw everything every frame
 }
 
 // stats are reported by the backend on exit.
 type stats struct {
 	frames   int
 	duration time.Duration
+	render   time.Duration // time spent drawing frames
+	present  time.Duration // time spent copying and sending them
+	pixels   int64         // damaged pixels sent
 }
 
 func main() {
@@ -43,6 +48,8 @@ func main() {
 	flag.IntVar(&o.height, "h", 400, "logical height")
 	flag.DurationVar(&o.timeout, "timeout", 0, "close automatically after this duration (0 = wait for the user)")
 	flag.StringVar(&o.backend, "backend", "auto", "backend: auto, "+backendNames)
+	flag.StringVar(&o.scene, "scene", "grid", "grid (spike 1.1 test pattern) or m3 (spike 1.3 software renderer, Linux)")
+	flag.BoolVar(&o.full, "full", false, "m3: redraw the whole frame every time (worst case)")
 	flag.Parse()
 	log.SetFlags(log.Lmicroseconds)
 
@@ -53,6 +60,11 @@ func main() {
 	if st.duration > 0 {
 		log.Printf("done: %d frames in %v (%.1f fps)", st.frames, st.duration.Round(time.Millisecond),
 			float64(st.frames)/st.duration.Seconds())
+		if st.frames > 0 && st.render > 0 {
+			n := time.Duration(st.frames)
+			log.Printf("per frame: render %v, present %v, %d damaged px", (st.render / n).Round(time.Microsecond),
+				(st.present / n).Round(time.Microsecond), st.pixels/int64(st.frames))
+		}
 	}
 	os.Exit(0)
 }

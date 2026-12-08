@@ -91,8 +91,12 @@ func runX11(o options) (stats, error) {
 	ticker := time.NewTicker(time.Second / 60)
 	defer ticker.Stop()
 
-	img := image.NewRGBA(image.Rect(0, 0, pw, ph))
-	buf := make([]byte, 0, pw*ph*4)
+	rend, err := newRenderer(o)
+	if err != nil {
+		return stats{}, err
+	}
+	w, h := pw, ph
+	var tmp, frame []byte
 	start := time.Now()
 	var st stats
 	mapped, verified := false, false
@@ -114,10 +118,12 @@ func runX11(o options) (stats, error) {
 			case xproto.UnmapNotifyEvent:
 				mapped = false
 			case xproto.ConfigureNotifyEvent:
-				if int(e.Width) != img.Rect.Dx() || int(e.Height) != img.Rect.Dy() {
-					img = image.NewRGBA(image.Rect(0, 0, int(e.Width), int(e.Height)))
+				if int(e.Width) != w || int(e.Height) != h {
+					w, h = int(e.Width), int(e.Height)
 					eventf("resize: %s", sizeString(int(float64(e.Width)/scale), int(float64(e.Height)/scale), scale))
 				}
+			case xproto.ExposeEvent:
+				rend.Invalidate() // no backing store: the server lost the pixels
 			case xproto.ClientMessageEvent:
 				if e.Type == wmProtocols && xproto.Atom(e.Data.Data32[0]) == wmDelete {
 					eventf("close requested by window manager")
@@ -133,17 +139,27 @@ func runX11(o options) (stats, error) {
 			if !mapped {
 				continue
 			}
-			paint(img, scale, time.Since(start))
-			buf = toBGRX(buf[:0], img)
-			putImage(conn, xproto.Drawable(wid), gc, screen.RootDepth, img.Rect.Dx(), img.Rect.Dy(), buf, maxBytes)
+			if len(frame) != w*h*4 {
+				frame = make([]byte, w*h*4)
+				rend.Invalidate()
+			}
+			t0 := time.Now()
+			damage := rend.Render(frame, w*4, w, h, scale, time.Since(start), nil)
+			t1 := time.Now()
+			for _, r := range damage {
+				tmp = putRect(conn, xproto.Drawable(wid), gc, screen.RootDepth, r, frame, w*4, maxBytes, tmp)
+			}
+			st.render += t1.Sub(t0)
+			st.pixels += int64(area(damage))
 			// Round trip: throttles to what the server can take and surfaces errors.
 			if _, err := xproto.GetInputFocus(conn).Reply(); err != nil {
 				return st, err
 			}
+			st.present += time.Since(t1)
 			st.frames++
 			if !verified {
 				verified = true
-				if err := verifyReadback(conn, xproto.Drawable(wid), img.Rect.Dx(), img.Rect.Dy(), buf); err != nil {
+				if err := verifyReadback(conn, xproto.Drawable(wid), w, h, frame); err != nil {
 					eventf("readback: FAILED: %v", err)
 				} else {
 					eventf("readback: window pixels match the rendered frame")
@@ -153,16 +169,24 @@ func runX11(o options) (stats, error) {
 	}
 }
 
-// putImage uploads a BGRX frame in horizontal bands that fit the server's
-// maximum request size (no BIG-REQUESTS needed).
-func putImage(conn *xgb.Conn, d xproto.Drawable, gc xproto.Gcontext, depth byte, w, h int, data []byte, maxBytes int) {
+// putRect uploads rectangle r of a BGRX frame in horizontal bands that fit
+// the server's maximum request size (no BIG-REQUESTS needed). tmp is reused.
+func putRect(conn *xgb.Conn, d xproto.Drawable, gc xproto.Gcontext, depth byte, r image.Rectangle,
+	pix []byte, stride, maxBytes int, tmp []byte) []byte {
 	const header = 24
-	rows := max(1, (maxBytes-header)/(w*4))
-	for y := 0; y < h; y += rows {
-		n := min(rows, h-y)
-		xproto.PutImage(conn, xproto.ImageFormatZPixmap, d, gc, uint16(w), uint16(n), 0, int16(y), 0, depth,
-			data[y*w*4:(y+n)*w*4])
+	rowBytes := r.Dx() * 4
+	rows := max(1, (maxBytes-header)/rowBytes)
+	for y := r.Min.Y; y < r.Max.Y; y += rows {
+		n := min(rows, r.Max.Y-y)
+		tmp = tmp[:0]
+		for yy := y; yy < y+n; yy++ {
+			o := yy*stride + r.Min.X*4
+			tmp = append(tmp, pix[o:o+rowBytes]...)
+		}
+		xproto.PutImage(conn, xproto.ImageFormatZPixmap, d, gc, uint16(r.Dx()), uint16(n),
+			int16(r.Min.X), int16(y), 0, depth, tmp)
 	}
+	return tmp
 }
 
 // verifyReadback reads a block from the middle of the window and compares
@@ -184,17 +208,6 @@ func verifyReadback(conn *xgb.Conn, d xproto.Drawable, w, h int, frame []byte) e
 		}
 	}
 	return nil
-}
-
-func toBGRX(dst []byte, img *image.RGBA) []byte {
-	w, h := img.Rect.Dx(), img.Rect.Dy()
-	for y := range h {
-		row := img.Pix[y*img.Stride : y*img.Stride+w*4]
-		for x := 0; x < len(row); x += 4 {
-			dst = append(dst, row[x+2], row[x+1], row[x], 0xFF)
-		}
-	}
-	return dst
 }
 
 func hasZPixmap32(setup *xproto.SetupInfo, depth byte) bool {

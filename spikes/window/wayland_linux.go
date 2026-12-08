@@ -157,8 +157,9 @@ func (c *wlConn) readLoop(out chan<- wlMsg, errs chan<- error) {
 // --- shared-memory buffers -----------------------------------------------------
 
 type shmBuffer struct {
-	id   uint32
-	busy bool
+	id    uint32
+	busy  bool
+	stale []image.Rectangle // regions changed since this buffer was last filled
 }
 
 type shmPool struct {
@@ -167,6 +168,7 @@ type shmPool struct {
 	mem          []byte
 	w, h, stride int
 	bufs         [2]shmBuffer
+	last         int // index of the buffer holding the newest frame, -1 if none
 }
 
 const wlShmFormatXRGB8888 = 1
@@ -187,7 +189,10 @@ func (c *wlConn) newPool(shm uint32, w, h int) (*shmPool, error) {
 		unix.Close(fd)
 		return nil, err
 	}
-	p := &shmPool{fd: fd, mem: mem, w: w, h: h, stride: stride}
+	p := &shmPool{fd: fd, mem: mem, w: w, h: h, stride: stride, last: -1}
+	for i := range p.bufs {
+		p.bufs[i].stale = []image.Rectangle{image.Rect(0, 0, w, h)}
+	}
 	p.id = c.newObject(1, nil)
 	if err := c.send(shm, 0, p.id, wlFD(fd), size); err != nil { // wl_shm.create_pool
 		return nil, err
@@ -414,7 +419,10 @@ func runWayland(o options) (stats, error) {
 	c.send(surface, 6) // commit: ask for the first configure
 
 	var pool *shmPool
-	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	rend, err := newRenderer(o)
+	if err != nil {
+		return stats{}, err
+	}
 	start := time.Now()
 	var st stats
 	var timeout <-chan time.Time
@@ -438,7 +446,6 @@ func runWayland(o options) (stats, error) {
 			if pool, err = c.newPool(shm, pw, ph); err != nil {
 				return err
 			}
-			img = image.NewRGBA(image.Rect(0, 0, pw, ph))
 		}
 		var buf *shmBuffer
 		var off int
@@ -451,11 +458,29 @@ func runWayland(o options) (stats, error) {
 		if buf == nil {
 			return nil // both buffers still held by the compositor; skip
 		}
-		paint(img, s, time.Since(start))
-		dst := pool.mem[off : off+pool.stride*ph]
-		for i := 0; i < len(img.Pix); i += 4 { // RGBA → XRGB8888 little-endian (B, G, R, X)
-			dst[i], dst[i+1], dst[i+2], dst[i+3] = img.Pix[i+2], img.Pix[i+1], img.Pix[i], 0xFF
+		t0 := time.Now()
+		mem := pool.mem[off : off+pool.stride*ph]
+		stale := buf.stale
+		if last := pool.last; last >= 0 && &pool.bufs[last] != buf {
+			// Bring this buffer up to date from the last frame shown: a copy
+			// is far cheaper than redrawing those regions.
+			src := pool.mem[last*pool.stride*ph : (last+1)*pool.stride*ph]
+			for _, r := range stale {
+				for y := r.Min.Y; y < r.Max.Y; y++ {
+					o := y*pool.stride + r.Min.X*4
+					copy(mem[o:o+r.Dx()*4], src[o:o+r.Dx()*4])
+				}
+			}
+			stale = nil
 		}
+		damage := rend.Render(mem, pool.stride, pw, ph, s, time.Since(start), stale)
+		st.render += time.Since(t0)
+		st.pixels += int64(area(damage))
+		for i := range pool.bufs {
+			pool.bufs[i].stale = mergeDamage(pool.bufs[i].stale, damage, 8)
+		}
+		buf.stale = buf.stale[:0]
+		pool.last = off / (pool.stride * ph)
 		buf.busy = true
 		c.send(surface, 1, buf.id, 0, 0) // attach
 		if viewport != 0 && fracScale > 0 {
@@ -464,7 +489,9 @@ func runWayland(o options) (stats, error) {
 		} else {
 			c.send(surface, 8, intScale) // set_buffer_scale
 		}
-		c.send(surface, 9, 0, 0, pw, ph) // damage_buffer (v4)
+		for _, r := range damage {
+			c.send(surface, 9, r.Min.X, r.Min.Y, r.Dx(), r.Dy()) // damage_buffer (v4)
+		}
 		frameReady = false
 		cb := c.newObject(1, func(op uint16, _ *wlReader) { frameReady = true })
 		c.send(surface, 3, cb) // frame
