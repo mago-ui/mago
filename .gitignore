@@ -1,0 +1,7 @@
+/dist/
+/bin/
+*.exe
+*.test
+*.out
+/mago
+.idea/
