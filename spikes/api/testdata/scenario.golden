@@ -1,0 +1,154 @@
+== start
+column
+  segmented "Раздел" [Задачи] Настройки
+  column
+    row
+      textfield "Новая задача" value=""
+      filled-button "Добавить" disabled
+    segmented "Фильтр" [Все] Активные Готовые
+    column
+    text "Осталось: 0"
+
+== two tasks added
+column
+  segmented "Раздел" [Задачи] Настройки
+  column
+    row
+      textfield "Новая задача" value=""
+      filled-button "Добавить" disabled
+    segmented "Фильтр" [Все] Активные Готовые
+    column
+      row
+        checkbox "Купить молоко" off
+        icon-button "Удалить «Купить молоко»"
+      row
+        checkbox "Позвонить маме" off
+        icon-button "Удалить «Позвонить маме»"
+    text "Осталось: 2"
+
+== first done
+column
+  segmented "Раздел" [Задачи] Настройки
+  column
+    row
+      textfield "Новая задача" value=""
+      filled-button "Добавить" disabled
+    segmented "Фильтр" [Все] Активные Готовые
+    column
+      row
+        checkbox "Купить молоко" on
+        icon-button "Удалить «Купить молоко»"
+      row
+        checkbox "Позвонить маме" off
+        icon-button "Удалить «Позвонить маме»"
+    text "Осталось: 1"
+    text-button "Очистить готовые"
+
+== filter active
+column
+  segmented "Раздел" [Задачи] Настройки
+  column
+    row
+      textfield "Новая задача" value=""
+      filled-button "Добавить" disabled
+    segmented "Фильтр" Все [Активные] Готовые
+    column
+      row
+        checkbox "Позвонить маме" off
+        icon-button "Удалить «Позвонить маме»"
+    text "Осталось: 1"
+    text-button "Очистить готовые"
+
+== list emptied
+column
+  segmented "Раздел" [Задачи] Настройки
+  column
+    row
+      textfield "Новая задача" value=""
+      filled-button "Добавить" disabled
+    segmented "Фильтр" [Все] Активные Готовые
+    column
+    text "Осталось: 0"
+
+== settings
+column
+  segmented "Раздел" Задачи [Настройки]
+  column
+    textfield "Имя" value="Гофер"
+    segmented "Тема" [Системная] Светлая Тёмная
+    switch "Уведомления на почту" off
+    slider "Размер шрифта" 14 [12..20]
+    row
+      filled-button "Сохранить" disabled
+      text-button "Сбросить" disabled
+    text "Все изменения сохранены"
+
+== name invalid
+column
+  segmented "Раздел" Задачи [Настройки]
+  column
+    textfield "Имя" value="  " error="Введите имя"
+    segmented "Тема" [Системная] Светлая Тёмная
+    switch "Уведомления на почту" off
+    slider "Размер шрифта" 14 [12..20]
+    row
+      filled-button "Сохранить" disabled
+      text-button "Сбросить"
+    text "Есть несохранённые изменения"
+
+== email required
+column
+  segmented "Раздел" Задачи [Настройки]
+  column
+    textfield "Имя" value="Ада"
+    segmented "Тема" [Системная] Светлая Тёмная
+    switch "Уведомления на почту" on
+    textfield "Email" value="" error="Нужен адрес вида name@example.com"
+    slider "Размер шрифта" 14 [12..20]
+    row
+      filled-button "Сохранить" disabled
+      text-button "Сбросить"
+    text "Есть несохранённые изменения"
+
+== saved
+column
+  segmented "Раздел" Задачи [Настройки]
+  column
+    textfield "Имя" value="Ада"
+    segmented "Тема" Системная Светлая [Тёмная]
+    switch "Уведомления на почту" on
+    textfield "Email" value="ada@example.com"
+    slider "Размер шрифта" 14 [12..20]
+    row
+      filled-button "Сохранить" disabled
+      text-button "Сбросить" disabled
+    text "Все изменения сохранены"
+
+== reset
+column
+  segmented "Раздел" Задачи [Настройки]
+  column
+    textfield "Имя" value="Ада"
+    segmented "Тема" Системная Светлая [Тёмная]
+    switch "Уведомления на почту" on
+    textfield "Email" value="ada@example.com"
+    slider "Размер шрифта" 14 [12..20]
+    row
+      filled-button "Сохранить" disabled
+      text-button "Сбросить" disabled
+    text "Все изменения сохранены"
+
+== back to tasks
+column
+  segmented "Раздел" [Задачи] Настройки
+  column
+    row
+      textfield "Новая задача" value=""
+      filled-button "Добавить" disabled
+    segmented "Фильтр" [Все] Активные Готовые
+    column
+      row
+        checkbox "После вкладок" off
+        icon-button "Удалить «После вкладок»"
+    text "Осталось: 1"
+
