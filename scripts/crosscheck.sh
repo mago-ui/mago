@@ -4,9 +4,10 @@
 #   2. `go build` and `go vet` pass with CGO_ENABLED=0.
 #
 # Usage: scripts/crosscheck.sh [goos/goarch ...]   (default: all targets below)
+#        MODULE=spikes scripts/crosscheck.sh       (check a nested module)
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../${MODULE:-.}"
 
 targets=(
 	windows/amd64
