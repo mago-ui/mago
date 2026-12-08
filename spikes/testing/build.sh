@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Builds out/dist/mago-spikes-{windows,macos}.zip: step 1 spike binaries for
+# amd64 and arm64, the run-all script and the instructions as README.txt.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+rm -rf out/dist
+for os in windows darwin; do
+  name=$([ $os = darwin ] && echo macos || echo windows)
+  ext=$([ $os = windows ] && echo .exe || true)
+  root=out/dist/mago-spikes-$name
+  for arch in amd64 arm64; do
+    dir=$root/bin/$arch
+    mkdir -p "$dir"
+    for p in window text raster/cmd/rastershot; do
+      CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "$dir/$(basename $p)$ext" ./$p
+    done
+    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go test -c -trimpath -o "$dir/raster.test$ext" ./raster
+  done
+  cp TESTING-WINDOWS-MACOS.md "$root/README.txt"
+  if [ $os = windows ]; then
+    cp testing/run-all.cmd "$root/"
+  else
+    cp testing/run-all.sh "$root/"
+    chmod +x "$root/run-all.sh" "$root"/bin/*/*
+  fi
+  (cd out/dist && rm -f "mago-spikes-$name.zip" && zip -qr "mago-spikes-$name.zip" "mago-spikes-$name")
+done
+ls -la out/dist/*.zip
