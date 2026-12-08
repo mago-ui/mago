@@ -1,3 +1,3 @@
-module github.com/mago-dev/mago
+module github.com/mago-ui/mago
 
 go 1.27

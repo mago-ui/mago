@@ -38,14 +38,14 @@ mago/
 
 ## Шаг 0. Фундамент репозитория (1 неделя)
 
-- `go.mod`: путь модуля `github.com/<org>/mago` вместо `mago` (до проверки имени по чек-листу из plan.md).
+- `go.mod`: путь модуля `github.com/mago-ui/mago` вместо `mago` (до проверки имени по чек-листу из plan.md).
 - CI-матрица GitHub Actions: `windows-latest`, `macos-latest`, `ubuntu-latest`. Каждая сборка с `CGO_ENABLED=0`. Плюс кросс-сборка всех `GOOS/GOARCH` с Linux-раннера.
 - Линтеры (`golangci-lint`), `go vet`, `govulncheck`.
 - Правило в CI: если в дереве зависимостей появился `import "C"`, сборка падает.
 
 **Готово, когда:** пустое приложение собирается на всех трёх ОС и кросс-компилируется с одной машины.
 
-**Статус:** сделано локально, CI пока отключён. Модуль временно называется `github.com/mago-dev/mago`. После выбора организации путь меняется одной заменой во всех файлах. Что есть:
+**Статус:** сделано локально, CI пока отключён. Модуль: `github.com/mago-ui/mago`, приватный репозиторий в организации `mago-ui`. Что есть:
 
 - `cmd/mago` — заготовка CLI (`version`, `help`, остальные команды пока заглушки);
 - CI-workflow (сборка, vet и тесты на трёх ОС, кросс-проверка, `golangci-lint`, `govulncheck`) временно убран, вернуть из коммита `c6a29ba`;
@@ -148,9 +148,9 @@ package main
 
 import (
     "fmt"
-    "github.com/<org>/mago/app"
-    "github.com/<org>/mago/m3"
-    "github.com/<org>/mago/ui"
+    "github.com/mago-ui/mago/app"
+    "github.com/mago-ui/mago/m3"
+    "github.com/mago-ui/mago/ui"
 )
 
 func main() {
@@ -265,6 +265,6 @@ Mago Studio, маркетплейс, стабильный Web и mobile, Enterpr
 
 ## Что делать на этой неделе
 
-1. Шаг 0: перевести репозиторий на `github.com/<org>/mago`, поднять CI-матрицу с проверкой `CGO_ENABLED=0`.
+1. Шаг 0: перевести репозиторий на `github.com/mago-ui/mago`, поднять CI-матрицу с проверкой `CGO_ENABLED=0`.
 2. Начать прототипы 1.1 (окно на Win32 и Cocoa) и 1.4 (текст) — у них самая высокая неопределённость.
 3. Набросать 2–3 варианта API для шага 1.6 и составить список вопросов для интервью.
