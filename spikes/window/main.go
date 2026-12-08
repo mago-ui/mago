@@ -30,6 +30,7 @@ type options struct {
 	backend string
 	scene   string // grid (spike 1.1) or m3 (spike 1.3)
 	full    bool   // m3: redraw everything every frame
+	ibus    string // ime: auto, session or private
 }
 
 // stats are reported by the backend on exit.
@@ -48,12 +49,16 @@ func main() {
 	flag.IntVar(&o.height, "h", 400, "logical height")
 	flag.DurationVar(&o.timeout, "timeout", 0, "close automatically after this duration (0 = wait for the user)")
 	flag.StringVar(&o.backend, "backend", "auto", "backend: auto, "+backendNames)
-	flag.StringVar(&o.scene, "scene", "grid", "grid (spike 1.1 test pattern) or m3 (spike 1.3 software renderer, Linux)")
+	flag.StringVar(&o.scene, "scene", "grid", "grid (spike 1.1 test pattern), m3 (spike 1.3 software renderer) or ime (spike 1.5 input method); m3 and ime: Linux")
 	flag.BoolVar(&o.full, "full", false, "m3: redraw the whole frame every time (worst case)")
+	flag.StringVar(&o.ibus, "ibus", "auto", "ime: auto (session IBus, else a private daemon), session or private")
 	flag.Parse()
 	log.SetFlags(log.Lmicroseconds)
 
 	st, err := run(o)
+	for _, c := range cleanups {
+		c()
+	}
 	if err != nil {
 		log.Fatalf("error: %v", err)
 	}

@@ -22,7 +22,20 @@ type renderer interface {
 	Invalidate()
 }
 
+// extraScenes are platform-specific scenes registered by init functions.
+var extraScenes = map[string]func(options) (renderer, error){}
+
+// cleanups run before the process exits.
+var cleanups []func()
+
 func newRenderer(o options) (renderer, error) {
+	if mk := extraScenes[o.scene]; mk != nil {
+		r, err := mk(o)
+		if c, ok := r.(interface{ Close() }); ok && err == nil {
+			cleanups = append(cleanups, c.Close)
+		}
+		return r, err
+	}
 	if o.scene == "m3" {
 		return &rasterRenderer{fullEveryFrame: o.full, workers: runtime.GOMAXPROCS(0)}, nil
 	}

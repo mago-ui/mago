@@ -338,6 +338,43 @@ func runWayland(o options) (stats, error) {
 		return stats{}, err
 	}
 	decoMgr := optional(bind("zxdg_decoration_manager_v1", 1, 1, nil))
+	rend, err := newRenderer(o)
+	if err != nil {
+		return stats{}, err
+	}
+	// Keyboard input for scenes that take it (spike 1.5). The keymap fd
+	// is dropped by readLoop: keys are mapped with a fixed US layout.
+	if kh, ok := rend.(keyHandler); ok {
+		var seat, keyboard uint32
+		var mods uint32
+		pressed := map[uint32]bool{}
+		seat = optional(bind("wl_seat", 1, 5, func(op uint16, r *wlReader) {
+			if op == 0 && r.uint()&2 != 0 && keyboard == 0 { // capabilities: keyboard
+				keyboard = c.newObject(c.versions[seat], func(op uint16, r *wlReader) {
+					switch op {
+					case 1: // enter(serial, surface, keys)
+						kh.Focus(true)
+					case 2: // leave(serial, surface)
+						for k := range pressed {
+							kh.Key(k, false, mods)
+						}
+						clear(pressed)
+						kh.Focus(false)
+					case 3: // key(serial, time, key, state)
+						r.uint()
+						r.uint()
+						key, state := r.uint(), r.uint()
+						pressed[key] = state == 1
+						kh.Key(key, state == 1, mods)
+					case 4: // modifiers(serial, depressed, latched, locked, group)
+						r.uint()
+						mods = r.uint() | r.uint()
+					}
+				})
+				c.send(seat, 1, keyboard) // get_keyboard
+			}
+		}))
+	}
 	fracMgr := optional(bind("wp_fractional_scale_manager_v1", 1, 1, nil))
 	viewporter := optional(bind("wp_viewporter", 1, 1, nil))
 	eventf("wayland: compositor v%d, xdg_wm_base v%d, %d globals", c.versions[compositor], c.versions[wmBase], len(globals))
@@ -419,10 +456,6 @@ func runWayland(o options) (stats, error) {
 	c.send(surface, 6) // commit: ask for the first configure
 
 	var pool *shmPool
-	rend, err := newRenderer(o)
-	if err != nil {
-		return stats{}, err
-	}
 	start := time.Now()
 	var st stats
 	var timeout <-chan time.Time
