@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -56,6 +58,9 @@ var (
 	procImmGetCompositionString = imm32.NewProc("ImmGetCompositionStringW")
 	procImmSetCompositionWindow = imm32.NewProc("ImmSetCompositionWindow")
 	procImmSetCandidateWindow   = imm32.NewProc("ImmSetCandidateWindow")
+	procImmGetOpenStatus        = imm32.NewProc("ImmGetOpenStatus")
+	procImmGetConversionStatus  = imm32.NewProc("ImmGetConversionStatus")
+	procGetKeyboardLayout       = user32.NewProc("GetKeyboardLayout")
 )
 
 const (
@@ -81,6 +86,10 @@ const (
 	wmImeEndComposition   = 0x010E
 	wmImeComposition      = 0x010F
 	wmImeSetContext       = 0x0281
+	wmImeNotify           = 0x0282
+	wmImeRequest          = 0x0288
+	wmInputLangChange     = 0x0051
+	vkProcessKey          = 0xE5
 	iscShowUICompWindow   = 0x80000000
 	gcsCompStr            = 0x0008
 	gcsCursorPos          = 0x0080
@@ -169,6 +178,7 @@ type win32Window struct {
 	st      stats
 	quitErr error
 	closing bool // DestroyWindow called; WM_QUIT is on its way
+	watch   watchdog
 	sizing  sizeMoveStats
 }
 
@@ -310,6 +320,8 @@ func (w *win32Window) checkTimeout(hwnd uintptr) bool {
 }
 
 func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
+	w.watch.enter(uint32(msg))
+	defer w.watch.leave()
 	switch msg {
 	case wmPaint:
 		w.paint(hwnd)
@@ -360,10 +372,22 @@ func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		}
 	case wmImeSetContext:
 		if w.ime != nil { // the field draws the preedit itself: hide the IME's composition window
+			eventf("ime: WM_IME_SETCONTEXT active=%d lParam=0x%X", wParam, lParam)
 			lParam &^= iscShowUICompWindow
+		}
+	case wmInputLangChange:
+		eventf("input language: HKL 0x%X (lang 0x%04X)", lParam, lParam&0xFFFF)
+	case wmImeNotify:
+		if w.ime != nil {
+			eventf("ime: WM_IME_NOTIFY 0x%X 0x%X", wParam, lParam)
+		}
+	case wmImeRequest:
+		if w.ime != nil {
+			eventf("ime: WM_IME_REQUEST 0x%X (not handled)", wParam)
 		}
 	case wmImeStartComposition:
 		if w.ime != nil {
+			eventf("ime: start composition")
 			w.placeIME(hwnd)
 			return 0 // no default composition window
 		}
@@ -374,16 +398,22 @@ func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		}
 	case wmImeEndComposition:
 		if w.ime != nil {
+			eventf("ime: end composition")
 			w.ime.SetPreedit("", 0)
 			return 0
 		}
 	case wmChar:
 		if w.ime != nil {
+			eventf("char: U+%04X", wParam)
 			w.char(uint16(wParam))
 			return 0
 		}
 	case wmKeyDown:
-		eventf("key down: vk 0x%02X", wParam)
+		if w.ime != nil {
+			eventf("key down: vk 0x%02X, %s", wParam, imeState(hwnd))
+		} else {
+			eventf("key down: vk 0x%02X", wParam)
+		}
 	case wmLButtonDown:
 		eventf("left button at %d,%d", int16(lParam&0xFFFF), int16(lParam>>16&0xFFFF))
 	case wmClose:
@@ -467,6 +497,7 @@ func (w *win32Window) composition(hwnd, lParam uintptr) {
 			eventf("ime: commit %q", s)
 		}
 	}
+	eventf("ime: composition flags 0x%X", lParam)
 	if lParam&gcsCompStr != 0 {
 		s := read(gcsCompStr)
 		cur := 0
@@ -475,6 +506,7 @@ func (w *win32Window) composition(hwnd, lParam uintptr) {
 			cur = runesInUTF16Prefix(s, int(int32(r)))
 		}
 		w.ime.SetPreedit(s, cur)
+		eventf("ime: preedit %q cursor %d", s, cur)
 	} else if lParam&gcsResultStr != 0 {
 		w.ime.SetPreedit("", 0)
 	}
@@ -498,5 +530,62 @@ func (w *win32Window) char(c uint16) {
 		}
 	default:
 		w.ime.Commit(string(rune(c)))
+	}
+}
+
+// imeState describes the keyboard layout and the IME's open/conversion
+// state for the log: with the Japanese IME on, keys arrive as VK_PROCESSKEY.
+func imeState(hwnd uintptr) string {
+	hkl, _, _ := procGetKeyboardLayout.Call(0)
+	himc, _, _ := procImmGetContext.Call(hwnd)
+	if himc == 0 {
+		return fmt.Sprintf("HKL 0x%X, no input context", hkl)
+	}
+	defer procImmReleaseContext.Call(hwnd, himc)
+	open, _, _ := procImmGetOpenStatus.Call(himc)
+	var conv, sent uint32
+	procImmGetConversionStatus.Call(himc, uintptr(unsafe.Pointer(&conv)), uintptr(unsafe.Pointer(&sent)))
+	return fmt.Sprintf("HKL 0x%X, ime open %d, conversion 0x%X", hkl, open, conv)
+}
+
+// watchdog logs when the window thread is inside a message and has not
+// dispatched another one for 500 ms (a hang shows up in the log with the message that
+// caused it) and when it gets out again.
+type watchdog struct {
+	once  sync.Once
+	depth atomic.Int32
+	msg   atomic.Uint32
+	since atomic.Int64 // unix nanos when the outermost message started
+}
+
+// Nested messages count as progress: the modal move/resize loop and the
+// IME's own loops run inside one outer message but keep dispatching.
+func (d *watchdog) enter(msg uint32) {
+	d.once.Do(func() { go d.run() })
+	d.depth.Add(1)
+	d.msg.Store(msg)
+	d.since.Store(time.Now().UnixNano())
+}
+
+func (d *watchdog) leave() {
+	if d.depth.Add(-1) == 0 {
+		d.since.Store(0)
+	} else {
+		d.since.Store(time.Now().UnixNano())
+	}
+}
+
+func (d *watchdog) run() {
+	var reported int64
+	for range time.Tick(100 * time.Millisecond) {
+		since := d.since.Load()
+		switch {
+		case since != 0 && reported != since && time.Since(time.Unix(0, since)) > 500*time.Millisecond:
+			reported = since
+			eventf("watchdog: window thread stuck in message 0x%04X for >500 ms", d.msg.Load())
+		case reported != 0 && since != reported:
+			eventf("watchdog: window thread free again")
+			reported = 0
+		}
 	}
 }
