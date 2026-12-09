@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -83,10 +84,7 @@ func main() {
 	}
 	// An explicit fallback chain: fontscan's automatic fallback picks the first
 	// font covering a rune (Droid, Symbola, monospace CJK), which looks wrong.
-	fm.SetQuery(fontscan.Query{Families: []string{
-		"Roboto", "Noto Sans", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans Thai",
-		"Noto Sans CJK SC", "Noto Color Emoji", "sans-serif",
-	}})
+	fm.SetQuery(fontscan.Query{Families: fallbackChain[runtime.GOOS]})
 	log.Printf("font index: %v", time.Since(t0).Round(time.Millisecond))
 
 	for _, s := range samples {
@@ -101,6 +99,26 @@ func main() {
 				strings.Join(stats.fonts, ", "), time.Since(t).Round(time.Millisecond))
 		}
 	}
+}
+
+// fallbackChain lists, per OS, the UI font first and then one font per
+// script, in the order fontscan should try them. Without it fontscan falls
+// back to whatever covers a rune first: Verdana for Latin and MS Gothic for
+// Chinese on Windows 10. Han is Simplified Chinese first, as on Linux; picking
+// by the text's language is a separate step (ADR 0005).
+var fallbackChain = map[string][]string{
+	"linux": {
+		"Roboto", "Noto Sans", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans Thai",
+		"Noto Sans CJK SC", "Noto Color Emoji", "sans-serif",
+	},
+	"windows": {
+		"Segoe UI", "Nirmala UI", "Leelawadee UI", "Microsoft YaHei UI", "Microsoft YaHei",
+		"Yu Gothic UI", "Malgun Gothic", "Segoe UI Emoji", "Segoe UI Symbol", "sans-serif",
+	},
+	"darwin": {
+		"Helvetica Neue", "Geeza Pro", "Kohinoor Devanagari", "Thonburi", "PingFang SC",
+		"Hiragino Sans", "Apple SD Gothic Neo", "Apple Color Emoji", "sans-serif",
+	},
 }
 
 type stats struct {

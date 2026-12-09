@@ -137,6 +137,13 @@ func (ctx *colrCtx) render(p tables.PaintTable, m aff) *layer {
 		for _, c := range children {
 			composite(out, ctx.render(c, m), tables.CompositeSrcOver)
 		}
+	case tables.PaintColrLayersResolved:
+		// COLRv0 (Segoe UI Emoji on Windows 10, Apple's old fonts): a stack
+		// of outlines, each filled with one palette color.
+		for _, ly := range p {
+			layer := tables.PaintGlyph{GlyphID: uint16(ly.GlyphID), Paint: tables.PaintSolid{PaletteIndex: ly.PaletteIndex, Alpha: 1 << 14}}
+			composite(out, ctx.render(layer, m), tables.CompositeSrcOver)
+		}
 	case tables.PaintSolid:
 		ctx.fillSolid(out, p.PaletteIndex, f214(p.Alpha))
 	case tables.PaintVarSolid:

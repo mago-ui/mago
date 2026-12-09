@@ -29,7 +29,6 @@ var (
 	procDefWindowProcW                = user32.NewProc("DefWindowProcW")
 	procDestroyWindow                 = user32.NewProc("DestroyWindow")
 	procShowWindow                    = user32.NewProc("ShowWindow")
-	procGetMessageW                   = user32.NewProc("GetMessageW")
 	procTranslateMessage              = user32.NewProc("TranslateMessage")
 	procDispatchMessageW              = user32.NewProc("DispatchMessageW")
 	procPostQuitMessage               = user32.NewProc("PostQuitMessage")
@@ -37,6 +36,12 @@ var (
 	procEndPaint                      = user32.NewProc("EndPaint")
 	procInvalidateRect                = user32.NewProc("InvalidateRect")
 	procSetTimer                      = user32.NewProc("SetTimer")
+	procKillTimer                     = user32.NewProc("KillTimer")
+	procPeekMessageW                  = user32.NewProc("PeekMessageW")
+	procUpdateWindow                  = user32.NewProc("UpdateWindow")
+	procIsIconic                      = user32.NewProc("IsIconic")
+	procWaitMessage                   = user32.NewProc("WaitMessage")
+	procDwmFlush                      = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmFlush")
 	procLoadCursorW                   = user32.NewProc("LoadCursorW")
 	procGetClientRect                 = user32.NewProc("GetClientRect")
 	procSetWindowPos                  = user32.NewProc("SetWindowPos")
@@ -54,18 +59,22 @@ var (
 )
 
 const (
-	wmDestroy     = 0x0002
-	wmSize        = 0x0005
-	wmPaint       = 0x000F
-	wmClose       = 0x0010
-	wmEraseBkgnd  = 0x0014
-	wmKeyDown     = 0x0100
-	wmTimer       = 0x0113
-	wmLButtonDown = 0x0201
-	wmDpiChanged  = 0x02E0
-	wmSetFocus    = 0x0007
-	wmKillFocus   = 0x0008
-	wmChar        = 0x0102
+	wmDestroy       = 0x0002
+	wmSize          = 0x0005
+	wmPaint         = 0x000F
+	wmClose         = 0x0010
+	wmEraseBkgnd    = 0x0014
+	wmKeyDown       = 0x0100
+	wmTimer         = 0x0113
+	wmQuit          = 0x0012
+	wmEnterSizeMove = 0x0231
+	wmExitSizeMove  = 0x0232
+	pmRemove        = 0x0001
+	wmLButtonDown   = 0x0201
+	wmDpiChanged    = 0x02E0
+	wmSetFocus      = 0x0007
+	wmKillFocus     = 0x0008
+	wmChar          = 0x0102
 
 	// IMM32 (spike 1.5)
 	wmImeStartComposition = 0x010D
@@ -159,6 +168,7 @@ type win32Window struct {
 	start   time.Time
 	st      stats
 	quitErr error
+	closing bool // DestroyWindow called; WM_QUIT is on its way
 }
 
 // compositionForm and candidateForm are COMPOSITIONFORM and CANDIDATEFORM.
@@ -235,21 +245,58 @@ func run(o options) (stats, error) {
 	eventf("win32: dpi %d, scale %.3g", dpi, w.scale)
 
 	procShowWindow.Call(hwnd, swShow)
-	procSetTimer.Call(hwnd, 1, 16, 0) // ~60 Hz repaint; a real backend would use DwmFlush/DXGI waitable swapchain
 
+	// Frame pacing: drain messages, draw, then DwmFlush blocks until the
+	// compositor's next vsync. The first Windows test drew on SetTimer(16 ms)
+	// and got ~40 fps on a 60 Hz screen: USER timers tick at 15.6 ms, so a
+	// 16 ms timer fires every 2nd tick at best. During a move or resize
+	// Windows runs its own modal loop and this one stalls; a timer keeps
+	// frames coming then (wmEnterSizeMove/wmExitSizeMove).
 	var m winMsg
 	for {
-		r, _, err := procGetMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
-		switch int32(r) {
-		case -1:
-			return w.st, fmt.Errorf("GetMessageW: %w", err)
-		case 0: // WM_QUIT
-			w.st.duration = time.Since(w.start)
-			return w.st, w.quitErr
+		for {
+			r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, pmRemove)
+			if r == 0 {
+				break
+			}
+			if m.message == wmQuit {
+				w.st.duration = time.Since(w.start)
+				return w.st, w.quitErr
+			}
+			procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
+			procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
 		}
-		procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
-		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
+		if w.checkTimeout(hwnd) {
+			continue // WM_DESTROY → WM_QUIT arrives on the next drain
+		}
+		if r, _, _ := procIsIconic.Call(hwnd); r != 0 {
+			procWaitMessage.Call() // minimized: nothing to draw, don't spin
+			continue
+		}
+		w.redraw(hwnd)
+		if err := procDwmFlush.Find(); err != nil {
+			time.Sleep(16 * time.Millisecond)
+		} else if hr, _, _ := procDwmFlush.Call(); hr != 0 {
+			time.Sleep(16 * time.Millisecond) // DWM unavailable (e.g. RDP without composition)
+		}
 	}
+}
+
+// redraw redraws the window now: WM_PAINT is sent synchronously.
+func (w *win32Window) redraw(hwnd uintptr) {
+	procInvalidateRect.Call(hwnd, 0, 0)
+	procUpdateWindow.Call(hwnd)
+}
+
+// checkTimeout closes the window once -timeout has passed.
+func (w *win32Window) checkTimeout(hwnd uintptr) bool {
+	if w.o.timeout > 0 && !w.closing && time.Since(w.start) >= w.o.timeout {
+		w.closing = true
+		eventf("timeout reached, closing")
+		procDestroyWindow.Call(hwnd)
+		return true
+	}
+	return false
 }
 
 func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
@@ -271,13 +318,16 @@ func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			uintptr(suggested.right-suggested.left), uintptr(suggested.bottom-suggested.top), swpNoZOrder|swpNoActivate)
 		eventf("dpi changed: %.0f (scale %.3g)", dpi, w.scale)
 		return 0
-	case wmTimer:
-		if w.o.timeout > 0 && time.Since(w.start) >= w.o.timeout {
-			eventf("timeout reached, closing")
-			procDestroyWindow.Call(hwnd)
-			return 0
+	case wmEnterSizeMove:
+		procSetTimer.Call(hwnd, 1, 16, 0)
+		return 0
+	case wmExitSizeMove:
+		procKillTimer.Call(hwnd, 1)
+		return 0
+	case wmTimer: // only inside the modal move/resize loop
+		if !w.checkTimeout(hwnd) {
+			w.redraw(hwnd)
 		}
-		procInvalidateRect.Call(hwnd, 0, 0)
 		return 0
 	case wmSetFocus, wmKillFocus:
 		if w.ime != nil {
