@@ -104,7 +104,7 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 - запустить 1.1, 1.2 и 1.5 на macOS (и на Windows ARM64, если найдётся машина);
 - проверить `text-input-v3` на GNOME или KDE с fcitx5;
-- провести интервью по 1.6.
+- провести интервью по 1.6 ([опросник](interview-guide.md)).
 
 ---
 

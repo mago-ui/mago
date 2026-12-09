@@ -335,6 +335,15 @@ func onDevice(status uint32, device uintptr, msg string) {
 	}
 }
 
+// WGPUBackendType values.
+const (
+	backendD3D12    = 4
+	backendMetal    = 5
+	backendVulkan   = 6
+	backendOpenGL   = 7
+	backendOpenGLES = 8
+)
+
 func newGPU(win window, want string) (*gpu, error) {
 	width, height := win.pixelSize()
 	g := &gpu{width: width, height: height}
@@ -362,12 +371,19 @@ func newGPU(win window, want string) (*gpu, error) {
 	}
 	backend := uint32(0)
 	if want == "gl" { // ask wgpu for an OpenGL adapter that can present to this surface
-		backend, want, gotAdapter = 7, "", 0
+		backend, want, gotAdapter = backendOpenGL, "", 0
 	}
 	if want != "" && gotAdapter == 0 {
 		return nil, fmt.Errorf("no adapter matches %q", want)
 	}
-	if gotAdapter == 0 {
+	// Mago's default on Windows is D3D12 (ADR 0003): it ships with every
+	// Windows 10+, while wgpu's own choice was Vulkan whenever a Vulkan
+	// driver is installed. -adapter vulkan (or any adapter name) overrides.
+	if want == "" && backend == 0 && runtime.GOOS == "windows" {
+		backend = backendD3D12
+	}
+	for gotAdapter == 0 {
+		requestErr = ""
 		opts := requestAdapterOptions{featureLevel: featureLevelCore, powerPreference: powerHighPerformance,
 			backendType: backend, compatibleSurface: g.surface}
 		requestAdapter(g.instance, &opts, callbackInfo{mode: callbackModeAllowSpontaneous, callback: adapterCB})
@@ -377,6 +393,11 @@ func newGPU(win window, want string) (*gpu, error) {
 			}
 			wgpuInstanceProcessEvents(g.instance)
 		}
+		if gotAdapter != 0 || backend != backendD3D12 {
+			break
+		}
+		log.Printf("no D3D12 adapter (%s); letting wgpu choose", requestErr)
+		backend = 0
 	}
 	if gotAdapter == 0 {
 		return nil, fmt.Errorf("no adapter: %s", requestErr)
@@ -423,7 +444,7 @@ func describeAdapter(a uintptr) string {
 	if wgpuAdapterGetInfo(a, &info) != 1 {
 		return "?"
 	}
-	backends := map[uint32]string{5: "Metal", 4: "D3D12", 6: "Vulkan", 7: "OpenGL", 8: "OpenGLES"}
+	backends := map[uint32]string{backendMetal: "Metal", backendD3D12: "D3D12", backendVulkan: "Vulkan", backendOpenGL: "OpenGL", backendOpenGLES: "OpenGLES"}
 	types := map[uint32]string{1: "discrete", 2: "integrated", 3: "CPU", 4: "unknown"}
 	return fmt.Sprintf("%s (%s, %s, %s)", info.device, backends[info.backendType], types[info.adapterType], info.description)
 }

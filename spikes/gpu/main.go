@@ -31,7 +31,7 @@ func main() {
 	h := flag.Int("h", 600, "height")
 	n := flag.Int("rects", 1, "number of rectangles per frame (1 = the moving square)")
 	timeout := flag.Duration("timeout", 0, "close after this duration (0 = when the window is closed)")
-	adapter := flag.String("adapter", "", "pick the adapter whose name contains this text (default: wgpu's choice)")
+	adapter := flag.String("adapter", "", "pick the adapter whose description contains this text, e.g. vulkan, d3d12, or a GPU name; gl asks for OpenGL (default: D3D12 on Windows, else wgpu's choice)")
 	libPath := flag.String("lib", "", "path to libwgpu_native (default gpu/lib, or the embedded copy)")
 	flag.Parse()
 	log.SetFlags(log.Lmicroseconds)
