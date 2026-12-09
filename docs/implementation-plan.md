@@ -84,15 +84,15 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 - Если 1.3 даёт < 60 fps, программный рендер остаётся только для тестов и фолбэка.
 - Решения записать в `docs/adr/` (Architecture Decision Records).
 
-**Статус:** на Linux все шесть прототипов сделаны (`spikes/`, итоги — в `spikes/README.md`), решения записаны в [`docs/adr/`](adr/README.md).
+**Статус:** на Linux все шесть прототипов сделаны, на Windows 10 x64 проверены 1.1–1.5 (`spikes/`, итоги — в `spikes/README.md`), решения записаны в [`docs/adr/`](adr/README.md).
 
 | # | Итог |
 |---|---|
-| 1.1 | Окна: Linux — да; код для Windows и macOS собирается, но не запускался |
-| 1.2 | wgpu-native через purego на Linux — да ([ADR 0003](adr/0003-gpu-wgpu-native.md)). Vulkan требует системную libwayland-client ([ADR 0002](adr/0002-linux-windowing-system-libraries.md)). На старых GPU wgpu уходит на llvmpipe |
+| 1.1 | Окна: Linux и Windows — да. На Windows кадр выводится через DXGI: GDI теряет кадры при ресайзе ([ADR 0004](adr/0004-software-renderer-first-class.md)). macOS — собирается, не запускался |
+| 1.2 | wgpu-native через purego на Linux и Windows — да ([ADR 0003](adr/0003-gpu-wgpu-native.md)). Vulkan требует системную libwayland-client ([ADR 0002](adr/0002-linux-windowing-system-libraries.md)). На старых GPU wgpu уходит на llvmpipe |
 | 1.3 | Да: анимация на 1080p идёт с частотой экрана, ~1,5 мс на кадр на ноутбуке 2013 года ([ADR 0004](adr/0004-software-renderer-first-class.md)) |
 | 1.4 | Да, с оговорками: go-text плюс свой слой раскладки ([ADR 0005](adr/0005-text-go-text-own-layout.md)) |
-| 1.5 | Японский и китайский через IBus — да; `text-input-v3`, Windows, macOS — не проверены ([ADR 0006](adr/0006-ime-per-platform.md), предложено) |
+| 1.5 | Японский и китайский через IBus (Linux) и IMM32 (Windows) — да; `text-input-v3` и macOS — не проверены ([ADR 0006](adr/0006-ime-per-platform.md), предложено) |
 | 1.6 | Предварительно — обычные структуры и перестроение плюс сигналы; окончательно после интервью ([ADR 0007](adr/0007-api-plain-structs-rebuild.md), предложено) |
 
 Ответы на точки решения:
@@ -102,7 +102,7 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 Перед шагом 2 осталось:
 
-- запустить 1.1, 1.2 и 1.5 на Windows и macOS;
+- запустить 1.1, 1.2 и 1.5 на macOS (и на Windows ARM64, если найдётся машина);
 - проверить `text-input-v3` на GNOME или KDE с fcitx5;
 - провести интервью по 1.6.
 

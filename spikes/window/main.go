@@ -53,7 +53,7 @@ func main() {
 	flag.StringVar(&o.scene, "scene", "grid", "grid (spike 1.1 test pattern), m3 (spike 1.3 software renderer) or ime (spike 1.5 input method); m3 and ime: Linux")
 	flag.BoolVar(&o.full, "full", false, "m3: redraw the whole frame every time (worst case)")
 	flag.StringVar(&o.ibus, "ibus", "auto", "ime: auto (session IBus, else a private daemon), session or private")
-	flag.StringVar(&o.present, "present", "paint", "win32: paint (StretchDIBits in WM_PAINT), dc (StretchDIBits via GetDC + GdiFlush) or dxgi (D3D11 flip-model swap chain)")
+	flag.StringVar(&o.present, "present", "dxgi", "win32: dxgi (D3D11 flip-model swap chain), paint (GDI StretchDIBits in WM_PAINT) or dc (GDI via GetDC + GdiFlush); GDI loses frames during live resize")
 	flag.Parse()
 	log.SetFlags(log.Lmicroseconds)
 

@@ -320,13 +320,14 @@ type sizeMoveStats struct {
 	blitFails     int // w.blitFails when the loop started
 }
 
-// redraw draws a frame and puts it on screen now. -present paint goes
-// through WM_PAINT (InvalidateRect + UpdateWindow send it synchronously);
-// -present dc blits through GetDC outside WM_PAINT and flushes GDI. The
-// third Windows run showed paint-mode frames not reaching the screen
-// while the window size stayed the same (white IME window at start, the
-// square stopping while the resize border is held still), so both exist
-// to compare.
+// redraw draws a frame and puts it on screen now. -present dxgi (the
+// default) goes through a DXGI swap chain (present_dxgi_windows.go).
+// The GDI modes stay for comparison: paint goes through WM_PAINT
+// (InvalidateRect + UpdateWindow send it synchronously), dc blits through
+// GetDC outside WM_PAINT and flushes GDI. On Windows 10 both GDI modes
+// lost frames: StretchDIBits copied nothing for 16% of frames during live
+// resize (the square froze) and the IME window stayed white until the
+// first resize. DXGI lost none.
 func (w *win32Window) redraw(hwnd uintptr) {
 	if w.o.present == "dxgi" {
 		if w.render(hwnd) {
