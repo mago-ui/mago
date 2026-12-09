@@ -1,8 +1,10 @@
 package main
 
-// Spike 1.5 scene: a text field fed by an input method through IBus.
+// Spike 1.5 scene: a text field fed by an input method through IBus, or
+// on Wayland through the compositor's text-input-v3 (textinput_linux.go).
 //
-//	go run ./window -scene ime          # F1 English, F2 Japanese (anthy), F3 Chinese (libpinyin)
+//	go run ./window -scene ime          # text-input-v3 on Wayland if offered, else IBus
+//	go run ./window -scene ime -im ibus # F1 English, F2 Japanese (anthy), F3 Chinese (libpinyin)
 //
 // Keys go to IBus first; what it does not consume is handled by the field.
 // The context has the LookupTable capability, so the candidates come to the
@@ -45,6 +47,13 @@ func newIMERenderer(o options) (*imeRenderer, error) {
 		return nil, err
 	}
 	r := &imeRenderer{imeField: f}
+	if o.textInput {
+		// The compositor's input method is used (text-input_linux.go):
+		// keys it does not consume arrive as ordinary keyboard events.
+		f.status = "text-input-v3: жду фокус окна…"
+		eventf("ime: using Wayland text-input-v3")
+		return r, nil
+	}
 	go r.connect(o.ibus)
 	return r, nil
 }
@@ -172,6 +181,10 @@ func (r *imeRenderer) Key(code uint32, pressed bool, mods uint32) {
 		}
 	}
 	if pressed {
+		if ctx == nil {
+			// text-input-v3: the input method passed this key on.
+			eventf("ime: key %d (keysym %#x) not consumed by the input method", code, sym)
+		}
 		r.mu.Lock()
 		r.applyKey(sym)
 		r.dirty = true
@@ -243,6 +256,7 @@ func keysym(code uint32, shift bool) uint32 {
 
 func (r *imeRenderer) Close() {
 	r.mu.Lock()
+	eventf("ime: field text on close: %q", r.text)
 	d := r.daemon
 	r.mu.Unlock()
 	if d != nil {

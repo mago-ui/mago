@@ -98,6 +98,18 @@ func (r *imeField) Backspace() {
 	})
 }
 
+// DeleteAround removes bytes around the caret. The caret is at the end of
+// the text, so only before counts; it is widened to a rune boundary.
+func (r *imeField) DeleteAround(before, _ int) {
+	r.edit(func() {
+		cut := max(len(r.text)-before, 0)
+		for cut > 0 && !utf8.RuneStart(r.text[cut]) {
+			cut--
+		}
+		r.text = r.text[:cut]
+	})
+}
+
 func (r *imeField) Clear()             { r.edit(func() { r.text = "" }) }
 func (r *imeField) SetFocused(in bool) { r.edit(func() { r.focused = in }) }
 func (r *imeField) SetStatus(s string) { r.edit(func() { r.status = s }) }

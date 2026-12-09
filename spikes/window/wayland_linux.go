@@ -338,14 +338,24 @@ func runWayland(o options) (stats, error) {
 		return stats{}, err
 	}
 	decoMgr := optional(bind("zxdg_decoration_manager_v1", 1, 1, nil))
+	if o.scene == "ime" && o.im != "ibus" {
+		if _, ok := globals["zwp_text_input_manager_v3"]; ok {
+			o.textInput = true
+		} else if o.im == "text-input" {
+			return stats{}, fmt.Errorf("compositor lacks zwp_text_input_manager_v3")
+		} else {
+			eventf("wayland: no text-input-v3, using IBus")
+		}
+	}
 	rend, err := newRenderer(o)
 	if err != nil {
 		return stats{}, err
 	}
 	// Keyboard input for scenes that take it (spike 1.5). The keymap fd
 	// is dropped by readLoop: keys are mapped with a fixed US layout.
+	var seat uint32
 	if kh, ok := rend.(keyHandler); ok {
-		var seat, keyboard uint32
+		var keyboard uint32
 		var mods uint32
 		pressed := map[uint32]bool{}
 		seat = optional(bind("wl_seat", 1, 5, func(op uint16, r *wlReader) {
@@ -374,6 +384,16 @@ func runWayland(o options) (stats, error) {
 				c.send(seat, 1, keyboard) // get_keyboard
 			}
 		}))
+	}
+	var textIn *textInputV3
+	if field, ok := rend.(textInputTarget); ok && o.textInput && seat != 0 {
+		// Version 1 is enough: v2 adds actions and input panel requests.
+		if mgr := optional(bind("zwp_text_input_manager_v3", 1, 1, nil)); mgr != 0 {
+			textIn = &textInputV3{field: field}
+			id := c.newObject(1, textIn.handle)
+			textIn.send = func(op uint16, args ...any) error { return c.send(id, op, args...) }
+			c.send(mgr, 1, id, seat) // get_text_input
+		}
 	}
 	fracMgr := optional(bind("wp_fractional_scale_manager_v1", 1, 1, nil))
 	viewporter := optional(bind("wp_viewporter", 1, 1, nil))
@@ -524,6 +544,9 @@ func runWayland(o options) (stats, error) {
 		}
 		for _, r := range damage {
 			c.send(surface, 9, r.Min.X, r.Min.Y, r.Dx(), r.Dy()) // damage_buffer (v4)
+		}
+		if textIn != nil {
+			textIn.frameDrawn(s)
 		}
 		frameReady = false
 		cb := c.newObject(1, func(op uint16, _ *wlReader) { frameReady = true })

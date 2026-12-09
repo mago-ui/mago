@@ -31,7 +31,11 @@ type options struct {
 	scene   string // grid (spike 1.1) or m3 (spike 1.3)
 	full    bool   // m3: redraw everything every frame
 	ibus    string // ime: auto, session or private
-	present string // win32: paint or dc
+	im      string // ime on Wayland: auto, text-input or ibus
+	// textInput is set by the Wayland backend when the ime scene uses
+	// text-input-v3 instead of IBus.
+	textInput bool
+	present   string // win32: paint or dc
 }
 
 // stats are reported by the backend on exit.
@@ -53,6 +57,7 @@ func main() {
 	flag.StringVar(&o.scene, "scene", "grid", "grid (spike 1.1 test pattern), m3 (spike 1.3 software renderer) or ime (spike 1.5 input method); m3 and ime: Linux")
 	flag.BoolVar(&o.full, "full", false, "m3: redraw the whole frame every time (worst case)")
 	flag.StringVar(&o.ibus, "ibus", "auto", "ime: auto (session IBus, else a private daemon), session or private")
+	flag.StringVar(&o.im, "im", "auto", "ime on Wayland: auto (text-input-v3 if the compositor has it, else IBus), text-input or ibus")
 	flag.StringVar(&o.present, "present", "dxgi", "win32: dxgi (D3D11 flip-model swap chain), paint (GDI StretchDIBits in WM_PAINT) or dc (GDI via GetDC + GdiFlush); GDI loses frames during live resize")
 	flag.Parse()
 	log.SetFlags(log.Lmicroseconds)
