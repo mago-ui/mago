@@ -1,4 +1,4 @@
-//go:build linux && !wgpuembed
+//go:build !wgpuembed
 
 package main
 

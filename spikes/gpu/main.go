@@ -1,12 +1,13 @@
 // Spike 1.2: can we drive the GPU through wgpu-native without cgo?
 //
-// wgpu-native is loaded with purego (dlopen), optionally embedded in the
-// binary and unpacked to the user cache (-tags wgpuembed). The window comes
-// from the system libwayland-client, also through purego. Each frame clears
-// the surface and draws scissored rectangles; one of them moves, so dropped
-// frames are visible.
+// wgpu-native is loaded with purego (dlopen; LoadLibrary on Windows),
+// optionally embedded in the binary and unpacked to the user cache
+// (-tags wgpuembed). The window comes from the system: libwayland-client
+// through purego on Linux, user32 on Windows, AppKit + CAMetalLayer on macOS.
+// Each frame clears the surface and draws scissored rectangles; one of them
+// moves, so dropped frames are visible.
 //
-//	gpu/fetch.sh                                    # download wgpu-native into gpu/lib
+//	gpu/fetch.sh [goos/goarch]                      # download wgpu-native into gpu/lib/<goos>_<goarch>
 //	go run ./gpu                                    # one animated rectangle
 //	go run ./gpu -rects 2000 -timeout 10s           # 2000 rectangles = 4000 calls/frame through purego
 //	go build -tags wgpuembed -o out/gpu ./gpu       # single binary with the library inside
@@ -21,8 +22,11 @@ import (
 	"time"
 )
 
+// The window system and the GPU driver are used from one OS thread; on macOS
+// it must be the main thread, so the lock happens before main runs.
+func init() { runtime.LockOSThread() }
+
 func main() {
-	runtime.LockOSThread() // libwayland and the GPU driver are used from one OS thread
 	w := flag.Int("w", 960, "width")
 	h := flag.Int("h", 600, "height")
 	n := flag.Int("rects", 1, "number of rectangles per frame (1 = the moving square)")
@@ -44,16 +48,16 @@ func main() {
 	log.Printf("wgpu-native: %s%s in %v", from, embedded, time.Since(start).Round(time.Microsecond))
 	bindWGPU(lib)
 
-	win, err := openWayland("Mago — 1.2 GPU через wgpu без cgo", *w, *h)
+	win, err := openWindow("Mago — 1.2 GPU через wgpu без cgo", *w, *h)
 	if err != nil {
 		log.Fatal(err)
 	}
-	g, err := newGPU(win.display, win.surface, win.width, win.height, *adapter)
+	g, err := newGPU(win, *adapter)
 	if err != nil {
 		log.Fatal(err)
 	}
 	log.Printf("adapter: %s", g.info)
-	log.Printf("surface: format 0x%X, %dx%d, decorations %s", g.format, g.width, g.height, win.decorations)
+	log.Printf("surface: format 0x%X, %dx%d px, %s", g.format, g.width, g.height, win.describe())
 
 	var deadline <-chan time.Time
 	if *timeout > 0 {
@@ -72,15 +76,18 @@ func main() {
 		if err := win.poll(); err != nil {
 			log.Fatal(err)
 		}
-		if win.closed {
+		if win.shouldClose() {
 			log.Printf("close requested")
 			report(frames, time.Since(loopStart), first, g, *n)
 			return
 		}
-		if win.resized {
-			win.resized = false
-			g.configure(win.width, win.height)
-			log.Printf("resize: %dx%d", win.width, win.height)
+		if pw, ph := win.pixelSize(); pw == 0 || ph == 0 { // minimized: nothing to present
+			time.Sleep(16 * time.Millisecond)
+			continue
+		}
+		if win.takeResize() {
+			g.configure(win.pixelSize())
+			log.Printf("resize: %dx%d px", g.width, g.height)
 		}
 		rects = layout(rects[:0], *n, g.width, g.height, time.Since(loopStart).Seconds())
 		reconf, err := g.frame(0xFEF7FF, rects)

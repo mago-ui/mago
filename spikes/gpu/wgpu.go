@@ -1,5 +1,3 @@
-//go:build linux
-
 package main
 
 // Minimal wgpu-native (webgpu.h of v29) bindings through purego: enough to
@@ -20,6 +18,8 @@ import (
 
 const (
 	sTypeShaderSourceWGSL          = 0x02
+	sTypeSurfaceSourceMetalLayer   = 0x04
+	sTypeSurfaceSourceWindowsHWND  = 0x05
 	sTypeSurfaceSourceWaylandSurf  = 0x07
 	callbackModeAllowSpontaneous   = 0x03
 	requestStatusSuccess           = 0x01
@@ -79,6 +79,16 @@ type chainedStruct struct {
 type surfaceSourceWayland struct {
 	chain            chainedStruct
 	display, surface uintptr
+}
+
+type surfaceSourceHWND struct {
+	chain           chainedStruct
+	hinstance, hwnd uintptr
+}
+
+type surfaceSourceMetalLayer struct {
+	chain chainedStruct
+	layer uintptr
 }
 
 type surfaceDescriptor struct {
@@ -228,10 +238,8 @@ type renderPipelineDescriptor struct {
 var (
 	wgpuCreateInstance                  func(desc uintptr) uintptr
 	wgpuInstanceCreateSurface           func(inst uintptr, desc *surfaceDescriptor) uintptr
-	wgpuInstanceRequestAdapter          func(inst uintptr, opts *requestAdapterOptions, cb callbackInfo) uint64
 	wgpuInstanceProcessEvents           func(inst uintptr)
 	wgpuInstanceEnumerateAdapters       func(inst uintptr, opts uintptr, out *uintptr) uintptr
-	wgpuAdapterRequestDevice            func(adapter uintptr, desc uintptr, cb callbackInfo) uint64
 	wgpuAdapterGetInfo                  func(adapter uintptr, info *adapterInfo) uint32
 	wgpuDeviceGetQueue                  func(device uintptr) uintptr
 	wgpuSurfaceGetCapabilities          func(surface, adapter uintptr, caps *surfaceCapabilities) uint32
@@ -261,15 +269,14 @@ var (
 var fnSetScissorRect, fnDraw uintptr
 
 func bindWGPU(lib uintptr) {
-	fnSetScissorRect, _ = purego.Dlsym(lib, "wgpuRenderPassEncoderSetScissorRect")
-	fnDraw, _ = purego.Dlsym(lib, "wgpuRenderPassEncoderDraw")
+	fnSetScissorRect = symbol(lib, "wgpuRenderPassEncoderSetScissorRect")
+	fnDraw = symbol(lib, "wgpuRenderPassEncoderDraw")
 	r := func(fptr any, name string) { purego.RegisterLibFunc(fptr, lib, name) }
 	r(&wgpuCreateInstance, "wgpuCreateInstance")
 	r(&wgpuInstanceCreateSurface, "wgpuInstanceCreateSurface")
-	r(&wgpuInstanceRequestAdapter, "wgpuInstanceRequestAdapter")
 	r(&wgpuInstanceProcessEvents, "wgpuInstanceProcessEvents")
 	r(&wgpuInstanceEnumerateAdapters, "wgpuInstanceEnumerateAdapters")
-	r(&wgpuAdapterRequestDevice, "wgpuAdapterRequestDevice")
+	bindRequests(r)
 	r(&wgpuAdapterGetInfo, "wgpuAdapterGetInfo")
 	r(&wgpuDeviceGetQueue, "wgpuDeviceGetQueue")
 	r(&wgpuSurfaceGetCapabilities, "wgpuSurfaceGetCapabilities")
@@ -305,38 +312,39 @@ type gpu struct {
 	calls                                               int           // wgpu calls made while encoding
 }
 
-// The callbacks get WGPUStringView by value. On SysV amd64 and AAPCS64 a
-// 16-byte struct of two integers travels in two registers, exactly like two
-// uintptr arguments, so it is declared that way (on Windows x64 it would be a
-// pointer instead).
+// Results of the adapter and device requests, set by the callbacks in
+// wgpu_cb_*.go (their signatures depend on the C ABI).
 var (
 	gotAdapter, gotDevice uintptr
 	requestErr            string
-	adapterCB             = purego.NewCallback(func(status uint32, adapter uintptr, msg *byte, msgLen, _, _ uintptr) {
-		if status == requestStatusSuccess {
-			gotAdapter = adapter
-		} else {
-			requestErr = stringView{msg, msgLen}.String()
-		}
-	})
-	deviceCB = purego.NewCallback(func(status uint32, device uintptr, msg *byte, msgLen, _, _ uintptr) {
-		if status == requestStatusSuccess {
-			gotDevice = device
-		} else {
-			requestErr = stringView{msg, msgLen}.String()
-		}
-	})
 )
 
-func newGPU(display, wlSurface uintptr, width, height int, want string) (*gpu, error) {
+func onAdapter(status uint32, adapter uintptr, msg string) {
+	if status == requestStatusSuccess {
+		gotAdapter = adapter
+	} else {
+		requestErr = msg
+	}
+}
+
+func onDevice(status uint32, device uintptr, msg string) {
+	if status == requestStatusSuccess {
+		gotDevice = device
+	} else {
+		requestErr = msg
+	}
+}
+
+func newGPU(win window, want string) (*gpu, error) {
+	width, height := win.pixelSize()
 	g := &gpu{width: width, height: height}
 	if g.instance = wgpuCreateInstance(0); g.instance == 0 {
 		return nil, fmt.Errorf("wgpuCreateInstance failed")
 	}
-	src := surfaceSourceWayland{chain: chainedStruct{sType: sTypeSurfaceSourceWaylandSurf}, display: display, surface: wlSurface}
-	desc := surfaceDescriptor{next: uintptr(unsafe.Pointer(&src)), label: sv("")}
+	// The OS-specific WGPUSurfaceSource* struct, owned by the window.
+	desc := surfaceDescriptor{next: uintptr(win.surfaceSource()), label: sv("")}
 	g.surface = wgpuInstanceCreateSurface(g.instance, &desc)
-	runtime.KeepAlive(&src)
+	runtime.KeepAlive(win)
 	if g.surface == 0 {
 		return nil, fmt.Errorf("wgpuInstanceCreateSurface failed")
 	}
@@ -362,7 +370,7 @@ func newGPU(display, wlSurface uintptr, width, height int, want string) (*gpu, e
 	if gotAdapter == 0 {
 		opts := requestAdapterOptions{featureLevel: featureLevelCore, powerPreference: powerHighPerformance,
 			backendType: backend, compatibleSurface: g.surface}
-		wgpuInstanceRequestAdapter(g.instance, &opts, callbackInfo{mode: callbackModeAllowSpontaneous, callback: adapterCB})
+		requestAdapter(g.instance, &opts, callbackInfo{mode: callbackModeAllowSpontaneous, callback: adapterCB})
 		for range 1000 {
 			if gotAdapter != 0 || requestErr != "" {
 				break
@@ -376,7 +384,7 @@ func newGPU(display, wlSurface uintptr, width, height int, want string) (*gpu, e
 	g.adapter = gotAdapter
 	g.info = describeAdapter(g.adapter)
 
-	wgpuAdapterRequestDevice(g.adapter, 0, callbackInfo{mode: callbackModeAllowSpontaneous, callback: deviceCB})
+	requestDevice(g.adapter, callbackInfo{mode: callbackModeAllowSpontaneous, callback: deviceCB})
 	for range 1000 {
 		if gotDevice != 0 || requestErr != "" {
 			break

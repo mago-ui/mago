@@ -165,6 +165,24 @@ type waylandWindow struct {
 	resized, closed  bool
 	configured       bool
 	decorations      string
+	src              surfaceSourceWayland
+}
+
+func openWindow(title string, w, h int) (window, error) { return openWayland(title, w, h) }
+
+func (w *waylandWindow) pixelSize() (int, int) { return w.width, w.height } // scale 1 in this spike
+func (w *waylandWindow) shouldClose() bool     { return w.closed }
+func (w *waylandWindow) describe() string      { return "Wayland, decorations " + w.decorations }
+
+func (w *waylandWindow) takeResize() bool {
+	r := w.resized
+	w.resized = false
+	return r
+}
+
+func (w *waylandWindow) surfaceSource() uintptr {
+	w.src = surfaceSourceWayland{chain: chainedStruct{sType: sTypeSurfaceSourceWaylandSurf}, display: w.display, surface: w.surface}
+	return uintptr(unsafe.Pointer(&w.src))
 }
 
 func openWayland(title string, w, h int) (*waylandWindow, error) {

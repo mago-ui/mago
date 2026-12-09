@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds out/dist/mago-spikes-{windows,macos}.zip: step 1 spike binaries for
-# amd64 and arm64, the run-all script and the instructions as README.txt.
+# amd64 and arm64 (the GPU spike with wgpu-native embedded), the run-all
+# script and the instructions as README.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf out/dist
@@ -15,6 +16,8 @@ for os in windows darwin; do
       CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "$dir/$(basename $p)$ext" ./$p
     done
     CGO_ENABLED=0 GOOS=$os GOARCH=$arch go test -c -trimpath -o "$dir/raster.test$ext" ./raster
+    [ -d "gpu/lib/${os}_${arch}" ] || gpu/fetch.sh "$os/$arch"
+    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -tags wgpuembed -o "$dir/gpu$ext" ./gpu
   done
   cp TESTING-WINDOWS-MACOS.md "$root/README.txt"
   if [ $os = windows ]; then

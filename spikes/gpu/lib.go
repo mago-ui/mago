@@ -1,5 +1,3 @@
-//go:build linux
-
 package main
 
 import (
@@ -9,8 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"unsafe"
-
-	"github.com/ebitengine/purego"
 )
 
 func libName() string {
@@ -25,19 +21,28 @@ func libName() string {
 
 // loadWGPU opens wgpu-native. With the wgpuembed build tag the library is
 // inside the binary and is written once to the user cache directory, keyed by
-// its hash, then loaded from there. Otherwise it comes from -lib or gpu/lib.
+// its CRC32 and size, then loaded from there. Otherwise it is looked up at
+// -lib, next to the executable, then in gpu/lib/<goos>_<goarch>/.
 func loadWGPU(path string) (lib uintptr, from string, err error) {
-	if len(embeddedLib) > 0 {
+	switch {
+	case len(embeddedLib) > 0:
 		if path, err = extract(embeddedLib); err != nil {
 			return 0, "", err
 		}
-	} else if path == "" {
-		path = filepath.Join("gpu", "lib", libName())
+	case path == "":
+		path = filepath.Join("gpu", "lib", runtime.GOOS+"_"+runtime.GOARCH, libName())
+		if exe, err := os.Executable(); err == nil {
+			if p := filepath.Join(filepath.Dir(exe), libName()); fileExists(p) {
+				path = p
+			}
+		}
 	}
 	abs, _ := filepath.Abs(path)
-	lib, err = purego.Dlopen(abs, purego.RTLD_NOW|purego.RTLD_LOCAL)
+	lib, err = openLibrary(abs)
 	return lib, abs, err
 }
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 func extract(data []byte) (string, error) {
 	// The key only has to tell library versions apart: CRC32-C is hardware
@@ -67,7 +72,13 @@ func extract(data []byte) (string, error) {
 	if err := tmp.Close(); err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil { // atomic: safe with concurrent starts
+	// Atomic, so concurrent first starts are safe. On Windows the target can
+	// be locked by a running copy; then that copy's file is already complete.
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		os.Remove(tmp.Name())
+		if fileExists(path) {
+			return path, nil
+		}
 		return "", fmt.Errorf("install %s: %w", path, err)
 	}
 	return path, nil

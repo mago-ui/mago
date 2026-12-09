@@ -10,7 +10,6 @@ package main
 
 import (
 	"fmt"
-	"image"
 	"math"
 	"os"
 	"runtime"
@@ -47,7 +46,9 @@ var (
 	cgContextDrawImage           func(ctx uintptr, r cgRect, img uintptr)
 )
 
-const kCGImageAlphaNoneSkipLast = 5 // RGBX, byte order = memory order
+// BGRX in memory: 32-bit little-endian words with the unused alpha first,
+// exactly the renderer's pixel format, so no conversion.
+const bitmapBGRX = 2<<12 | 6 // kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst
 
 func sel(name string) objc.SEL { return objc.RegisterName(name) }
 
@@ -59,7 +60,10 @@ type cocoaState struct {
 	o      options
 	start  time.Time
 	st     stats
-	img    *image.RGBA
+	rend   renderer
+	ime    textInput // non-nil for scenes that take text (ime)
+	frame  []byte    // BGRX
+	fw, fh int
 	view   objc.ID
 	window objc.ID
 	scale  float64
@@ -87,6 +91,15 @@ func run(o options) (stats, error) {
 	purego.RegisterLibFunc(&cgContextDrawImage, cg, "CGContextDrawImage")
 
 	state = &cocoaState{o: o, start: time.Now(), scale: 1}
+	rend, err := newRenderer(o)
+	if err != nil {
+		return stats{}, err
+	}
+	state.rend = rend
+	if ti, ok := rend.(textInput); ok {
+		state.ime = ti
+		ti.SetFocused(true)
+	}
 	if err := registerClasses(); err != nil {
 		return stats{}, err
 	}
@@ -111,6 +124,7 @@ func run(o options) (stats, error) {
 
 	window.Send(sel("center"))
 	window.Send(sel("makeKeyAndOrderFront:"), objc.ID(0))
+	window.Send(sel("makeFirstResponder:"), view)
 	app.Send(sel("activateIgnoringOtherApps:"), true)
 
 	// ~60 Hz redraw; a real backend would use CVDisplayLink/CADisplayLink.
@@ -132,7 +146,14 @@ func finish(reason string) {
 }
 
 func registerClasses() error {
-	_, err := objc.RegisterClass("MagoView", objc.GetClass("NSView"), nil, nil, []objc.MethodDef{
+	// NSTextInputClient (spike 1.5): AppKit's input context calls these while
+	// the user composes with an input method. NSRange/NSRect results are
+	// struct returns from Go callbacks, which purego supports on darwin.
+	var protocols []*objc.Protocol
+	if p := objc.GetProtocol("NSTextInputClient"); p != nil {
+		protocols = append(protocols, p)
+	}
+	methods := append(textInputMethods(), []objc.MethodDef{
 		{Cmd: sel("drawRect:"), Fn: viewDrawRect},
 		{Cmd: sel("isOpaque"), Fn: func(objc.ID, objc.SEL) bool { return true }},
 		{Cmd: sel("acceptsFirstResponder"), Fn: func(objc.ID, objc.SEL) bool { return true }},
@@ -147,14 +168,19 @@ func registerClasses() error {
 			objc.SendSuper[objc.ID](self, cmd, size)
 			eventf("resize: %s", sizeString(int(size.W), int(size.H), state.scale))
 		}},
-		{Cmd: sel("keyDown:"), Fn: func(_ objc.ID, _ objc.SEL, ev objc.ID) {
+		{Cmd: sel("keyDown:"), Fn: func(self objc.ID, _ objc.SEL, ev objc.ID) {
+			if state.ime != nil {
+				self.Send(sel("inputContext")).Send(sel("handleEvent:"), ev)
+				return
+			}
 			eventf("key down: keyCode %d", objc.Send[uint16](ev, sel("keyCode")))
 		}},
 		{Cmd: sel("mouseDown:"), Fn: func(_ objc.ID, _ objc.SEL, ev objc.ID) {
 			p := objc.Send[cgPoint](ev, sel("locationInWindow"))
 			eventf("mouse down at %.0f,%.0f", p.X, p.Y)
 		}},
-	})
+	}...)
+	_, err := objc.RegisterClass("MagoView", objc.GetClass("NSView"), protocols, nil, methods)
 	if err != nil {
 		return fmt.Errorf("register MagoView: %w", err)
 	}
@@ -187,10 +213,11 @@ func viewDrawRect(self objc.ID, _ objc.SEL, _ NSRect) {
 	if pw <= 0 || ph <= 0 {
 		return
 	}
-	if state.img == nil || state.img.Rect.Dx() != pw || state.img.Rect.Dy() != ph {
-		state.img = image.NewRGBA(image.Rect(0, 0, pw, ph))
+	if pw != state.fw || ph != state.fh {
+		state.frame, state.fw, state.fh = make([]byte, pw*ph*4), pw, ph
+		state.rend.Invalidate()
 	}
-	paint(state.img, s, time.Since(state.start))
+	state.rend.Render(state.frame, pw*4, pw, ph, s, time.Since(state.start), nil)
 
 	gctx := objc.ID(objc.GetClass("NSGraphicsContext")).Send(sel("currentContext"))
 	cgctx := uintptr(gctx.Send(sel("CGContext")))
@@ -199,10 +226,9 @@ func viewDrawRect(self objc.ID, _ objc.SEL, _ NSRect) {
 	}
 	space := cgColorSpaceCreateDeviceRGB()
 	defer cgColorSpaceRelease(space)
-	provider := cgDataProviderCreateWithData(0, unsafe.Pointer(&state.img.Pix[0]), uintptr(len(state.img.Pix)), 0)
+	provider := cgDataProviderCreateWithData(0, unsafe.Pointer(&state.frame[0]), uintptr(len(state.frame)), 0)
 	defer cgDataProviderRelease(provider)
-	img := cgImageCreate(uintptr(pw), uintptr(ph), 8, 32, uintptr(state.img.Stride), space,
-		kCGImageAlphaNoneSkipLast, provider, 0, false, 0)
+	img := cgImageCreate(uintptr(pw), uintptr(ph), 8, 32, uintptr(pw*4), space, bitmapBGRX, provider, 0, false, 0)
 	defer cgImageRelease(img)
 	// The view is not flipped, so CoreGraphics draws the image upright.
 	cgContextDrawImage(cgctx, bounds, img)

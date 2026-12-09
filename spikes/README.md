@@ -6,14 +6,29 @@
 
 | # | Вопрос | Папка | Статус |
 |---|---|---|---|
-| 1.1 | Окно без CGO на всех ОС | `window/` | **Linux: да**; Windows, macOS: код готов, не запускался |
-| 1.2 | GPU без CGO | `gpu/` | **Linux: да** (wgpu-native через purego, библиотека встроена в бинарь); Windows, macOS — не начаты. На старых GPU wgpu уходит на программный Vulkan (см. ниже) |
+| 1.1 | Окно без CGO на всех ОС | `window/` | **Linux: да**; Windows, macOS: код готов, ждёт запуска ([инструкция](TESTING-WINDOWS-MACOS.md)) |
+| 1.2 | GPU без CGO | `gpu/` | **Linux: да** (wgpu-native через purego, библиотека встроена в бинарь); Windows (HWND) и macOS (`CAMetalLayer`): код готов, ждёт запуска. На старых GPU wgpu уходит на программный Vulkan (см. ниже) |
 | 1.3 | Программный рендер на чистом Go | `raster/` | **да**: анимация на 1080p — 60 fps, ~1,5 мс на кадр (см. ниже) |
 | 1.4 | Текст | `text/` | **да, с оговорками** (см. ниже) |
-| 1.5 | IME | `ime/`, `window/ime_linux.go` | **Linux через IBus: да** (японский и китайский, свой список кандидатов у курсора, автотесты); Wayland `text-input-v3`, Windows, macOS — не начаты |
+| 1.5 | IME | `ime/`, `window/ime_*.go` | **Linux через IBus: да** (японский и китайский, свой список кандидатов у курсора, автотесты); Windows (IMM32) и macOS (`NSTextInputClient`): код готов, ждёт запуска; Wayland `text-input-v3` — не начат |
 | 1.6 | API и модель состояния | `api/` | **три варианта написаны и работают** (сигналы, перестроение, Elm); предварительно — перестроение, окончательно после интервью. Сравнение и вопросы — в [`api/README.md`](api/README.md) |
 
 ---
+
+## Windows и macOS: что написано без запуска
+
+Код для 1.2 и 1.5 на Windows и macOS собирается, но запускался только на Linux. Что в нём важно для проверки:
+
+- **1.2 GPU.**
+  - **Окна:** Win32 (HWND + HINSTANCE, Per-Monitor-V2 DPI, неблокирующий цикл сообщений) и Cocoa (layer-hosting `NSView` с `CAMetalLayer`, свой цикл `nextEventMatchingMask:`).
+  - **Обратные вызовы wgpu зависят от ABI.** На Windows x64 `WGPUStringView` приходит указателем (`wgpu_cb_windows_amd64.go`), на остальных целях — в двух регистрах. Структуры `WGPU*CallbackInfo` (40 байт) на Windows передаются явным указателем (`wgpu_req_windows.go`).
+  - **wgpu-native для Windows x64** — сборка MinGW (gnu): MSVC-сборке нужна `VCRUNTIME140.dll`, которой может не быть. Для Windows ARM64 есть только MSVC-сборка.
+  - **На macOS во время живого ресайза** AppKit крутит свой вложенный цикл, и кадры останавливаются до отпускания мыши.
+- **1.5 IME.**
+  - **Общее поле ввода** (`window/ime_field.go`) кормят три адаптера: IBus (Linux), IMM32 (`win32_windows.go`) и `NSTextInputClient` (`ime_darwin.go`).
+  - **Windows:** скрыто окно композиции IME (`ISC_SHOWUICOMPOSITIONWINDOW`), предварительный текст рисует поле, системный список кандидатов ставится к курсору через `ImmSetCandidateWindow(CFS_EXCLUDE)`.
+  - **macOS:** `NSRange`/`NSRect` возвращаются из Go-методов. Это поддержка структур в обратных вызовах purego, проверенная тестом `TestCallbackStructs` (amd64; на arm64 — тестами самого purego).
+- **Окна Win32 и Cocoa из 1.1** переведены на общий интерфейс рендера: в них работают сцены `grid`, `m3` (1.3) и `ime` (1.5).
 
 ## 1.1. Окно без CGO
 

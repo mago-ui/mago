@@ -8,7 +8,6 @@ package main
 
 import (
 	"fmt"
-	"image"
 	"math"
 	"runtime"
 	"time"
@@ -45,6 +44,13 @@ var (
 	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	procAdjustWindowRectExForDpi      = user32.NewProc("AdjustWindowRectExForDpi")
 	procStretchDIBits                 = gdi32.NewProc("StretchDIBits")
+
+	imm32                       = windows.NewLazySystemDLL("imm32.dll")
+	procImmGetContext           = imm32.NewProc("ImmGetContext")
+	procImmReleaseContext       = imm32.NewProc("ImmReleaseContext")
+	procImmGetCompositionString = imm32.NewProc("ImmGetCompositionStringW")
+	procImmSetCompositionWindow = imm32.NewProc("ImmSetCompositionWindow")
+	procImmSetCandidateWindow   = imm32.NewProc("ImmSetCandidateWindow")
 )
 
 const (
@@ -57,6 +63,21 @@ const (
 	wmTimer       = 0x0113
 	wmLButtonDown = 0x0201
 	wmDpiChanged  = 0x02E0
+	wmSetFocus    = 0x0007
+	wmKillFocus   = 0x0008
+	wmChar        = 0x0102
+
+	// IMM32 (spike 1.5)
+	wmImeStartComposition = 0x010D
+	wmImeEndComposition   = 0x010E
+	wmImeComposition      = 0x010F
+	wmImeSetContext       = 0x0281
+	iscShowUICompWindow   = 0x80000000
+	gcsCompStr            = 0x0008
+	gcsCursorPos          = 0x0080
+	gcsResultStr          = 0x0800
+	cfsPoint              = 0x0002
+	cfsExclude            = 0x0080
 
 	wsOverlappedWindow = 0x00CF0000
 	cwUseDefault       = 0x80000000
@@ -130,11 +151,28 @@ type win32Window struct {
 	o       options
 	hwnd    uintptr
 	scale   float64
-	img     *image.RGBA
-	bgra    []byte
+	rend    renderer
+	ime     textInput // non-nil for scenes that take text (ime)
+	frame   []byte    // BGRX, which is what a 32-bit BI_RGB DIB is
+	fw, fh  int
+	pending uint16 // high surrogate waiting for its pair in WM_CHAR
 	start   time.Time
 	st      stats
 	quitErr error
+}
+
+// compositionForm and candidateForm are COMPOSITIONFORM and CANDIDATEFORM.
+type compositionForm struct {
+	style uint32
+	pos   point
+	area  rect
+}
+
+type candidateForm struct {
+	index uint32
+	style uint32
+	pos   point
+	area  rect
 }
 
 func run(o options) (stats, error) {
@@ -147,6 +185,14 @@ func run(o options) (stats, error) {
 	}
 
 	w := &win32Window{o: o, scale: 1, start: time.Now()}
+	rend, err := newRenderer(o)
+	if err != nil {
+		return stats{}, err
+	}
+	w.rend = rend
+	if ti, ok := rend.(textInput); ok {
+		w.ime = ti
+	}
 	var instance windows.Handle
 	if err := windows.GetModuleHandleEx(0, nil, &instance); err != nil {
 		return stats{}, fmt.Errorf("GetModuleHandleEx: %w", err)
@@ -233,6 +279,34 @@ func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		}
 		procInvalidateRect.Call(hwnd, 0, 0)
 		return 0
+	case wmSetFocus, wmKillFocus:
+		if w.ime != nil {
+			w.ime.SetFocused(msg == wmSetFocus)
+		}
+	case wmImeSetContext:
+		if w.ime != nil { // the field draws the preedit itself: hide the IME's composition window
+			lParam &^= iscShowUICompWindow
+		}
+	case wmImeStartComposition:
+		if w.ime != nil {
+			w.placeIME(hwnd)
+			return 0 // no default composition window
+		}
+	case wmImeComposition:
+		if w.ime != nil {
+			w.composition(hwnd, lParam)
+			return 0 // handled: DefWindowProc would turn the result into WM_IME_CHAR
+		}
+	case wmImeEndComposition:
+		if w.ime != nil {
+			w.ime.SetPreedit("", 0)
+			return 0
+		}
+	case wmChar:
+		if w.ime != nil {
+			w.char(uint16(wParam))
+			return 0
+		}
 	case wmKeyDown:
 		eventf("key down: vk 0x%02X", wParam)
 	case wmLButtonDown:
@@ -260,14 +334,13 @@ func (w *win32Window) paint(hwnd uintptr) {
 	if pw <= 0 || ph <= 0 {
 		return
 	}
-	if w.img == nil || w.img.Rect.Dx() != pw || w.img.Rect.Dy() != ph {
-		w.img = image.NewRGBA(image.Rect(0, 0, pw, ph))
-		w.bgra = make([]byte, pw*ph*4)
+	if pw != w.fw || ph != w.fh {
+		w.frame, w.fw, w.fh = make([]byte, pw*ph*4), pw, ph
+		w.rend.Invalidate()
 	}
-	paint(w.img, w.scale, time.Since(w.start))
-	for i := 0; i < len(w.img.Pix); i += 4 { // RGBA → BGRA
-		w.bgra[i], w.bgra[i+1], w.bgra[i+2], w.bgra[i+3] = w.img.Pix[i+2], w.img.Pix[i+1], w.img.Pix[i], 0xFF
-	}
+	// The frame buffer persists, so only the regions the renderer reports
+	// change; the whole DIB is still blitted (simple, fine for a spike).
+	w.rend.Render(w.frame, pw*4, pw, ph, w.scale, time.Since(w.start), nil)
 	bmi := bitmapInfoHeader{
 		width:    int32(pw),
 		height:   -int32(ph), // top-down rows
@@ -276,6 +349,79 @@ func (w *win32Window) paint(hwnd uintptr) {
 	}
 	bmi.size = uint32(unsafe.Sizeof(bmi))
 	procStretchDIBits.Call(hdc, 0, 0, uintptr(pw), uintptr(ph), 0, 0, uintptr(pw), uintptr(ph),
-		uintptr(unsafe.Pointer(&w.bgra[0])), uintptr(unsafe.Pointer(&bmi)), dibRGBColors, srcCopy)
+		uintptr(unsafe.Pointer(&w.frame[0])), uintptr(unsafe.Pointer(&bmi)), dibRGBColors, srcCopy)
 	w.st.frames++
+}
+
+// placeIME puts the IME's windows at the field's caret: the composition
+// window (hidden, but some IMEs use its position) and the candidate list,
+// which must not cover the caret line (CFS_EXCLUDE).
+func (w *win32Window) placeIME(hwnd uintptr) {
+	himc, _, _ := procImmGetContext.Call(hwnd)
+	if himc == 0 {
+		return
+	}
+	defer procImmReleaseContext.Call(hwnd, himc)
+	c := w.ime.CaretRect()
+	cf := compositionForm{style: cfsPoint, pos: point{int32(c.Min.X), int32(c.Min.Y)}}
+	procImmSetCompositionWindow.Call(himc, uintptr(unsafe.Pointer(&cf)))
+	cand := candidateForm{style: cfsExclude, pos: point{int32(c.Min.X), int32(c.Max.Y)},
+		area: rect{int32(c.Min.X), int32(c.Min.Y), int32(c.Max.X), int32(c.Max.Y)}}
+	procImmSetCandidateWindow.Call(himc, uintptr(unsafe.Pointer(&cand)))
+}
+
+// composition reads the result and/or the composition string.
+func (w *win32Window) composition(hwnd, lParam uintptr) {
+	himc, _, _ := procImmGetContext.Call(hwnd)
+	if himc == 0 {
+		return
+	}
+	defer procImmReleaseContext.Call(hwnd, himc)
+	read := func(kind uintptr) string {
+		n, _, _ := procImmGetCompositionString.Call(himc, kind, 0, 0) // size in bytes
+		if int32(n) <= 0 {
+			return ""
+		}
+		buf := make([]uint16, n/2)
+		procImmGetCompositionString.Call(himc, kind, uintptr(unsafe.Pointer(&buf[0])), n)
+		return windows.UTF16ToString(buf)
+	}
+	if lParam&gcsResultStr != 0 {
+		if s := read(gcsResultStr); s != "" {
+			w.ime.Commit(s)
+			eventf("ime: commit %q", s)
+		}
+	}
+	if lParam&gcsCompStr != 0 {
+		s := read(gcsCompStr)
+		cur := 0
+		if lParam&gcsCursorPos != 0 {
+			r, _, _ := procImmGetCompositionString.Call(himc, gcsCursorPos, 0, 0) // UTF-16 offset
+			cur = runesInUTF16Prefix(s, int(int32(r)))
+		}
+		w.ime.SetPreedit(s, cur)
+	} else if lParam&gcsResultStr != 0 {
+		w.ime.SetPreedit("", 0)
+	}
+	w.placeIME(hwnd)
+}
+
+// char handles typed characters that did not go through composition.
+func (w *win32Window) char(c uint16) {
+	switch {
+	case c == 0x08:
+		w.ime.Backspace()
+	case c == 0x1B:
+		w.ime.Clear()
+	case c < 0x20:
+	case c >= 0xD800 && c < 0xDC00:
+		w.pending = c
+	case c >= 0xDC00 && c < 0xE000:
+		if w.pending != 0 {
+			w.ime.Commit(windows.UTF16ToString([]uint16{w.pending, c}))
+			w.pending = 0
+		}
+	default:
+		w.ime.Commit(string(rune(c)))
+	}
 }
