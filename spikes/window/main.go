@@ -31,6 +31,7 @@ type options struct {
 	scene   string // grid (spike 1.1) or m3 (spike 1.3)
 	full    bool   // m3: redraw everything every frame
 	ibus    string // ime: auto, session or private
+	present string // win32: paint or dc
 }
 
 // stats are reported by the backend on exit.
@@ -52,6 +53,7 @@ func main() {
 	flag.StringVar(&o.scene, "scene", "grid", "grid (spike 1.1 test pattern), m3 (spike 1.3 software renderer) or ime (spike 1.5 input method); m3 and ime: Linux")
 	flag.BoolVar(&o.full, "full", false, "m3: redraw the whole frame every time (worst case)")
 	flag.StringVar(&o.ibus, "ibus", "auto", "ime: auto (session IBus, else a private daemon), session or private")
+	flag.StringVar(&o.present, "present", "paint", "win32: paint (draw in WM_PAINT via BeginPaint) or dc (GetDC + GdiFlush outside WM_PAINT)")
 	flag.Parse()
 	log.SetFlags(log.Lmicroseconds)
 

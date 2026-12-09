@@ -51,6 +51,11 @@ var (
 	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	procAdjustWindowRectExForDpi      = user32.NewProc("AdjustWindowRectExForDpi")
 	procStretchDIBits                 = gdi32.NewProc("StretchDIBits")
+	procGdiFlush                      = gdi32.NewProc("GdiFlush")
+	procGetDC                         = user32.NewProc("GetDC")
+	procReleaseDC                     = user32.NewProc("ReleaseDC")
+	procValidateRect                  = user32.NewProc("ValidateRect")
+	procClientToScreen                = user32.NewProc("ClientToScreen")
 
 	imm32                       = windows.NewLazySystemDLL("imm32.dll")
 	procImmGetContext           = imm32.NewProc("ImmGetContext")
@@ -90,6 +95,7 @@ const (
 	wmImeRequest          = 0x0288
 	wmInputLangChange     = 0x0051
 	vkProcessKey          = 0xE5
+	imrQueryCharPosition  = 0x0006
 	iscShowUICompWindow   = 0x80000000
 	gcsCompStr            = 0x0008
 	gcsCursorPos          = 0x0080
@@ -166,20 +172,21 @@ type bitmapInfoHeader struct {
 }
 
 type win32Window struct {
-	o       options
-	hwnd    uintptr
-	scale   float64
-	rend    renderer
-	ime     textInput // non-nil for scenes that take text (ime)
-	frame   []byte    // BGRX, which is what a 32-bit BI_RGB DIB is
-	fw, fh  int
-	pending uint16 // high surrogate waiting for its pair in WM_CHAR
-	start   time.Time
-	st      stats
-	quitErr error
-	closing bool // DestroyWindow called; WM_QUIT is on its way
-	watch   watchdog
-	sizing  sizeMoveStats
+	o          options
+	hwnd       uintptr
+	scale      float64
+	rend       renderer
+	ime        textInput // non-nil for scenes that take text (ime)
+	frame      []byte    // BGRX, which is what a 32-bit BI_RGB DIB is
+	fw, fh     int
+	pending    uint16 // high surrogate waiting for its pair in WM_CHAR
+	start      time.Time
+	st         stats
+	quitErr    error
+	closing    bool // DestroyWindow called; WM_QUIT is on its way
+	watch      watchdog
+	blitFailed bool
+	sizing     sizeMoveStats
 }
 
 // compositionForm and candidateForm are COMPOSITIONFORM and CANDIDATEFORM.
@@ -302,10 +309,30 @@ type sizeMoveStats struct {
 	timer, resize int
 }
 
-// redraw redraws the window now: WM_PAINT is sent synchronously.
+// redraw draws a frame and puts it on screen now. -present paint goes
+// through WM_PAINT (InvalidateRect + UpdateWindow send it synchronously);
+// -present dc blits through GetDC outside WM_PAINT and flushes GDI. The
+// third Windows run showed paint-mode frames not reaching the screen
+// while the window size stayed the same (white IME window at start, the
+// square stopping while the resize border is held still), so both exist
+// to compare.
 func (w *win32Window) redraw(hwnd uintptr) {
-	procInvalidateRect.Call(hwnd, 0, 0)
-	procUpdateWindow.Call(hwnd)
+	if w.o.present != "dc" {
+		procInvalidateRect.Call(hwnd, 0, 0)
+		procUpdateWindow.Call(hwnd)
+		return
+	}
+	if !w.render(hwnd) {
+		return
+	}
+	hdc, _, _ := procGetDC.Call(hwnd)
+	if hdc == 0 {
+		return
+	}
+	w.blit(hdc)
+	procReleaseDC.Call(hwnd, hdc)
+	procGdiFlush.Call()
+	procValidateRect.Call(hwnd, 0) // this frame covers any pending WM_PAINT
 }
 
 // checkTimeout closes the window once -timeout has passed.
@@ -383,6 +410,10 @@ func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		}
 	case wmImeRequest:
 		if w.ime != nil {
+			if wParam == imrQueryCharPosition && lParam != 0 {
+				w.charPosition(hwnd, lParam)
+				return 1
+			}
 			eventf("ime: WM_IME_REQUEST 0x%X (not handled)", wParam)
 		}
 	case wmImeStartComposition:
@@ -432,12 +463,32 @@ func (w *win32Window) paint(hwnd uintptr) {
 	var ps paintStruct
 	hdc, _, _ := procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 	defer procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+	// In dc mode frames are drawn by redraw; WM_PAINT (window shown,
+	// uncovered) only puts the last frame back unless the size changed.
+	if w.o.present == "dc" && w.frame != nil && !w.sizeChanged(hwnd) {
+		w.blit(hdc)
+		return
+	}
+	if w.render(hwnd) {
+		w.blit(hdc)
+	}
+}
 
+// sizeChanged reports whether the client area no longer matches the frame.
+func (w *win32Window) sizeChanged(hwnd uintptr) bool {
+	var rc rect
+	procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
+	return int(rc.right-rc.left) != w.fw || int(rc.bottom-rc.top) != w.fh
+}
+
+// render draws the next frame into w.frame at the client size; false if
+// the window has no area.
+func (w *win32Window) render(hwnd uintptr) bool {
 	var rc rect
 	procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
 	pw, ph := int(rc.right-rc.left), int(rc.bottom-rc.top)
 	if pw <= 0 || ph <= 0 {
-		return
+		return false
 	}
 	if pw != w.fw || ph != w.fh {
 		w.frame, w.fw, w.fh = make([]byte, pw*ph*4), pw, ph
@@ -445,17 +496,55 @@ func (w *win32Window) paint(hwnd uintptr) {
 	}
 	// The frame buffer persists, so only the regions the renderer reports
 	// change; the whole DIB is still blitted (simple, fine for a spike).
+	t0 := time.Now()
 	w.rend.Render(w.frame, pw*4, pw, ph, w.scale, time.Since(w.start), nil)
+	if w.st.frames == 0 {
+		eventf("first frame: %dx%d px, rendered in %v, %v after start, present=%s",
+			pw, ph, time.Since(t0).Round(time.Microsecond), time.Since(w.start).Round(time.Millisecond), w.o.present)
+	}
+	w.st.frames++
+	return true
+}
+
+// blit copies w.frame to the device context.
+func (w *win32Window) blit(hdc uintptr) {
 	bmi := bitmapInfoHeader{
-		width:    int32(pw),
-		height:   -int32(ph), // top-down rows
+		width:    int32(w.fw),
+		height:   -int32(w.fh), // top-down rows
 		planes:   1,
 		bitCount: 32,
 	}
 	bmi.size = uint32(unsafe.Sizeof(bmi))
-	procStretchDIBits.Call(hdc, 0, 0, uintptr(pw), uintptr(ph), 0, 0, uintptr(pw), uintptr(ph),
+	r, _, _ := procStretchDIBits.Call(hdc, 0, 0, uintptr(w.fw), uintptr(w.fh), 0, 0, uintptr(w.fw), uintptr(w.fh),
 		uintptr(unsafe.Pointer(&w.frame[0])), uintptr(unsafe.Pointer(&bmi)), dibRGBColors, srcCopy)
-	w.st.frames++
+	if r == 0 && !w.blitFailed {
+		w.blitFailed = true
+		eventf("StretchDIBits failed (frame %dx%d)", w.fw, w.fh)
+	}
+}
+
+// charPosition answers IMR_QUERYCHARPOSITION: the IME asks where a
+// character of the composition is (screen coordinates) to place its
+// candidate window. The field knows only its caret, which is where the
+// composition being converted sits.
+func (w *win32Window) charPosition(hwnd, lParam uintptr) {
+	type imeCharPosition struct {
+		size, charPos uint32
+		pt            point
+		lineHeight    uint32
+		document      rect
+	}
+	cp := *(**imeCharPosition)(unsafe.Pointer(&lParam)) // lParam points to a struct owned by the IME
+	c := w.ime.CaretRect()
+	pt := point{int32(c.Min.X), int32(c.Min.Y)}
+	procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&pt)))
+	cp.pt, cp.lineHeight = pt, uint32(c.Dy())
+	var rc rect
+	procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
+	tl, br := point{rc.left, rc.top}, point{rc.right, rc.bottom}
+	procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&tl)))
+	procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&br)))
+	cp.document = rect{tl.x, tl.y, br.x, br.y}
 }
 
 // placeIME puts the IME's windows at the field's caret: the composition

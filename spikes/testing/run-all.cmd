@@ -26,6 +26,15 @@ pause
 %BIN%\window.exe > results\window-manual.log 2>&1
 
 echo.
+echo [2b/8] 1.1 The same window, frames drawn another way (-present dc). Please:
+echo   - watch the square right after the window opens;
+echo   - drag an edge, stop moving the mouse but keep the button pressed:
+echo     does the square keep moving?
+echo   - close it with the X button.
+pause
+%BIN%\window.exe -present dc > results\window-manual-dc.log 2>&1
+
+echo.
 echo [3/8] 1.3 Software renderer in a window: 1600x900 M3 screen, 15 seconds.
 %BIN%\window.exe -scene m3 -w 1600 -h 900 -timeout 15s > results\window-m3.log 2>&1
 
@@ -40,6 +49,13 @@ echo   Type Japanese (e.g. nihongo + Space + Enter) and Chinese (zhongwen + Spac
 echo   switching input languages with Win+Space. Then close the window.
 pause
 %BIN%\window.exe -scene ime -w 720 -h 400 > results\ime.log 2>&1
+
+echo.
+echo [5b/8] 1.5 The same field, frames drawn another way (-present dc).
+echo   Is the field visible right after the window opens? Type a few characters
+echo   in Japanese or Chinese, then close the window.
+pause
+%BIN%\window.exe -scene ime -w 720 -h 400 -present dc > results\ime-dc.log 2>&1
 
 echo.
 echo [6/8] 1.4 Text: renders sample paragraphs to PNG (a few seconds, first run indexes fonts).
