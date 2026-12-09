@@ -66,6 +66,36 @@ func main() {
 	frames, first := 0, time.Duration(0)
 	loopStart := time.Now()
 	rects := make([]rect, 0, *n)
+	drawing := false
+	draw := func() {
+		if drawing { // a present that pumps messages must not re-enter
+			return
+		}
+		drawing = true
+		defer func() { drawing = false }()
+		if win.takeResize() {
+			g.configure(win.pixelSize())
+			log.Printf("resize: %dx%d px", g.width, g.height)
+		}
+		rects = layout(rects[:0], *n, g.width, g.height, time.Since(loopStart).Seconds())
+		reconf, err := g.frame(0xFEF7FF, rects)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if reconf {
+			g.configure(g.width, g.height)
+		}
+		frames++
+		if frames == 1 {
+			first = time.Since(start)
+			log.Printf("first frame presented %v after start", first.Round(time.Millisecond))
+		}
+	}
+	win.setRedraw(func() {
+		if pw, ph := win.pixelSize(); pw > 0 && ph > 0 {
+			draw()
+		}
+	})
 	for {
 		select {
 		case <-deadline:
@@ -85,23 +115,7 @@ func main() {
 			time.Sleep(16 * time.Millisecond)
 			continue
 		}
-		if win.takeResize() {
-			g.configure(win.pixelSize())
-			log.Printf("resize: %dx%d px", g.width, g.height)
-		}
-		rects = layout(rects[:0], *n, g.width, g.height, time.Since(loopStart).Seconds())
-		reconf, err := g.frame(0xFEF7FF, rects)
-		if err != nil {
-			log.Fatal(err)
-		}
-		if reconf {
-			g.configure(g.width, g.height)
-		}
-		frames++
-		if frames == 1 {
-			first = time.Since(start)
-			log.Printf("first frame presented %v after start", first.Round(time.Millisecond))
-		}
+		draw()
 	}
 }
 

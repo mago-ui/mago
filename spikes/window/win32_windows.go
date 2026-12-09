@@ -169,6 +169,7 @@ type win32Window struct {
 	st      stats
 	quitErr error
 	closing bool // DestroyWindow called; WM_QUIT is on its way
+	sizing  sizeMoveStats
 }
 
 // compositionForm and candidateForm are COMPOSITIONFORM and CANDIDATEFORM.
@@ -282,6 +283,15 @@ func run(o options) (stats, error) {
 	}
 }
 
+// sizeMoveStats counts frames drawn inside one modal move/resize loop, to
+// tell a starved timer from missing WM_SIZE redraws in test logs.
+type sizeMoveStats struct {
+	active        bool
+	start         time.Time
+	frames        int
+	timer, resize int
+}
+
 // redraw redraws the window now: WM_PAINT is sent synchronously.
 func (w *win32Window) redraw(hwnd uintptr) {
 	procInvalidateRect.Call(hwnd, 0, 0)
@@ -309,6 +319,14 @@ func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case wmSize:
 		pw, ph := int(lParam&0xFFFF), int(lParam>>16&0xFFFF)
 		eventf("resize: %s", sizeString(int(float64(pw)/w.scale), int(float64(ph)/w.scale), w.scale))
+		// Draw now instead of waiting for WM_PAINT: inside the modal
+		// resize loop WM_PAINT and WM_TIMER are synthesized only when the
+		// queue is empty, and a fast drag keeps it full of mouse input,
+		// so the animation would freeze while the edge moves.
+		if w.sizing.active && pw > 0 && ph > 0 {
+			w.sizing.resize++
+			w.redraw(hwnd)
+		}
 		return 0
 	case wmDpiChanged:
 		dpi := float64(wParam & 0xFFFF)
@@ -319,13 +337,20 @@ func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		eventf("dpi changed: %.0f (scale %.3g)", dpi, w.scale)
 		return 0
 	case wmEnterSizeMove:
+		w.sizing = sizeMoveStats{active: true, start: time.Now(), frames: w.st.frames}
 		procSetTimer.Call(hwnd, 1, 16, 0)
 		return 0
 	case wmExitSizeMove:
 		procKillTimer.Call(hwnd, 1)
+		d := time.Since(w.sizing.start)
+		n := w.st.frames - w.sizing.frames
+		eventf("move/resize loop: %d frames in %v (%.1f fps; %d from timer, %d from resize)",
+			n, d.Round(time.Millisecond), float64(n)/d.Seconds(), w.sizing.timer, w.sizing.resize)
+		w.sizing = sizeMoveStats{}
 		return 0
 	case wmTimer: // only inside the modal move/resize loop
 		if !w.checkTimeout(hwnd) {
+			w.sizing.timer++
 			w.redraw(hwnd)
 		}
 		return 0

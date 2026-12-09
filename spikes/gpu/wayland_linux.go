@@ -174,6 +174,9 @@ func (w *waylandWindow) pixelSize() (int, int) { return w.width, w.height } // s
 func (w *waylandWindow) shouldClose() bool     { return w.closed }
 func (w *waylandWindow) describe() string      { return "Wayland, decorations " + w.decorations }
 
+// setRedraw: Wayland has no modal loops, the main loop keeps running.
+func (w *waylandWindow) setRedraw(func()) {}
+
 func (w *waylandWindow) takeResize() bool {
 	r := w.resized
 	w.resized = false

@@ -37,6 +37,7 @@ type cocoaWindow struct {
 	scale                    float64
 	closed, resized          bool
 	src                      surfaceSourceMetalLayer
+	redraw                   func()
 }
 
 var current *cocoaWindow // for the delegate callback
@@ -49,6 +50,14 @@ func openWindow(title string, w, h int) (window, error) {
 	}
 	if _, err := objc.RegisterClass("MagoGPUWindowDelegate", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
 		{Cmd: sel("windowWillClose:"), Fn: func(objc.ID, objc.SEL, objc.ID) { current.closed = true }},
+		// Live resize runs AppKit's own event loop inside sendEvent:, so
+		// poll does not return; draw from the resize notification instead.
+		{Cmd: sel("windowDidResize:"), Fn: func(objc.ID, objc.SEL, objc.ID) {
+			current.readSize()
+			if current.redraw != nil {
+				current.redraw()
+			}
+		}},
 	}); err != nil {
 		return nil, fmt.Errorf("register delegate: %w", err)
 	}
@@ -124,6 +133,8 @@ func (win *cocoaWindow) takeResize() bool {
 	win.resized = false
 	return r
 }
+
+func (win *cocoaWindow) setRedraw(f func()) { win.redraw = f }
 
 func (win *cocoaWindow) describe() string {
 	return fmt.Sprintf("Cocoa + CAMetalLayer, backingScaleFactor %.3g", win.scale)

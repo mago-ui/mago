@@ -6,7 +6,9 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"math"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -19,6 +21,8 @@ var (
 	procDefWindowProcW                = user32.NewProc("DefWindowProcW")
 	procShowWindow                    = user32.NewProc("ShowWindow")
 	procPeekMessageW                  = user32.NewProc("PeekMessageW")
+	procSetTimer                      = user32.NewProc("SetTimer")
+	procKillTimer                     = user32.NewProc("KillTimer")
 	procTranslateMessage              = user32.NewProc("TranslateMessage")
 	procDispatchMessageW              = user32.NewProc("DispatchMessageW")
 	procLoadCursorW                   = user32.NewProc("LoadCursorW")
@@ -35,6 +39,9 @@ const (
 	wmClose            = 0x0010
 	wmEraseBkgnd       = 0x0014
 	wmDpiChanged       = 0x02E0
+	wmTimer            = 0x0113
+	wmEnterSizeMove    = 0x0231
+	wmExitSizeMove     = 0x0232
 	wsOverlappedWindow = 0x00CF0000
 	cwUseDefault       = 0x80000000
 	swShow             = 5
@@ -82,6 +89,12 @@ type win32Window struct {
 	dpi             uint32
 	closed, resized bool
 	src             surfaceSourceHWND
+	redraw          func()
+	// Inside the modal move/resize loop (WM_ENTERSIZEMOVE..EXIT) poll does
+	// not return: frames come from WM_SIZE and a 16 ms timer instead.
+	sizing                bool
+	sizeStart             time.Time
+	sizeTimer, sizeResize int
 }
 
 func openWindow(title string, w, h int) (window, error) {
@@ -137,6 +150,26 @@ func (win *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	switch msg {
 	case wmSize:
 		win.readClientSize()
+		if win.sizing && win.redraw != nil {
+			win.sizeResize++
+			win.redraw()
+		}
+		return 0
+	case wmEnterSizeMove:
+		win.sizing, win.sizeStart, win.sizeTimer, win.sizeResize = true, time.Now(), 0, 0
+		procSetTimer.Call(hwnd, 1, 16, 0)
+		return 0
+	case wmExitSizeMove:
+		procKillTimer.Call(hwnd, 1)
+		win.sizing = false
+		log.Printf("move/resize loop: %v, %d frames from timer, %d from WM_SIZE",
+			time.Since(win.sizeStart).Round(time.Millisecond), win.sizeTimer, win.sizeResize)
+		return 0
+	case wmTimer:
+		if win.sizing && win.redraw != nil {
+			win.sizeTimer++
+			win.redraw()
+		}
 		return 0
 	case wmDpiChanged:
 		win.dpi = uint32(wParam & 0xFFFF)
@@ -177,6 +210,8 @@ func (win *win32Window) takeResize() bool {
 	win.resized = false
 	return r
 }
+
+func (win *win32Window) setRedraw(f func()) { win.redraw = f }
 
 func (win *win32Window) describe() string {
 	return fmt.Sprintf("Win32, dpi %d (scale %.3g)", win.dpi, float64(win.dpi)/96)
