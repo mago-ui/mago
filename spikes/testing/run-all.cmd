@@ -26,13 +26,13 @@ pause
 %BIN%\window.exe > results\window-manual.log 2>&1
 
 echo.
-echo [2b/8] 1.1 The same window, frames drawn another way (-present dc). Please:
+echo [2b/8] 1.1 The same window, frames shown through Direct3D/DXGI like the GPU window (-present dxgi). Please:
 echo   - watch the square right after the window opens;
 echo   - drag an edge, stop moving the mouse but keep the button pressed:
 echo     does the square keep moving?
 echo   - close it with the X button.
 pause
-%BIN%\window.exe -present dc > results\window-manual-dc.log 2>&1
+%BIN%\window.exe -present dxgi > results\window-manual-dxgi.log 2>&1
 
 echo.
 echo [3/8] 1.3 Software renderer in a window: 1600x900 M3 screen, 15 seconds.
@@ -51,11 +51,11 @@ pause
 %BIN%\window.exe -scene ime -w 720 -h 400 > results\ime.log 2>&1
 
 echo.
-echo [5b/8] 1.5 The same field, frames drawn another way (-present dc).
+echo [5b/8] 1.5 The same field, frames shown through Direct3D/DXGI (-present dxgi).
 echo   Is the field visible right after the window opens? Type a few characters
 echo   in Japanese or Chinese, then close the window.
 pause
-%BIN%\window.exe -scene ime -w 720 -h 400 -present dc > results\ime-dc.log 2>&1
+%BIN%\window.exe -scene ime -w 720 -h 400 -present dxgi > results\ime-dxgi.log 2>&1
 
 echo.
 echo [6/8] 1.4 Text: renders sample paragraphs to PNG (a few seconds, first run indexes fonts).

@@ -172,21 +172,23 @@ type bitmapInfoHeader struct {
 }
 
 type win32Window struct {
-	o          options
-	hwnd       uintptr
-	scale      float64
-	rend       renderer
-	ime        textInput // non-nil for scenes that take text (ime)
-	frame      []byte    // BGRX, which is what a 32-bit BI_RGB DIB is
-	fw, fh     int
-	pending    uint16 // high surrogate waiting for its pair in WM_CHAR
-	start      time.Time
-	st         stats
-	quitErr    error
-	closing    bool // DestroyWindow called; WM_QUIT is on its way
-	watch      watchdog
-	blitFailed bool
-	sizing     sizeMoveStats
+	o         options
+	hwnd      uintptr
+	scale     float64
+	rend      renderer
+	ime       textInput // non-nil for scenes that take text (ime)
+	frame     []byte    // BGRX, which is what a 32-bit BI_RGB DIB is
+	fw, fh    int
+	pending   uint16 // high surrogate waiting for its pair in WM_CHAR
+	start     time.Time
+	st        stats
+	quitErr   error
+	closing   bool // DestroyWindow called; WM_QUIT is on its way
+	watch     watchdog
+	blitFails int // StretchDIBits calls that copied nothing
+	dx        *dxgiPresenter
+	dxFailed  bool
+	sizing    sizeMoveStats
 }
 
 // compositionForm and candidateForm are COMPOSITIONFORM and CANDIDATEFORM.
@@ -279,6 +281,12 @@ func run(o options) (stats, error) {
 			}
 			if m.message == wmQuit {
 				w.st.duration = time.Since(w.start)
+				if w.blitFails > 0 {
+					eventf("StretchDIBits copied nothing %d times in %d frames", w.blitFails, w.st.frames)
+				}
+				if w.dx != nil {
+					w.dx.close()
+				}
 				return w.st, w.quitErr
 			}
 			procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
@@ -292,7 +300,9 @@ func run(o options) (stats, error) {
 			continue
 		}
 		w.redraw(hwnd)
-		if err := procDwmFlush.Find(); err != nil {
+		if w.dx != nil {
+			// Present(1) already waited for vsync.
+		} else if err := procDwmFlush.Find(); err != nil {
 			time.Sleep(16 * time.Millisecond)
 		} else if hr, _, _ := procDwmFlush.Call(); hr != 0 {
 			time.Sleep(16 * time.Millisecond) // DWM unavailable (e.g. RDP without composition)
@@ -307,6 +317,7 @@ type sizeMoveStats struct {
 	start         time.Time
 	frames        int
 	timer, resize int
+	blitFails     int // w.blitFails when the loop started
 }
 
 // redraw draws a frame and puts it on screen now. -present paint goes
@@ -317,6 +328,13 @@ type sizeMoveStats struct {
 // square stopping while the resize border is held still), so both exist
 // to compare.
 func (w *win32Window) redraw(hwnd uintptr) {
+	if w.o.present == "dxgi" {
+		if w.render(hwnd) {
+			w.presentDXGI(hwnd)
+			procValidateRect.Call(hwnd, 0)
+		}
+		return
+	}
 	if w.o.present != "dc" {
 		procInvalidateRect.Call(hwnd, 0, 0)
 		procUpdateWindow.Call(hwnd)
@@ -376,15 +394,15 @@ func (w *win32Window) wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		eventf("dpi changed: %.0f (scale %.3g)", dpi, w.scale)
 		return 0
 	case wmEnterSizeMove:
-		w.sizing = sizeMoveStats{active: true, start: time.Now(), frames: w.st.frames}
+		w.sizing = sizeMoveStats{active: true, start: time.Now(), frames: w.st.frames, blitFails: w.blitFails}
 		procSetTimer.Call(hwnd, 1, 16, 0)
 		return 0
 	case wmExitSizeMove:
 		procKillTimer.Call(hwnd, 1)
 		d := time.Since(w.sizing.start)
 		n := w.st.frames - w.sizing.frames
-		eventf("move/resize loop: %d frames in %v (%.1f fps; %d from timer, %d from resize)",
-			n, d.Round(time.Millisecond), float64(n)/d.Seconds(), w.sizing.timer, w.sizing.resize)
+		eventf("move/resize loop: %d frames in %v (%.1f fps; %d from timer, %d from resize; %d blits copied nothing)",
+			n, d.Round(time.Millisecond), float64(n)/d.Seconds(), w.sizing.timer, w.sizing.resize, w.blitFails-w.sizing.blitFails)
 		w.sizing = sizeMoveStats{}
 		return 0
 	case wmTimer: // only inside the modal move/resize loop
@@ -465,12 +483,45 @@ func (w *win32Window) paint(hwnd uintptr) {
 	defer procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 	// In dc mode frames are drawn by redraw; WM_PAINT (window shown,
 	// uncovered) only puts the last frame back unless the size changed.
+	if w.o.present == "dxgi" && !w.dxFailed {
+		if (w.frame != nil && !w.sizeChanged(hwnd)) || w.render(hwnd) {
+			w.presentDXGI(hwnd)
+		}
+		return
+	}
 	if w.o.present == "dc" && w.frame != nil && !w.sizeChanged(hwnd) {
 		w.blit(hdc)
 		return
 	}
 	if w.render(hwnd) {
 		w.blit(hdc)
+	}
+}
+
+// presentDXGI shows w.frame through the swap chain; on any error it logs
+// once and falls back to GDI for the rest of the run.
+func (w *win32Window) presentDXGI(hwnd uintptr) {
+	if w.dxFailed {
+		hdc, _, _ := procGetDC.Call(hwnd)
+		w.blit(hdc)
+		procReleaseDC.Call(hwnd, hdc)
+		return
+	}
+	if w.dx == nil {
+		dx, err := newDXGIPresenter(hwnd, w.fw, w.fh)
+		if err != nil {
+			eventf("dxgi: %v; falling back to GDI", err)
+			w.dxFailed = true
+			w.presentDXGI(hwnd)
+			return
+		}
+		eventf("dxgi: Direct3D 11 %s", dx.driver)
+		w.dx = dx
+	}
+	if err := w.dx.present(w.frame, w.fw, w.fh); err != nil {
+		eventf("dxgi: %v; falling back to GDI", err)
+		w.dx.close()
+		w.dx, w.dxFailed = nil, true
 	}
 }
 
@@ -517,9 +568,11 @@ func (w *win32Window) blit(hdc uintptr) {
 	bmi.size = uint32(unsafe.Sizeof(bmi))
 	r, _, _ := procStretchDIBits.Call(hdc, 0, 0, uintptr(w.fw), uintptr(w.fh), 0, 0, uintptr(w.fw), uintptr(w.fh),
 		uintptr(unsafe.Pointer(&w.frame[0])), uintptr(unsafe.Pointer(&bmi)), dibRGBColors, srcCopy)
-	if r == 0 && !w.blitFailed {
-		w.blitFailed = true
-		eventf("StretchDIBits failed (frame %dx%d)", w.fw, w.fh)
+	if r == 0 {
+		if w.blitFails == 0 {
+			eventf("StretchDIBits copied nothing (frame %dx%d); counting further cases", w.fw, w.fh)
+		}
+		w.blitFails++
 	}
 }
 
