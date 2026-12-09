@@ -16,9 +16,12 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/mago-ui/mago/spikes/xkb"
 )
 
 // --- wire protocol -----------------------------------------------------------
@@ -66,7 +69,35 @@ type wlConn struct {
 	nextID   uint32
 	handlers map[uint32]func(op uint16, r *wlReader)
 	versions map[uint32]uint32
-	releases int // wl_buffer.release events, for diagnostics
+	releases int      // wl_buffer.release events, for diagnostics
+	fds      chan int // received file descriptors, in order
+}
+
+// takeFD returns the next file descriptor the compositor sent, or -1.
+// readLoop queues a chunk's descriptors before its messages, so the one
+// belonging to the event being dispatched is already there.
+func (c *wlConn) takeFD() int {
+	select {
+	case fd := <-c.fds:
+		return fd
+	default:
+		return -1
+	}
+}
+
+// loadKeymap reads and parses the keymap the compositor shares through fd.
+func loadKeymap(fd int, size uint32) (*xkb.Keymap, error) {
+	defer unix.Close(fd)
+	if size == 0 || size > 16<<20 {
+		return nil, fmt.Errorf("keymap size %d", size)
+	}
+	mem, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ, unix.MAP_PRIVATE)
+	if err != nil {
+		return nil, fmt.Errorf("mmap keymap: %w", err)
+	}
+	text := strings.TrimRight(string(mem), "\x00")
+	unix.Munmap(mem)
+	return xkb.Parse(text)
 }
 
 func (c *wlConn) newObject(version uint32, h func(op uint16, r *wlReader)) uint32 {
@@ -113,8 +144,8 @@ func (c *wlConn) send(obj uint32, op uint16, args ...any) error {
 	return err
 }
 
-// readLoop parses incoming messages. File descriptors sent by the compositor
-// (keymaps etc.) are closed: the spike does not bind wl_seat.
+// readLoop parses incoming messages. File descriptors the compositor sends
+// (the keymap) are queued in c.fds; extra ones are closed.
 func (c *wlConn) readLoop(out chan<- wlMsg, errs chan<- error) {
 	buf := make([]byte, 0, 64<<10)
 	tmp := make([]byte, 32<<10)
@@ -130,7 +161,11 @@ func (c *wlConn) readLoop(out chan<- wlMsg, errs chan<- error) {
 				for _, m := range cmsgs {
 					if fds, err := unix.ParseUnixRights(&m); err == nil {
 						for _, fd := range fds {
-							unix.Close(fd)
+							select {
+							case c.fds <- fd:
+							default:
+								unix.Close(fd)
+							}
 						}
 					}
 				}
@@ -239,7 +274,7 @@ func runWayland(o options) (stats, error) {
 	}
 	defer sock.Close()
 
-	c := &wlConn{sock: sock, nextID: 1, handlers: map[uint32]func(uint16, *wlReader){}, versions: map[uint32]uint32{}}
+	c := &wlConn{sock: sock, nextID: 1, handlers: map[uint32]func(uint16, *wlReader){}, versions: map[uint32]uint32{}, fds: make(chan int, 8)}
 	var protoErr error
 	c.handlers[1] = func(op uint16, r *wlReader) { // wl_display
 		switch op {
@@ -351,22 +386,53 @@ func runWayland(o options) (stats, error) {
 	if err != nil {
 		return stats{}, err
 	}
-	// Keyboard input for scenes that take it (spike 1.5). The keymap fd
-	// is dropped by readLoop: keys are mapped with a fixed US layout.
+	// Keyboard input for scenes that take it (spike 1.5). Keys become
+	// keysyms through the compositor's keymap (package xkb); until it
+	// arrives, or if it cannot be parsed, a fixed US table is used.
 	var seat uint32
 	if kh, ok := rend.(keyHandler); ok {
 		var keyboard uint32
-		var mods uint32
+		var km *xkb.Keymap
+		var xs xkb.State
 		pressed := map[uint32]bool{}
+		mods := func() uint32 { return xs.Depressed | xs.Latched | xs.Locked }
+		sym := func(key uint32) uint32 {
+			if km == nil {
+				return 0
+			}
+			return km.Keysym(key+8, xs) // XKB keycodes are evdev + 8
+		}
 		seat = optional(bind("wl_seat", 1, 5, func(op uint16, r *wlReader) {
 			if op == 0 && r.uint()&2 != 0 && keyboard == 0 { // capabilities: keyboard
 				keyboard = c.newObject(c.versions[seat], func(op uint16, r *wlReader) {
 					switch op {
+					case 0: // keymap(format, fd, size)
+						format := r.uint()
+						size := r.uint()
+						fd := c.takeFD()
+						if fd < 0 {
+							eventf("keymap: no file descriptor")
+							return
+						}
+						if format != 1 { // xkb_v1
+							unix.Close(fd)
+							eventf("keymap: format %d, using the US table", format)
+							return
+						}
+						var err error
+						t0 := time.Now()
+						km, err = loadKeymap(fd, size)
+						if err != nil {
+							km = nil
+							eventf("keymap: %v; using the US table", err)
+							return
+						}
+						eventf("keymap: %d bytes, layouts %q, parsed in %v", size, km.Layouts, time.Since(t0).Round(time.Microsecond))
 					case 1: // enter(serial, surface, keys)
 						kh.Focus(true)
 					case 2: // leave(serial, surface)
 						for k := range pressed {
-							kh.Key(k, false, mods)
+							kh.Key(k, sym(k), false, mods())
 						}
 						clear(pressed)
 						kh.Focus(false)
@@ -375,10 +441,14 @@ func runWayland(o options) (stats, error) {
 						r.uint()
 						key, state := r.uint(), r.uint()
 						pressed[key] = state == 1
-						kh.Key(key, state == 1, mods)
+						kh.Key(key, sym(key), state == 1, mods())
 					case 4: // modifiers(serial, depressed, latched, locked, group)
 						r.uint()
-						mods = r.uint() | r.uint()
+						g := xs.Group
+						xs = xkb.State{Depressed: r.uint(), Latched: r.uint(), Locked: r.uint(), Group: r.uint()}
+						if km != nil && xs.Group != g && int(xs.Group) < len(km.Layouts) {
+							eventf("keyboard layout: %s", km.Layouts[xs.Group])
+						}
 					}
 				})
 				c.send(seat, 1, keyboard) // get_keyboard

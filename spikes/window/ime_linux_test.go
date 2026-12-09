@@ -23,8 +23,8 @@ func TestIMEScene(t *testing.T) {
 
 	codes := map[rune]uint32{'n': 49, 'i': 23, 'h': 35, 'o': 24, 'g': 34, 'z': 44, 'w': 17, 'e': 18}
 	tap := func(code uint32) {
-		r.Key(code, true, 0)
-		r.Key(code, false, 0)
+		r.Key(code, 0, true, 0)
+		r.Key(code, 0, false, 0)
 		time.Sleep(60 * time.Millisecond)
 	}
 	typ := func(s string) {
@@ -45,8 +45,8 @@ func TestIMEScene(t *testing.T) {
 	tap(enter)
 	waitFor(t, r, "commit 日本語", func() bool { return r.text == "日本語" })
 
-	r.Key(f3, true, 0)
-	r.Key(f3, false, 0)
+	r.Key(f3, 0, true, 0)
+	r.Key(f3, 0, false, 0)
 	waitFor(t, r, "libpinyin", func() bool { return r.engine == 2 })
 	typ("zhongwen")
 	waitFor(t, r, "candidates 中文", func() bool { return len(r.cands) > 0 && r.cands[0] == "中文" })

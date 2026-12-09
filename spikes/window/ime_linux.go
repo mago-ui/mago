@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mago-ui/mago/spikes/ime/ibus"
+	"github.com/mago-ui/mago/spikes/xkb"
 )
 
 func init() {
@@ -22,7 +23,9 @@ func init() {
 
 // keyHandler is implemented by renderers that take keyboard input.
 type keyHandler interface {
-	Key(evdev uint32, pressed bool, mods uint32)
+	// Key gets the evdev code, the keysym from the keymap (0 if there is
+	// none) and the effective real modifiers.
+	Key(evdev, sym uint32, pressed bool, mods uint32)
 	Focus(in bool)
 }
 
@@ -156,9 +159,9 @@ func (r *imeRenderer) Focus(in bool) {
 	}
 }
 
-// Key gets evdev key codes from the window. The mapping to keysyms is a
-// fixed US layout: real code needs xkb keymap parsing (see README).
-func (r *imeRenderer) Key(code uint32, pressed bool, mods uint32) {
+// Key gets evdev key codes and keysyms from the window. Without a keymap
+// (sym 0) the code is mapped with a fixed US table.
+func (r *imeRenderer) Key(code, sym uint32, pressed bool, mods uint32) {
 	r.mu.Lock()
 	r.mods = mods
 	ctx := r.ctx
@@ -167,7 +170,9 @@ func (r *imeRenderer) Key(code uint32, pressed bool, mods uint32) {
 		go r.switchEngine(int(code - 59))
 		return
 	}
-	sym := keysym(code, mods&1 != 0)
+	if sym == 0 {
+		sym = keysym(code, mods&1 != 0)
+	}
 	if sym == 0 {
 		return
 	}
@@ -183,7 +188,7 @@ func (r *imeRenderer) Key(code uint32, pressed bool, mods uint32) {
 	if pressed {
 		if ctx == nil {
 			// text-input-v3: the input method passed this key on.
-			eventf("ime: key %d (keysym %#x) not consumed by the input method", code, sym)
+			eventf("ime: key %d (keysym %#x %q) not consumed by the input method", code, sym, xkb.Rune(sym))
 		}
 		r.mu.Lock()
 		r.applyKey(sym)
@@ -201,8 +206,11 @@ func (r *imeRenderer) applyKey(sym uint32) {
 		}
 	case sym == 0xff1b: // Escape
 		r.text = ""
-	case sym >= 0x20 && sym < 0x7f:
-		r.text += string(rune(sym))
+	case sym == 0xff0d || sym == 0xff09 || sym == 0xff8d: // Return, Tab, KP_Enter: single-line field
+	default:
+		if c := xkb.Rune(sym); c >= 0x20 && c != 0x7f {
+			r.text += string(c)
+		}
 	}
 }
 
