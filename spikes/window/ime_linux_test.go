@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/mago-ui/mago/spikes/xkb"
 )
 
 // TestIMEScene types into the ime scene with evdev key codes, as the
@@ -88,5 +90,60 @@ func snapshot(t *testing.T, r *imeRenderer, name string) {
 	defer f.Close()
 	if err := png.Encode(f, img); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestComposeInField types dead keys and Compose sequences into the field
+// as the Wayland window delivers keys that no input method took.
+func TestComposeInField(t *testing.T) {
+	r, err := newIMERenderer(options{textInput: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.compose = nil
+	r.loadCompose(xkb.ComposeEnv{Locale: "en_US.UTF-8", Home: t.TempDir(), ConfigDir: t.TempDir()})
+	if r.compose == nil {
+		t.Skip("no Compose table for en_US.UTF-8")
+	}
+	r.Focus(true)
+	sym := func(name string) uint32 {
+		s, ok := xkb.KeysymFromName(name)
+		if !ok {
+			t.Fatalf("keysym %s", name)
+		}
+		return s
+	}
+	press := func(name string) {
+		s := sym(name)
+		r.Key(0, s, true, 0)
+		r.Key(0, s, false, 0)
+	}
+	press("dead_acute")
+	if r.Preedit() != "´" {
+		t.Fatalf("preedit after dead_acute: %q", r.Preedit())
+	}
+	press("e")
+	press("Shift_L") // modifiers do not break a sequence
+	press("dead_diaeresis")
+	press("Cyrillic_ie")
+	press("Multi_key")
+	press("o")
+	if r.Preedit() != "·o" {
+		t.Fatalf("preedit after Multi_key o: %q", r.Preedit())
+	}
+	press("c")
+	press("dead_grave")
+	press("1") // no such sequence: cancelled, the key is dropped
+	press("x")
+	for _, m := range []uint32{1 << 2, 1 << 3, 1 << 6} { // Ctrl, Alt, Super: shortcuts
+		r.Key(0, sym("a"), true, m)
+		r.Key(0, sym("space"), true, m)
+	}
+	r.Key(0, sym("a"), true, 1<<4|1<<7) // Num Lock and AltGr still type
+	if got, want := r.Text(), "éё©xa"; got != want {
+		t.Fatalf("text %q, want %q", got, want)
+	}
+	if r.Preedit() != "" {
+		t.Fatalf("preedit left: %q", r.Preedit())
 	}
 }

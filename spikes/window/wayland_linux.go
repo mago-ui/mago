@@ -373,7 +373,7 @@ func runWayland(o options) (stats, error) {
 		return stats{}, err
 	}
 	decoMgr := optional(bind("zxdg_decoration_manager_v1", 1, 1, nil))
-	if o.scene == "ime" && o.im != "ibus" {
+	if o.scene == "ime" && o.im != "ibus" && o.im != "none" {
 		if _, ok := globals["zwp_text_input_manager_v3"]; ok {
 			o.textInput = true
 		} else if o.im == "text-input" {

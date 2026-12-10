@@ -11,6 +11,7 @@ package main
 // app and are drawn next to the caret, in the app's own style.
 
 import (
+	"time"
 	"unicode/utf8"
 
 	"github.com/mago-ui/mago/spikes/ime/ibus"
@@ -42,6 +43,9 @@ type imeRenderer struct {
 	mods   uint32
 	ctx    *ibus.Context
 	daemon *ibus.Daemon
+	// compose handles dead keys and the Compose key for keys no input
+	// method took (text-input-v3 path); IBus does its own. Guarded by mu.
+	compose *xkb.ComposeState
 }
 
 func newIMERenderer(o options) (*imeRenderer, error) {
@@ -55,6 +59,13 @@ func newIMERenderer(o options) (*imeRenderer, error) {
 		// keys it does not consume arrive as ordinary keyboard events.
 		f.status = "text-input-v3: жду фокус окна…"
 		eventf("ime: using Wayland text-input-v3")
+		r.loadCompose(xkb.ComposeEnv{})
+		return r, nil
+	}
+	if o.im == "none" {
+		f.status = "без метода ввода: мёртвые клавиши и Compose обрабатывает приложение"
+		eventf("ime: no input method")
+		r.loadCompose(xkb.ComposeEnv{})
 		return r, nil
 	}
 	go r.connect(o.ibus)
@@ -120,6 +131,18 @@ func (r *imeRenderer) connect(mode string) {
 	}
 }
 
+// loadCompose reads the user's or the locale's Compose table.
+func (r *imeRenderer) loadCompose(env xkb.ComposeEnv) {
+	t0 := time.Now()
+	t, path, err := xkb.LoadCompose(env)
+	if err != nil {
+		eventf("compose: %v; dead keys and the Compose key are off", err)
+		return
+	}
+	r.compose = t.NewState()
+	eventf("compose: %s, %d sequences, loaded in %v", path, t.Len(), time.Since(t0).Round(time.Microsecond))
+}
+
 func (r *imeRenderer) setStatus(s string) {
 	r.mu.Lock()
 	r.status, r.dirty = s, true
@@ -149,6 +172,10 @@ func (r *imeRenderer) Focus(in bool) {
 	r.mu.Lock()
 	r.focused, r.dirty = in, true
 	ctx := r.ctx
+	if r.compose != nil && r.compose.Status() == xkb.ComposeComposing {
+		r.compose.Reset()
+		r.preedit, r.preCursor = "", 0
+	}
 	r.mu.Unlock()
 	if ctx != nil {
 		if in {
@@ -161,6 +188,10 @@ func (r *imeRenderer) Focus(in bool) {
 
 // Key gets evdev key codes and keysyms from the window. Without a keymap
 // (sym 0) the code is mapped with a fixed US table.
+// Real modifier bits as wl_keyboard.modifiers sends them: Control, Mod1
+// (Alt) and Mod4 (Super). XKB keeps the eight real modifiers first.
+const shortcutMods = 1<<2 | 1<<3 | 1<<6
+
 func (r *imeRenderer) Key(code, sym uint32, pressed bool, mods uint32) {
 	r.mu.Lock()
 	r.mods = mods
@@ -191,10 +222,48 @@ func (r *imeRenderer) Key(code, sym uint32, pressed bool, mods uint32) {
 			eventf("ime: key %d (keysym %#x %q) not consumed by the input method", code, sym, xkb.Rune(sym))
 		}
 		r.mu.Lock()
-		r.applyKey(sym)
+		// Ctrl, Alt and Super make a shortcut, not text (Mod2 is Num Lock
+		// and Mod5 is AltGr, which type characters).
+		if mods&shortcutMods == 0 || xkb.IsModifier(sym) {
+			if !r.composeKey(sym) {
+				r.applyKey(sym)
+			}
+		}
 		r.dirty = true
 		r.mu.Unlock()
 	}
+}
+
+// composeKey feeds a pressed keysym to the Compose state and reports
+// whether it took the key. While a sequence is typed, it is shown as an
+// underlined preedit ("´", "·o"), like GTK and Qt do. Caller holds mu.
+func (r *imeRenderer) composeKey(sym uint32) bool {
+	c := r.compose
+	if c == nil || !c.Feed(sym) {
+		return false
+	}
+	switch c.Status() {
+	case xkb.ComposeComposing:
+		var pre []rune
+		for _, s := range c.Sequence() {
+			if d := xkb.DeadRune(s); d != 0 {
+				pre = append(pre, d)
+			}
+		}
+		r.preedit, r.preCursor = string(pre), len(pre)
+		return true
+	case xkb.ComposeComposed:
+		str, _ := c.Result()
+		r.text += str
+		r.preedit, r.preCursor = "", 0
+		eventf("compose: %q", str)
+		return true
+	case xkb.ComposeCancelled:
+		r.preedit, r.preCursor = "", 0
+		eventf("compose: sequence cancelled")
+		return true
+	}
+	return false
 }
 
 // applyKey edits the field for keys the input method passed through.
