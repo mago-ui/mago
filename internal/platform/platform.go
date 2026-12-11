@@ -262,7 +262,7 @@ type Settings struct {
 	FontFamily string
 	FontSize   float32
 	// DoubleClick is the longest time and DoubleClickDistance the largest
-	// distance in physical pixels between clicks of a double click.
+	// distance in logical units between clicks of a double click.
 	DoubleClick         time.Duration
 	DoubleClickDistance int
 	// CaretBlink is the caret blink period; 0 means no blinking.

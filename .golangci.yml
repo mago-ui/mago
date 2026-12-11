@@ -21,6 +21,9 @@ linters:
         - fmt.Fprint
         - fmt.Fprintf
         - fmt.Fprintln
+        # Win32 calls report through their return value; the error is
+        # GetLastError, set or not.
+        - (*golang.org/x/sys/windows.LazyProc).Call
     misspell:
       locale: US
 

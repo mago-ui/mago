@@ -1,0 +1,225 @@
+package win32
+
+import (
+	"errors"
+	"image"
+	"image/color"
+	"math"
+	"testing"
+	"time"
+	"unsafe"
+
+	"github.com/mago-ui/mago/internal/platform"
+)
+
+// next returns the first event of type T that matches, skipping others.
+func next[T platform.Event](t *testing.T, d *Driver, match func(T) bool) T {
+	t.Helper()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case e := <-d.Events():
+			if v, ok := e.(T); ok && (match == nil || match(v)) {
+				return v
+			}
+		case <-timeout:
+			var zero T
+			t.Fatalf("no %T event", zero)
+			return zero
+		}
+	}
+}
+
+func post(w *Window, msg uint32, wParam, lParam uintptr) {
+	procPostMessageW.Call(w.hwnd, uintptr(msg), wParam, lParam)
+}
+
+func keyLParam(scan uint16, up bool) uintptr {
+	l := uintptr(1) | uintptr(scan)<<16
+	if up {
+		l |= 1<<30 | 1<<31
+	}
+	return l
+}
+
+// TestWindow opens a real window and plays input into it with posted
+// messages: the path from Win32 messages to platform events.
+func TestWindow(t *testing.T) {
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago test", Size: image.Pt(200, 100), MinSize: image.Pt(50, 40)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		w := pw.(*Window)
+		defer w.Close()
+
+		c := next[platform.ConfigEvent](t, d, nil)
+		if want := int(math.Round(200 * float64(c.Scale))); c.Width != want || c.Scale < 1 {
+			t.Errorf("config %dx%d scale %v, want width %d", c.Width, c.Height, c.Scale, want)
+		}
+		next[platform.FrameEvent](t, d, nil)
+		b, err := w.Buffer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(b.Stale) != 1 || b.Stale[0] != image.Rect(0, 0, b.Width, b.Height) {
+			t.Errorf("first buffer stale %v", b.Stale)
+		}
+		for i := 0; i < len(b.Pix); i += 4 {
+			b.Pix[i], b.Pix[i+1], b.Pix[i+2] = 0x80, 0x40, 0x20
+		}
+		if err := w.Present(nil); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("present: DXGI %v (error: %v)", w.dx != nil, w.dxErr)
+		if b, _ := w.Buffer(); b.Stale != nil {
+			t.Errorf("second buffer stale %v", b.Stale)
+		}
+		if err := w.Present(nil); err != nil {
+			t.Fatal(err)
+		}
+
+		// Keys and text.
+		post(w, wmKeyDown, 'A', keyLParam(0x1e, false))
+		post(w, wmChar, 'a', keyLParam(0x1e, false))
+		post(w, wmKeyDown, 'A', keyLParam(0x1e, false)|1<<30) // auto-repeat
+		post(w, wmKeyUp, 'A', keyLParam(0x1e, true))
+		post(w, wmChar, 0xd83d, 0) // 😀 as a surrogate pair
+		post(w, wmChar, 0xde00, 0)
+		post(w, wmChar, 0x0d, 0)                                 // Enter: a key, not text
+		post(w, wmKeyDown, 0x25, keyLParam(0x4b, false)|1<<24)   // VK_LEFT, extended
+		post(w, wmKeyDown, vkProcessKey, keyLParam(0x1e, false)) // taken by the IME: no event
+		post(w, wmKeyDown, 0x26, keyLParam(0x48, false)|1<<24)   // VK_UP
+		k := next[platform.KeyEvent](t, d, nil)
+		if k.Key != platform.KeyA || !k.Pressed || k.Repeat || k.Logical != 'a' {
+			t.Errorf("key %+v", k)
+		}
+		if tx := next[platform.TextEvent](t, d, nil); tx.Text != "a" {
+			t.Errorf("text %q", tx.Text)
+		}
+		if k := next[platform.KeyEvent](t, d, nil); !k.Repeat {
+			t.Errorf("repeat %+v", k)
+		}
+		if k := next[platform.KeyEvent](t, d, nil); k.Pressed || k.Key != platform.KeyA {
+			t.Errorf("release %+v", k)
+		}
+		if tx := next[platform.TextEvent](t, d, nil); tx.Text != "😀" {
+			t.Errorf("surrogates %q", tx.Text)
+		}
+		if k := next[platform.KeyEvent](t, d, nil); k.Key != platform.KeyLeft {
+			t.Errorf("left %+v", k)
+		}
+		if k := next[platform.KeyEvent](t, d, nil); k.Key != platform.KeyUp {
+			t.Errorf("VK_PROCESSKEY not skipped: %+v", k)
+		}
+
+		// Mouse.
+		post(w, wmMouseMove, 0, 20<<16|10)
+		post(w, wmLButtonDown, 1, 20<<16|10)
+		post(w, wmMouseMove, 1, 25<<16|15)
+		post(w, wmLButtonUp, 0, 25<<16|15)
+		pt := point{15, 25}
+		procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&pt)))
+		post(w, wmMouseWheel, uintptr(uint16(120))<<16, uintptr(uint16(pt.y))<<16|uintptr(uint16(pt.x)))
+		// The real cursor is elsewhere, so Windows may report a leave right
+		// after the enter, and the next move enters again.
+		notLeave := func(p platform.PointerEvent) bool { return p.Kind != platform.PointerLeave }
+		if p := next(t, d, notLeave); p.Kind != platform.PointerEnter || p.X != 10 || p.Y != 20 {
+			t.Errorf("enter %+v", p)
+		}
+		if p := next(t, d, notLeave); p.Kind != platform.PointerPress || p.Button != platform.ButtonLeft || p.Buttons != platform.ButtonLeft {
+			t.Errorf("press %+v", p)
+		}
+		if p := next(t, d, notLeave); (p.Kind != platform.PointerMove && p.Kind != platform.PointerEnter) || p.Buttons != platform.ButtonLeft {
+			t.Errorf("drag %+v", p)
+		}
+		if p := next(t, d, notLeave); p.Kind != platform.PointerRelease || p.Buttons != 0 {
+			t.Errorf("release %+v", p)
+		}
+		if s := next[platform.ScrollEvent](t, d, nil); s.DY != -1 || s.X != 15 || s.Y != 25 || s.Unit != platform.ScrollLines {
+			t.Errorf("wheel %+v", s)
+		}
+
+		// Input method state and cursor: no crash, no events.
+		w.SetTextInput(&platform.TextInputState{Caret: image.Rect(10, 10, 12, 30)})
+		w.SetCursor(platform.CursorText)
+		w.SetTextInput(&platform.TextInputState{Kind: platform.InputPassword})
+		w.SetTextInput(nil)
+		w.SetTitle("mago test: renamed")
+
+		// Resize: a ConfigEvent at the new size and a frame.
+		if err := d.call(func() {
+			procSetWindowPos.Call(w.hwnd, 0, 0, 0, 400, 300, swpNoMove|swpNoZOrder|swpNoActivate)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		c2 := next[platform.ConfigEvent](t, d, nil)
+		if c2.Width == c.Width {
+			t.Errorf("resize not reported: %+v", c2)
+		}
+		next[platform.FrameEvent](t, d, nil)
+		if b, _ := w.Buffer(); b.Width != c2.Width || len(b.Stale) != 1 {
+			t.Errorf("buffer after resize: %dx%d stale %v", b.Width, b.Height, b.Stale)
+		}
+		if err := w.Present(nil); err != nil {
+			t.Error(err)
+		}
+
+		post(w, wmClose, 0, 0)
+		next[platform.CloseRequestEvent](t, d, nil)
+		w.Close()
+		if _, err := w.Buffer(); !errors.Is(err, errClosed) {
+			t.Errorf("Buffer after Close: %v", err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClipboard(t *testing.T) {
+	d := New()
+	err := d.Run(func() {
+		c := d.Clipboard()
+		saved, savedErr := c.ReadText()
+		defer func() {
+			if savedErr == nil {
+				_ = c.WriteText(saved)
+			}
+		}()
+		if err := c.WriteText("строка 1\nline 2 😀"); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := c.ReadText(); err != nil || s != "строка 1\nline 2 😀" {
+			t.Errorf("text %q %v", s, err)
+		}
+		m := image.NewNRGBA(image.Rect(0, 0, 4, 3))
+		m.SetNRGBA(1, 2, color.NRGBA{10, 200, 30, 255})
+		if err := c.WriteImage(m); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.ReadText(); !errors.Is(err, platform.ErrNoData) {
+			t.Errorf("text after an image: %v", err)
+		}
+		got, err := c.ReadImage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Bounds() != m.Bounds() || got.At(1, 2) != m.At(1, 2) {
+			t.Errorf("image %v, pixel %v", got.Bounds(), got.At(1, 2))
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSettings(t *testing.T) {
+	s := readSettings()
+	t.Logf("settings: %+v", s)
+	if s.FontFamily == "" || s.FontSize <= 0 || s.DoubleClick <= 0 {
+		t.Errorf("settings %+v", s)
+	}
+}
