@@ -24,7 +24,7 @@ func next[T platform.Event](t *testing.T, d *Driver, match func(T) bool) T {
 			}
 		case <-timeout:
 			var zero T
-			t.Fatalf("no %T event", zero)
+			t.Errorf("no %T event", zero) // not Fatalf: this runs on Run's main goroutine
 			return zero
 		}
 	}
@@ -62,7 +62,8 @@ func TestWindow(t *testing.T) {
 		next[platform.FrameEvent](t, d, nil)
 		b, err := w.Buffer()
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 		if len(b.Stale) != 1 || b.Stale[0] != image.Rect(0, 0, b.Width, b.Height) {
 			t.Errorf("first buffer stale %v", b.Stale)
@@ -71,14 +72,16 @@ func TestWindow(t *testing.T) {
 			b.Pix[i], b.Pix[i+1], b.Pix[i+2] = 0x80, 0x40, 0x20
 		}
 		if err := w.Present(nil); err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 		t.Logf("present: DXGI %v (error: %v)", w.dx != nil, w.dxErr)
 		if b, _ := w.Buffer(); b.Stale != nil {
 			t.Errorf("second buffer stale %v", b.Stale)
 		}
 		if err := w.Present(nil); err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 
 		// Keys and text.
@@ -153,7 +156,8 @@ func TestWindow(t *testing.T) {
 		if err := d.call(func() {
 			procSetWindowPos.Call(w.hwnd, 0, 0, 0, 400, 300, swpNoMove|swpNoZOrder|swpNoActivate)
 		}); err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 		c2 := next[platform.ConfigEvent](t, d, nil)
 		if c2.Width == c.Width {
@@ -190,7 +194,8 @@ func TestClipboard(t *testing.T) {
 			}
 		}()
 		if err := c.WriteText("строка 1\nline 2 😀"); err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 		if s, err := c.ReadText(); err != nil || s != "строка 1\nline 2 😀" {
 			t.Errorf("text %q %v", s, err)
@@ -198,14 +203,16 @@ func TestClipboard(t *testing.T) {
 		m := image.NewNRGBA(image.Rect(0, 0, 4, 3))
 		m.SetNRGBA(1, 2, color.NRGBA{10, 200, 30, 255})
 		if err := c.WriteImage(m); err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 		if _, err := c.ReadText(); !errors.Is(err, platform.ErrNoData) {
 			t.Errorf("text after an image: %v", err)
 		}
 		got, err := c.ReadImage()
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			return
 		}
 		if got.Bounds() != m.Bounds() || got.At(1, 2) != m.At(1, 2) {
 			t.Errorf("image %v, pixel %v", got.Bounds(), got.At(1, 2))

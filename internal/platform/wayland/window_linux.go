@@ -1,0 +1,505 @@
+package wayland
+
+import (
+	"errors"
+	"image"
+	"math"
+	"sync"
+
+	"github.com/mago-ui/mago/internal/platform"
+)
+
+// buffersPerWindow: with two, the compositor often still holds one while
+// the other is shown, and the next frame would wait.
+const buffersPerWindow = 3
+
+// Window implements platform.Window.
+type Window struct {
+	d    *Driver
+	opts platform.Options
+
+	// mu guards what Size reads.
+	mu     sync.Mutex
+	pw, ph int
+	pscale float32
+
+	// The rest belongs to the loop goroutine.
+	surface, xdgSurface, toplevel uint32
+	deco, frac, viewport          uint32
+
+	logicalW, logicalH int
+	pending            struct {
+		w, h                  int
+		maximized, fullscreen bool
+	}
+	maximized, fullscreen bool
+	intScale              int
+	fracScale             float64 // 0: not given
+	ackSerial             uint32
+	needAck               bool
+	configured            bool
+	mapped                bool // a buffer was committed
+	callback              bool // a frame callback is pending
+	invalid               bool
+	closed                bool
+	cfg                   platform.ConfigEvent
+
+	pool     *pool
+	acquired int // buffer handed out, or -1
+	waiting  chan acquired
+
+	cursor platform.Cursor
+	text   *platform.TextInputState
+}
+
+// acquired is the loop's answer to Buffer.
+type acquired struct {
+	mem, last    []byte // the buffer, and the newest frame to copy stale regions from (nil if none)
+	stride, w, h int
+	stale        []image.Rectangle
+	err          error
+}
+
+var _ platform.Window = (*Window)(nil)
+
+var errClosed = errors.New("wayland: window is closed")
+
+// NewWindow implements platform.Driver.
+func (d *Driver) NewWindow(o platform.Options) (platform.Window, error) {
+	w := &Window{d: d, opts: o, intScale: 1, acquired: -1}
+	if o.Size.X > 0 && o.Size.Y > 0 {
+		w.logicalW, w.logicalH = o.Size.X, o.Size.Y
+	} else {
+		w.logicalW, w.logicalH = 800, 600
+	}
+	if err := d.call(w.create); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// create makes the surface and its role. The first configure maps it.
+func (w *Window) create() {
+	d, c := w.d, w.d.c
+	w.surface = c.newObject(c.versions[d.compositor], func(op uint16, r *reader) {
+		if op == 2 { // preferred_buffer_scale(factor), wl_compositor v6
+			w.intScale = max(1, int(r.int()))
+			w.reconfigure()
+		}
+	})
+	_ = c.send(d.compositor, 0, w.surface) // create_surface
+	d.windows[w.surface] = w
+	if d.fracMgr != 0 {
+		w.frac = c.newObject(1, func(op uint16, r *reader) {
+			if op == 0 { // preferred_scale(scale × 120)
+				w.fracScale = float64(r.uint()) / 120
+				w.reconfigure()
+			}
+		})
+		_ = c.send(d.fracMgr, 1, w.frac, w.surface) // get_fractional_scale
+		w.viewport = c.newObject(1, nil)
+		_ = c.send(d.viewporter, 1, w.viewport, w.surface) // get_viewport
+	}
+	w.xdgSurface = c.newObject(c.versions[d.wmBase], func(op uint16, r *reader) {
+		if op == 0 { // configure(serial)
+			w.configure(r.uint())
+		}
+	})
+	_ = c.send(d.wmBase, 2, w.xdgSurface, w.surface) // get_xdg_surface
+	w.toplevel = c.newObject(c.versions[d.wmBase], func(op uint16, r *reader) {
+		switch op {
+		case 0: // configure(width, height, states)
+			w.pending.w, w.pending.h = int(r.int()), int(r.int())
+			w.pending.maximized, w.pending.fullscreen = false, false
+			states := r.array()
+			for i := 0; i+4 <= len(states); i += 4 {
+				switch uint32(states[i]) | uint32(states[i+1])<<8 | uint32(states[i+2])<<16 | uint32(states[i+3])<<24 {
+				case 1:
+					w.pending.maximized = true
+				case 2:
+					w.pending.fullscreen = true
+				}
+			}
+		case 1: // close
+			d.q.Push(platform.CloseRequestEvent{Window: w})
+		}
+	})
+	_ = c.send(w.xdgSurface, 1, w.toplevel) // get_toplevel
+	_ = c.send(w.toplevel, 2, w.opts.Title) // set_title
+	_ = c.send(w.toplevel, 3, d.appID)      // set_app_id
+	if m := w.opts.MinSize; m.X > 0 || m.Y > 0 {
+		_ = c.send(w.toplevel, 8, m.X, m.Y) // set_min_size
+	}
+	if d.decoMgr != 0 && !w.opts.CustomTitleBar {
+		w.deco = c.newObject(1, nil)
+		_ = c.send(d.decoMgr, 1, w.deco, w.toplevel) // get_toplevel_decoration
+		_ = c.send(w.deco, 1, uint32(2))             // set_mode(server_side)
+	}
+	_ = c.send(w.surface, 6) // commit: ask for the first configure
+}
+
+// configure applies a configure sequence. The ack is sent with the next
+// buffer of the new size, so the compositor never sees a mismatch.
+func (w *Window) configure(serial uint32) {
+	if w.closed {
+		return
+	}
+	w.ackSerial, w.needAck = serial, true
+	if w.pending.w > 0 && w.pending.h > 0 {
+		w.logicalW, w.logicalH = w.pending.w, w.pending.h
+	}
+	w.maximized, w.fullscreen = w.pending.maximized, w.pending.fullscreen
+	w.configured = true
+	if !w.reconfigure() && w.mapped {
+		// Nothing the application draws changed (focus, say): ack now.
+		_ = w.d.c.send(w.xdgSurface, 4, w.ackSerial) // ack_configure
+		_ = w.d.c.send(w.surface, 6)                 // commit
+		w.needAck = false
+	}
+}
+
+func (w *Window) scaleFactor() float64 {
+	if w.frac != 0 && w.fracScale > 0 {
+		return w.fracScale
+	}
+	return float64(w.intScale)
+}
+
+// scale is the window's scale for event coordinates. Loop goroutine.
+func (w *Window) scale() float64 { return w.scaleFactor() }
+
+func (w *Window) surfaceConfig() surfaceConfig {
+	return surfaceConfig{logicalW: w.logicalW, logicalH: w.logicalH, intScale: w.intScale,
+		fractional: w.frac != 0 && w.fracScale > 0}
+}
+
+func (w *Window) physical() (int, int) {
+	if w.frac != 0 && w.fracScale > 0 {
+		return int(math.Round(float64(w.logicalW) * w.fracScale)), int(math.Round(float64(w.logicalH) * w.fracScale))
+	}
+	return w.logicalW * w.intScale, w.logicalH * w.intScale // integer scales need exact multiples
+}
+
+// reconfigure sends a ConfigEvent and asks for a frame at once if the size
+// or scale changed; it reports whether they did.
+func (w *Window) reconfigure() bool {
+	if !w.configured || w.closed {
+		return false
+	}
+	pw, ph := w.physical()
+	c := platform.ConfigEvent{Window: w, Width: pw, Height: ph, Scale: float32(w.scaleFactor()),
+		Maximized: w.maximized, Fullscreen: w.fullscreen}
+	if c == w.cfg {
+		return false
+	}
+	w.cfg = c
+	w.mu.Lock()
+	w.pw, w.ph, w.pscale = pw, ph, c.Scale
+	w.mu.Unlock()
+	w.d.q.Push(c)
+	if w.d.ti != nil {
+		w.d.ti.windowChanged(w)
+	}
+	w.invalid = true
+	w.sendFrame() // the compositor waits for a buffer of the new size
+	return true
+}
+
+// sendFrame gives the application its FrameEvent.
+func (w *Window) sendFrame() {
+	if w.closed || !w.configured {
+		return
+	}
+	w.invalid = false
+	w.d.q.Push(platform.FrameEvent{Window: w, Time: w.d.now()})
+}
+
+// invalidate asks for a frame. While a frame callback is pending (a frame
+// was presented and the compositor has not shown it yet) the FrameEvent
+// waits for it; otherwise it goes out now. An empty commit with a frame
+// request is no substitute: compositors that see no damage (KWin) do not
+// repaint, so the callback would never come.
+func (w *Window) invalidate() {
+	if w.closed {
+		return
+	}
+	w.invalid = true
+	if w.configured && !w.callback {
+		w.sendFrame()
+	}
+}
+
+func (w *Window) requestCallback() {
+	cb := w.d.c.newObject(1, func(op uint16, _ *reader) {
+		if op == 0 { // done(time)
+			w.callback = false
+			if w.invalid {
+				w.sendFrame()
+			}
+		}
+	})
+	_ = w.d.c.send(w.surface, 3, cb) // frame
+	w.callback = true
+}
+
+// acquire hands out a free buffer of the current size. Loop goroutine.
+func (w *Window) acquire(reply chan acquired) {
+	if w.closed {
+		reply <- acquired{err: errClosed}
+		return
+	}
+	pw, ph := w.physical()
+	pw, ph = max(pw, 1), max(ph, 1)
+	if w.pool == nil || w.pool.w != pw || w.pool.h != ph || w.pool.cfg != w.surfaceConfig() {
+		if w.pool != nil && w.acquired < 0 {
+			w.d.c.destroyPool(w.pool)
+			w.pool = nil
+		}
+		if w.pool == nil {
+			p, err := w.d.c.newPool(w.d.shm, pw, ph, buffersPerWindow, w.surfaceConfig(), w.released)
+			if err != nil {
+				reply <- acquired{err: err}
+				return
+			}
+			w.pool = p
+		}
+	}
+	if w.acquired < 0 {
+		for i := range w.pool.bufs {
+			if !w.pool.bufs[i].busy {
+				w.acquired = i
+				break
+			}
+		}
+	}
+	if w.acquired < 0 {
+		w.waiting = reply // all held by the compositor: answer on release
+		return
+	}
+	p := w.pool
+	b := &p.bufs[w.acquired]
+	a := acquired{mem: p.buffer(w.acquired), stride: p.stride, w: p.w, h: p.h,
+		stale: append([]image.Rectangle(nil), b.stale...)}
+	if p.last >= 0 && p.last != w.acquired {
+		a.last = p.buffer(p.last)
+	}
+	reply <- a
+}
+
+func (w *Window) released(i int) {
+	if w.pool == nil || i >= len(w.pool.bufs) {
+		return
+	}
+	w.pool.bufs[i].busy = false
+	if w.waiting != nil {
+		reply := w.waiting
+		w.waiting = nil
+		w.acquire(reply)
+	}
+}
+
+// present attaches the acquired buffer. Loop goroutine.
+func (w *Window) present(damage []image.Rectangle) error {
+	if w.closed {
+		return errClosed
+	}
+	if w.acquired < 0 || w.pool == nil {
+		return errors.New("wayland: Present without Buffer")
+	}
+	c, p := w.d.c, w.pool
+	b := &p.bufs[w.acquired]
+	full := image.Rect(0, 0, p.w, p.h)
+	var dmg []image.Rectangle
+	if damage == nil {
+		dmg = []image.Rectangle{full}
+	}
+	for _, r := range damage {
+		if r = r.Intersect(full); !r.Empty() {
+			dmg = append(dmg, r)
+		}
+	}
+	current := p.cfg == w.surfaceConfig()
+	if w.needAck && current {
+		_ = c.send(w.xdgSurface, 4, w.ackSerial) // ack_configure
+		w.needAck = false
+	}
+	_ = c.send(w.surface, 1, b.id, 0, 0) // attach
+	if p.cfg.fractional {
+		_ = c.send(w.surface, 8, 1)                               // set_buffer_scale(1)
+		_ = c.send(w.viewport, 2, p.cfg.logicalW, p.cfg.logicalH) // set_destination
+	} else {
+		_ = c.send(w.surface, 8, p.cfg.intScale) // set_buffer_scale
+	}
+	for _, r := range dmg {
+		_ = c.send(w.surface, 9, r.Min.X, r.Min.Y, r.Dx(), r.Dy()) // damage_buffer
+	}
+	if !w.callback {
+		w.requestCallback()
+	}
+	err := c.send(w.surface, 6) // commit
+	b.busy = true
+	for i := range p.bufs {
+		if i == w.acquired {
+			p.bufs[i].stale = p.bufs[i].stale[:0]
+		} else {
+			p.bufs[i].stale = addStale(p.bufs[i].stale, dmg)
+		}
+	}
+	p.last, w.acquired, w.mapped = w.acquired, -1, true
+	if !current { // a configure came while the application drew: draw again
+		w.invalid = true
+		w.sendFrame()
+	}
+	return err
+}
+
+// addStale adds regions, collapsing the list into its bounding box past 8.
+func addStale(s, add []image.Rectangle) []image.Rectangle {
+next:
+	for _, a := range add {
+		for _, r := range s {
+			if a.In(r) {
+				continue next
+			}
+		}
+		s = append(s, a)
+	}
+	if len(s) <= 8 {
+		return s
+	}
+	u := s[0]
+	for _, r := range s[1:] {
+		u = u.Union(r)
+	}
+	return append(s[:0], u)
+}
+
+// destroy destroys the window's objects. Loop goroutine.
+func (w *Window) destroy() {
+	if w.closed {
+		return
+	}
+	w.closed = true
+	d, c := w.d, w.d.c
+	if d.ti != nil {
+		d.ti.windowClosed(w)
+	}
+	if d.kbFocus == w {
+		d.kbFocus = nil
+		d.stopRepeat()
+	}
+	if d.ptrFocus == w {
+		d.ptrFocus = nil
+	}
+	for id, t := range d.touches {
+		if t.w == w {
+			delete(d.touches, id)
+		}
+	}
+	if w.waiting != nil {
+		w.waiting <- acquired{err: errClosed}
+		w.waiting = nil
+	}
+	if w.deco != 0 {
+		_ = c.send(w.deco, 0)
+	}
+	if w.viewport != 0 {
+		_ = c.send(w.viewport, 0)
+		_ = c.send(w.frac, 0)
+	}
+	_ = c.send(w.toplevel, 0)
+	_ = c.send(w.xdgSurface, 0)
+	_ = c.send(w.surface, 0)
+	if w.pool != nil {
+		c.destroyPool(w.pool)
+		w.pool = nil
+	}
+	delete(d.windows, w.surface)
+}
+
+// platform.Window methods, called from application goroutines.
+
+// SetTitle implements platform.Window.
+func (w *Window) SetTitle(s string) {
+	w.d.post(func() {
+		if !w.closed {
+			_ = w.d.c.send(w.toplevel, 2, s)
+		}
+	})
+}
+
+// Size implements platform.Window.
+func (w *Window) Size() (int, int, float32) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.pw, w.ph, w.pscale
+}
+
+// Invalidate implements platform.Window.
+func (w *Window) Invalidate() { w.d.post(w.invalidate) }
+
+// SetCursor implements platform.Window.
+func (w *Window) SetCursor(cur platform.Cursor) {
+	w.d.post(func() {
+		w.cursor = cur
+		w.d.applyCursor(w)
+	})
+}
+
+// SetTextInput implements platform.Window.
+func (w *Window) SetTextInput(s *platform.TextInputState) {
+	if s != nil {
+		c := *s
+		s = &c
+	}
+	w.d.post(func() {
+		if s == nil && w.text == nil || s != nil && w.text != nil && *s == *w.text {
+			return
+		}
+		w.text = s
+		if w.d.ti != nil {
+			w.d.ti.windowChanged(w)
+		}
+	})
+}
+
+// Native implements platform.Window.
+func (w *Window) Native() platform.Native { return platform.Native{} }
+
+// Buffer implements platform.Window. Stale regions are brought up to date
+// by copying them from the newest frame, which is cheaper than redrawing;
+// only a new buffer comes back stale.
+func (w *Window) Buffer() (*platform.Buffer, error) {
+	reply := make(chan acquired, 1)
+	if !w.d.post(func() { w.acquire(reply) }) {
+		return nil, errNotRunning
+	}
+	a := <-reply
+	if a.err != nil {
+		return nil, a.err
+	}
+	b := &platform.Buffer{Pix: a.mem, Stride: a.stride, Width: a.w, Height: a.h}
+	if a.last == nil {
+		b.Stale = a.stale
+		return b, nil
+	}
+	for _, r := range a.stale {
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			o := y*a.stride + r.Min.X*4
+			copy(a.mem[o:o+r.Dx()*4], a.last[o:o+r.Dx()*4])
+		}
+	}
+	return b, nil
+}
+
+// Present implements platform.Window.
+func (w *Window) Present(damage []image.Rectangle) error {
+	var err error
+	if e := w.d.call(func() { err = w.present(damage) }); e != nil {
+		return e
+	}
+	return err
+}
+
+// Close implements platform.Window.
+func (w *Window) Close() { w.d.post(w.destroy) }

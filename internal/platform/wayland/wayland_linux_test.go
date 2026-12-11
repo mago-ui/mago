@@ -1,0 +1,110 @@
+package wayland
+
+import (
+	"errors"
+	"image"
+	"testing"
+	"time"
+
+	"github.com/mago-ui/mago/internal/platform"
+)
+
+// next returns the first event of type T that matches, skipping others,
+// or false after timeout.
+func next[T platform.Event](d *Driver, timeout time.Duration, match func(T) bool) (T, bool) {
+	deadline := time.After(timeout)
+	for {
+		select {
+		case e := <-d.Events():
+			if v, ok := e.(T); ok && (match == nil || match(v)) {
+				return v, true
+			}
+		case <-deadline:
+			var zero T
+			return zero, false
+		}
+	}
+}
+
+// TestWindow opens a real window on the session's compositor: configure,
+// frames by callback, buffers with stale regions, close. The application
+// side runs on Run's main goroutine, so it reports with t.Error, not
+// t.Fatal, and returns.
+func TestWindow(t *testing.T) {
+	if !Available() {
+		t.Skip("no Wayland session")
+	}
+	d := New()
+	var skip string
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago wayland test", Size: image.Pt(240, 120)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		w := pw.(*Window)
+		defer w.Close()
+		c, ok := next[platform.ConfigEvent](d, 5*time.Second, nil)
+		if !ok || c.Width <= 0 || c.Scale <= 0 {
+			t.Errorf("config %+v (%v)", c, ok)
+			return
+		}
+		t.Logf("config %dx%d scale %v", c.Width, c.Height, c.Scale)
+		if pw, ph, s := w.Size(); pw != c.Width || ph != c.Height || s != c.Scale {
+			t.Errorf("Size %d %d %v", pw, ph, s)
+		}
+		if _, ok := next[platform.FrameEvent](d, 5*time.Second, nil); !ok {
+			t.Error("no first frame")
+			return
+		}
+		draw := func(v byte) *platform.Buffer {
+			b, err := w.Buffer()
+			if err != nil {
+				t.Error(err)
+				return nil
+			}
+			for i := range b.Pix {
+				b.Pix[i] = v
+			}
+			if err := w.Present(nil); err != nil {
+				t.Error(err)
+			}
+			return b
+		}
+		b := draw(0x80)
+		if b == nil {
+			return
+		}
+		if b.Width != c.Width || len(b.Stale) != 1 {
+			t.Errorf("first buffer %dx%d stale %v", b.Width, b.Height, b.Stale)
+		}
+		// Later frames come from frame callbacks; buffers other than the
+		// newest get their stale regions copied, so none come back stale
+		// except fresh ones.
+		for i := range 5 {
+			w.Invalidate()
+			if _, ok := next[platform.FrameEvent](d, 2*time.Second, nil); !ok {
+				skip = "no frame callbacks: the window is not shown (screen locked?)"
+				return
+			}
+			b := draw(byte(i))
+			if b != nil && len(b.Stale) != 0 && b.Stale[0] != image.Rect(0, 0, b.Width, b.Height) {
+				t.Errorf("frame %d: stale %v", i, b.Stale)
+			}
+		}
+		w.SetTitle("mago wayland test: renamed")
+		w.SetCursor(platform.CursorText)
+		w.SetTextInput(&platform.TextInputState{Caret: image.Rect(10, 10, 12, 30), Surrounding: "abc"})
+		w.SetTextInput(nil)
+		w.Close()
+		if _, err := w.Buffer(); !errors.Is(err, errClosed) {
+			t.Errorf("Buffer after Close: %v", err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if skip != "" {
+		t.Skip(skip)
+	}
+}
