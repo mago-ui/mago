@@ -200,8 +200,13 @@ func (w *Window) reconfigure() bool {
 	if w.d.ti != nil {
 		w.d.ti.windowChanged(w)
 	}
+	// The compositor waits for a buffer of the new size: draw now, or at
+	// the pending frame callback, so a live resize draws at most once per
+	// refresh.
 	w.invalid = true
-	w.sendFrame() // the compositor waits for a buffer of the new size
+	if !w.callback {
+		w.sendFrame()
+	}
 	return true
 }
 
@@ -346,9 +351,8 @@ func (w *Window) present(damage []image.Rectangle) error {
 		}
 	}
 	p.last, w.acquired, w.mapped = w.acquired, -1, true
-	if !current { // a configure came while the application drew: draw again
+	if !current { // a configure came while the application drew: draw again at the callback
 		w.invalid = true
-		w.sendFrame()
 	}
 	return err
 }

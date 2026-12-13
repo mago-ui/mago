@@ -568,30 +568,8 @@ func (d *Driver) text(w *Window, sym uint32) {
 	if sym == 0 || d.rawMods()&shortcutMods != 0 && !xkb.IsModifier(sym) {
 		return
 	}
-	if c := d.compose; c != nil && c.Feed(sym) {
-		switch c.Status() {
-		case xkb.ComposeComposing:
-			var pre []rune
-			for _, s := range c.Sequence() {
-				if r := xkb.DeadRune(s); r != 0 {
-					pre = append(pre, r)
-				}
-			}
-			s := string(pre)
-			d.q.Push(platform.PreeditEvent{Window: w, Text: s, CaretStart: len(s), CaretEnd: len(s)})
-		case xkb.ComposeComposed:
-			if s, _ := c.Result(); s != "" {
-				d.q.Push(platform.TextEvent{Window: w, Text: s})
-			} else {
-				d.q.Push(platform.PreeditEvent{Window: w})
-			}
-		case xkb.ComposeCanceled:
-			d.q.Push(platform.PreeditEvent{Window: w})
-		}
-		return
-	}
-	if r := xkb.Rune(sym); r >= 0x20 && r != 0x7f {
-		d.q.Push(platform.TextEvent{Window: w, Text: string(r)})
+	for _, e := range keyText(d.compose, w, sym) {
+		d.q.Push(e)
 	}
 }
 

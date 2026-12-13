@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mago-ui/mago/internal/platform"
+	"github.com/mago-ui/mago/internal/platform/xkb"
 )
 
 func TestBatchEvents(t *testing.T) {
@@ -97,4 +98,47 @@ func TestScrollFrame(t *testing.T) {
 	if _, ok := (&scrollFrame{}).event(w, 0, 0, 1); ok {
 		t.Error("empty frame gave an event")
 	}
+}
+
+func TestKeyText(t *testing.T) {
+	var w platform.Window
+	sym := func(name string) uint32 {
+		s, ok := xkb.KeysymFromName(name)
+		if !ok {
+			t.Fatalf("keysym %s", name)
+		}
+		return s
+	}
+	// Without Compose and with it, ordinary keys type their character.
+	for _, c := range []*xkb.ComposeState{nil, composeState(t)} {
+		got := keyText(c, w, sym("a"))
+		if !reflect.DeepEqual(got, []platform.Event{platform.TextEvent{Text: "a"}}) {
+			t.Errorf("plain key (compose %v): %#v", c != nil, got)
+		}
+		if got := keyText(c, w, sym("Cyrillic_ve")); len(got) != 1 || got[0].(platform.TextEvent).Text != "в" {
+			t.Errorf("Cyrillic: %#v", got)
+		}
+		if got := keyText(c, w, sym("Return")); got != nil {
+			t.Errorf("Return typed %#v", got)
+		}
+	}
+	c := composeState(t)
+	if got := keyText(c, w, sym("dead_acute")); !reflect.DeepEqual(got, []platform.Event{platform.PreeditEvent{Text: "´", CaretStart: 2, CaretEnd: 2}}) {
+		t.Errorf("dead key: %#v", got)
+	}
+	if got := keyText(c, w, sym("e")); !reflect.DeepEqual(got, []platform.Event{platform.TextEvent{Text: "é"}}) {
+		t.Errorf("composed: %#v", got)
+	}
+	keyText(c, w, sym("dead_grave"))
+	if got := keyText(c, w, sym("1")); !reflect.DeepEqual(got, []platform.Event{platform.PreeditEvent{}}) {
+		t.Errorf("canceled: %#v", got)
+	}
+}
+
+func composeState(t *testing.T) *xkb.ComposeState {
+	tbl, err := xkb.ParseCompose("<dead_acute> <e> : \"é\"\n<dead_grave> <a> : \"à\"\n", xkb.ComposeEnv{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tbl.NewState()
 }

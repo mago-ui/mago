@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mago-ui/mago/internal/platform"
+	"github.com/mago-ui/mago/internal/platform/xkb"
 )
 
 // tiBatch collects one input method update until done(serial).
@@ -172,4 +173,37 @@ func (f *scrollFrame) event(w platform.Window, x, y float32, scale float64) (pla
 		}
 	}
 	return e, true
+}
+
+// keyText returns what a pressed keysym types, through the Compose state c
+// (nil: no Compose table). Dead keys and the Compose key start a sequence
+// shown as a preedit, as GTK and Qt show it; a finished sequence commits
+// its result; a broken one is dropped with its key. Other keys type their
+// character.
+func keyText(c *xkb.ComposeState, w platform.Window, sym uint32) []platform.Event {
+	if c != nil && c.Feed(sym) {
+		switch c.Status() {
+		case xkb.ComposeComposing:
+			var pre []rune
+			for _, s := range c.Sequence() {
+				if r := xkb.DeadRune(s); r != 0 {
+					pre = append(pre, r)
+				}
+			}
+			s := string(pre)
+			return []platform.Event{platform.PreeditEvent{Window: w, Text: s, CaretStart: len(s), CaretEnd: len(s)}}
+		case xkb.ComposeComposed:
+			if s, _ := c.Result(); s != "" {
+				return []platform.Event{platform.TextEvent{Window: w, Text: s}}
+			}
+			return []platform.Event{platform.PreeditEvent{Window: w}}
+		case xkb.ComposeCanceled:
+			return []platform.Event{platform.PreeditEvent{Window: w}}
+		}
+		// ComposeNothing: not part of a sequence, an ordinary key.
+	}
+	if r := xkb.Rune(sym); r >= 0x20 && r != 0x7f {
+		return []platform.Event{platform.TextEvent{Window: w, Text: string(r)}}
+	}
+	return nil
 }
