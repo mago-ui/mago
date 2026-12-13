@@ -1,15 +1,17 @@
 // Command events opens a window through the platform layer and prints every
 // event it gets: the step 2 demo of docs/implementation-plan.md.
 //
-// It draws with paint and the software renderer, still without fonts: a
-// card with a shadow moving across the window (frames keep coming while the
-// window is moved or resized), a progress ring, a dot under the pointer, and
-// a text line where each typed character is a box. Input method text being
-// composed shows as underlined boxes; the system candidate window should
-// open at the caret after them.
+// It draws with paint and the software renderer: a card with a shadow
+// moving across the window (frames keep coming while the window is moved
+// or resized), a progress ring, a dot under the pointer, and a text editor
+// on system fonts (the text package, step 4). Input method text being
+// composed is underlined; the system candidate window should open at the
+// caret.
 //
-// Keys: Backspace deletes, Escape clears, Ctrl+C copies the text, Ctrl+V
-// pastes, F1 cycles the cursor shape, F2 changes the title.
+// Editing keys work as in any editor: arrows (with Shift to select, Ctrl
+// for words), Home, End, Backspace, Delete, Enter, Ctrl+A, Ctrl+Z,
+// Ctrl+Y or Ctrl+Shift+Z, Ctrl+C, Ctrl+X, Ctrl+V; click, drag, double and
+// triple click. F1 cycles the cursor shape, F2 changes the title.
 package main
 
 import (
@@ -21,6 +23,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,6 +32,7 @@ import (
 	"github.com/mago-ui/mago/internal/platform"
 	"github.com/mago-ui/mago/internal/platform/native"
 	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/text"
 )
 
 func main() {
@@ -46,20 +50,37 @@ func main() {
 }
 
 type state struct {
-	text       string
-	preedit    string
-	caretStart int // bytes in preedit
-	caretEnd   int
-	px, py     float32
-	inside     bool
-	cursor     platform.Cursor
-	settings   platform.Settings
-	scale      float32
+	fonts    *text.Fonts
+	title    *text.Layout
+	ed       *text.Editor
+	px, py   float32
+	inside   bool
+	cursor   platform.Cursor
+	settings platform.Settings
+	scale    float32
+	// Clicks: the time and place of the last press, for double clicks;
+	// dragging while the left button is held.
+	lastPress  time.Duration
+	pressX     float32
+	pressY     float32
+	clicks     int
+	dragging   bool
+	caretReset time.Duration // the caret blinks from here
+	now        time.Duration
 }
 
 func run(d platform.Driver, timeout time.Duration) {
 	st := &state{settings: d.Settings(), scale: 1}
 	log.Printf("settings: %+v", st.settings)
+	t0 := time.Now()
+	st.fonts = text.NewFonts()
+	if err := st.fonts.AddSystem(); err != nil {
+		log.Printf("fonts: %v", err)
+	}
+	log.Printf("font index: %v", time.Since(t0).Round(time.Millisecond))
+	st.ed = &text.Editor{Fonts: st.fonts, WordStarts: runtime.GOOS == "windows",
+		Params: text.Params{Style: text.Style{Size: 16, LineHeight: 24}}}
+	st.ed.SetText("Привет, Mago! Hello — مرحبا 123 — 你好 👋🏽")
 	w, err := d.NewWindow(platform.Options{Title: "Mago — события платформы", Size: image.Pt(720, 360), MinSize: image.Pt(200, 120)})
 	if err != nil {
 		log.Fatal(err)
@@ -99,22 +120,25 @@ func run(d platform.Driver, timeout time.Duration) {
 		case platform.SettingsEvent:
 			st.settings = e.Settings
 		case platform.TextEvent:
-			st.text += e.Text
-			st.preedit = ""
+			st.ed.Commit(e.Text)
+			st.caretReset = st.now
 		case platform.PreeditEvent:
-			st.preedit, st.caretStart, st.caretEnd = e.Text, e.CaretStart, e.CaretEnd
+			st.ed.SetPreedit(e.Text, e.CaretStart)
 		case platform.DeleteSurroundingEvent:
-			st.text = st.text[:max(0, len(st.text)-e.Before)]
+			st.ed.DeleteSurrounding(e.Before, e.After)
 		case platform.PointerEvent:
 			st.px, st.py = e.X, e.Y
 			st.inside = e.Kind != platform.PointerLeave
+			pointer(st, e)
 		case platform.KeyEvent:
 			if e.Pressed {
 				key(d, w, st, e)
+				st.caretReset = st.now
 			}
 		}
-		in := platform.TextInputState{Caret: caretRect(st), Surrounding: st.text,
-			Selection: struct{ Start, End int }{len(st.text), len(st.text)}}
+		a, c := st.ed.Selection()
+		in := platform.TextInputState{Caret: caretRect(st), Surrounding: st.ed.Text(),
+			Selection: struct{ Start, End int }{min(a, c), max(a, c)}}
 		if in != input {
 			input = in
 			w.SetTextInput(&in)
@@ -123,28 +147,105 @@ func run(d platform.Driver, timeout time.Duration) {
 }
 
 func key(d platform.Driver, w platform.Window, st *state, e platform.KeyEvent) {
-	ctrl := e.Mods&platform.ModCtrl != 0
-	switch {
-	case e.Key == platform.KeyBackspace && st.preedit == "":
-		_, n := utf8.DecodeLastRuneInString(st.text)
-		st.text = st.text[:len(st.text)-n]
-	case e.Key == platform.KeyEscape:
-		st.text = ""
-	case ctrl && (e.Logical == 'c' || e.Key == platform.KeyC):
-		if err := d.Clipboard().WriteText(st.text); err != nil {
-			log.Printf("copy: %v", err)
+	ed := st.ed
+	ctrl := e.Mods&(platform.ModCtrl|platform.ModSuper) != 0
+	shift := e.Mods&platform.ModShift != 0
+	is := func(r rune, k platform.Key) bool { return e.Logical == r || e.Key == k }
+	move := func(plain, word text.Movement) {
+		if ctrl {
+			ed.Move(word, shift)
+		} else {
+			ed.Move(plain, shift)
 		}
-	case ctrl && (e.Logical == 'v' || e.Key == platform.KeyV):
+	}
+	del := func(plain, word text.Movement) {
+		if ctrl {
+			ed.Delete(word)
+		} else {
+			ed.Delete(plain)
+		}
+	}
+	switch {
+	case e.Key == platform.KeyLeft:
+		move(text.MoveLeft, text.MoveWordLeft)
+	case e.Key == platform.KeyRight:
+		move(text.MoveRight, text.MoveWordRight)
+	case e.Key == platform.KeyUp:
+		ed.Move(text.MoveUp, shift)
+	case e.Key == platform.KeyDown:
+		ed.Move(text.MoveDown, shift)
+	case e.Key == platform.KeyHome:
+		move(text.MoveLineStart, text.MoveTextStart)
+	case e.Key == platform.KeyEnd:
+		move(text.MoveLineEnd, text.MoveTextEnd)
+	case e.Key == platform.KeyBackspace:
+		del(text.MoveBackward, text.MoveWordBackward)
+	case e.Key == platform.KeyDelete:
+		del(text.MoveForward, text.MoveWordForward)
+	case e.Key == platform.KeyEnter || e.Key == platform.KeyNumpadEnter:
+		ed.Insert("\n")
+	case e.Key == platform.KeyEscape:
+		_, c := ed.Selection()
+		ed.SetSelection(c, c)
+	case ctrl && is('a', platform.KeyA):
+		ed.SelectAll()
+	case ctrl && (is('y', platform.KeyY) || shift && is('z', platform.KeyZ)):
+		ed.Redo()
+	case ctrl && is('z', platform.KeyZ):
+		ed.Undo()
+	case ctrl && (is('c', platform.KeyC) || is('x', platform.KeyX)):
+		s := ed.Selected()
+		if is('x', platform.KeyX) {
+			s = ed.Cut()
+		}
+		if s != "" {
+			if err := d.Clipboard().WriteText(s); err != nil {
+				log.Printf("copy: %v", err)
+			}
+		}
+	case ctrl && is('v', platform.KeyV):
 		s, err := d.Clipboard().ReadText()
 		log.Printf("paste: %q %v", s, err)
-		st.text += strings.ReplaceAll(s, "\n", " ")
+		ed.Insert(s)
 	case e.Key == platform.KeyF1:
 		st.cursor = (st.cursor + 1) % (platform.CursorNone + 1)
 		w.SetCursor(st.cursor)
 		log.Printf("cursor %d", st.cursor)
 	case e.Key == platform.KeyF2:
-		w.SetTitle(fmt.Sprintf("Mago — %d символов", utf8.RuneCountInString(st.text)))
+		w.SetTitle(fmt.Sprintf("Mago — %d символов", utf8.RuneCountInString(ed.Text())))
 	}
+}
+
+// pointer turns presses and drags in the editor into clicks: a press
+// close to the last one in time and place counts as a double or triple
+// click.
+func pointer(st *state, e platform.PointerEvent) {
+	x, y := e.X/st.scale-editorX, e.Y/st.scale-editorY
+	switch {
+	case e.Kind == platform.PointerPress && e.Button == platform.ButtonLeft:
+		dist := float32(st.settings.DoubleClickDistance)
+		if e.Time-st.lastPress <= st.settings.DoubleClick && abs(x-st.pressX) <= dist && abs(y-st.pressY) <= dist {
+			st.clicks = st.clicks%3 + 1
+		} else {
+			st.clicks = 1
+		}
+		st.lastPress, st.pressX, st.pressY = e.Time, x, y
+		st.ed.Click(x, y, st.clicks, e.Mods&platform.ModShift != 0)
+		st.dragging = st.clicks == 1
+		st.caretReset = st.now
+	case e.Kind == platform.PointerRelease && e.Button == platform.ButtonLeft:
+		st.dragging = false
+	case e.Kind == platform.PointerMove && st.dragging && e.Buttons&platform.ButtonLeft != 0:
+		st.ed.Drag(x, y)
+		st.caretReset = st.now
+	}
+}
+
+func abs(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // describe prints an event without its Window field.
@@ -165,14 +266,15 @@ func describe(e platform.Event) string {
 // Drawing: a paint display list rendered by the software renderer, full
 // redraw every frame.
 
-const box, gap, margin = 10, 3, 24
+const margin = 24
+
+// The editor's top left corner, in logical pixels.
+const editorX, editorY = margin, margin + 96
 
 func caretRect(st *state) image.Rectangle {
-	n := utf8.RuneCountInString(st.text) + utf8.RuneCountInString(st.preedit)
-	s := float64(st.scale)
-	x := int(float64(margin+n*(box+gap)) * s)
-	y := int(float64(margin+60) * s)
-	return image.Rect(x, y, x+int(2*s), y+int(22*s))
+	r := st.ed.CaretRect(2).Offset(editorX, editorY)
+	s := st.scale
+	return image.Rect(int(r.X0*s), int(r.Y0*s), int(r.X1*s+0.999), int(r.Y1*s+0.999))
 }
 
 var renderer soft.Renderer
@@ -216,28 +318,21 @@ func draw(w platform.Window, st *state, t time.Duration) {
 	ring.Arc(width-margin-12, margin+20, 12, phase*4*math.Pi, 1.5*math.Pi)
 	l.Stroke(&ring, paint.Stroke{Width: 4, Cap: paint.RoundCap}, paint.Solid(accent))
 
-	// The text line on a card.
-	y := float32(margin + 60)
-	n := utf8.RuneCountInString(st.text) + utf8.RuneCountInString(st.preedit)
-	l.FillRRect(paint.RoundRect(paint.XYWH(margin-8, y-6, float32(n*(box+gap))+20, 36), 12), paint.Solid(card))
-	i := 0
-	for range st.text {
-		x := float32(margin + i*(box+gap))
-		l.FillRRect(paint.RoundRect(paint.XYWH(x, y+4, box, 16), 2), paint.Solid(fg))
-		i++
+	// A title and the editor on a card.
+	if st.title == nil {
+		st.title = st.fonts.Layout("Mago: текст без cgo — введите что-нибудь",
+			text.Params{Style: text.Style{Size: 22, Weight: text.Medium}})
 	}
-	for off := range st.preedit {
-		x := float32(margin + i*(box+gap))
-		c := fg
-		if off >= st.caretStart && off < st.caretEnd {
-			c = accent // the part the input method converts
-		}
-		l.StrokeRRect(paint.RoundRect(paint.XYWH(x+0.5, y+4.5, box-1, 15), 2), paint.Stroke{Width: 1}, paint.Solid(c))
-		l.FillRect(paint.XYWH(x, y+22, box, 1), paint.Solid(c))
-		i++
-	}
+	st.title.Draw(&l, paint.Pt(margin, margin+52), paint.Solid(fg))
+	st.ed.Params.Width = max(width-2*editorX, 40)
+	_, h := st.ed.Layout().Size()
+	l.FillRRect(paint.RoundRect(paint.XYWH(editorX-12, editorY-8, st.ed.Params.Width+24, h+16), 12), paint.Solid(card))
+	st.now = t
+	blink := st.settings.CaretBlink
+	on := blink <= 0 || (t-st.caretReset)%blink < blink/2
+	st.ed.Draw(&l, paint.Pt(editorX, editorY), text.Colors{Text: paint.Solid(fg),
+		Selection: paint.Solid(accent.WithAlpha(0.3)), Caret: paint.Solid(accent), CaretWidth: 2}, on)
 	l.Pop()
-	l.FillRect(paint.RectOf(caretRect(st)), paint.Solid(fg))
 
 	if st.inside {
 		var dot paint.Path

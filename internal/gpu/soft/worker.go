@@ -52,6 +52,7 @@ type worker struct {
 	flat   flattener
 	shapes shapes
 	src    source
+	cache  *glyphCache // read-only while drawing
 
 	freeSurf []*surface
 	freeMask []*mask
@@ -107,14 +108,23 @@ func (w *worker) scratch(n int) ([]uint8, []uint32) {
 func (w *worker) draw(l *paint.List, i int) {
 	op := l.Op(i)
 	area := op.Bounds.Intersect(w.clip)
+	if op.Kind == paint.OpShadow {
+		w.shapes.cover, w.shapes.hasCover = rrectShape{}, false
+		if w.mask == nil {
+			w.shapes.cover, w.shapes.hasCover = covered(l, i)
+		}
+	}
+	w.fill(op, area)
+	if op.Kind == paint.OpGlyphs {
+		w.drawColorGlyphs(op, area)
+	}
+}
+
+// fill blends the brush of op through its coverage over area.
+func (w *worker) fill(op *paint.Op, area image.Rectangle) {
 	sh := w.shapeFor(op, area)
 	if sh == nil {
 		return
-	}
-	if op.Kind == paint.OpShadow && sh == &w.shapes.shadow {
-		if w.mask == nil {
-			w.shapes.shadow.cover, w.shapes.shadow.hasCover = covered(l, i)
-		}
 	}
 	src, ok := w.source(op)
 	if !ok {
@@ -147,7 +157,7 @@ func covered(l *paint.List, i int) (rrectShape, bool) {
 		op := l.Op(j)
 		switch op.Kind {
 		case paint.OpRRect:
-		case paint.OpPath, paint.OpStroke, paint.OpShadow:
+		case paint.OpPath, paint.OpStroke, paint.OpShadow, paint.OpGlyphs:
 			continue
 		default:
 			return rrectShape{}, false

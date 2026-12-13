@@ -19,7 +19,11 @@ type shape interface {
 type shapes struct {
 	rr     rrectShape
 	shadow shadowShape
+	glyphs glyphShape
 	path   paint.Path
+	// cover is what covered found for the shadow being drawn.
+	cover    rrectShape
+	hasCover bool
 }
 
 // tolerance is the flattening error in device pixels.
@@ -46,6 +50,7 @@ func (w *worker) shapeFor(op *paint.Op, area image.Rectangle) shape {
 	case paint.OpShadow:
 		if s, ok := newShadow(op.RRect, m, op.Blur); ok {
 			s.cache, s.hideBuf = w.shapes.shadow.cache[:0], w.shapes.shadow.hideBuf // keep allocations
+			s.cover, s.hasCover = w.shapes.cover, w.shapes.hasCover
 			w.shapes.shadow = s
 			return &w.shapes.shadow
 		}
@@ -56,6 +61,8 @@ func (w *worker) shapeFor(op *paint.Op, area image.Rectangle) shape {
 		w.shapes.path.Reset()
 		w.shapes.path.RRect(op.RRect)
 		return w.fillPath(op, &w.shapes.path, paint.NonZero, area)
+	case paint.OpGlyphs:
+		return w.glyphs(op, area)
 	}
 	return nil
 }

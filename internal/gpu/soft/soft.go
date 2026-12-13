@@ -51,7 +51,8 @@ func (t Target) surface() *surface {
 }
 
 // Renderer draws display lists. The zero value is ready to use; a
-// Renderer may be used from one goroutine at a time.
+// Renderer may be used from one goroutine at a time. It caches rasterized
+// glyphs between frames, so keep one Renderer per window.
 type Renderer struct {
 	// Threads limits parallel bands; 0 means GOMAXPROCS.
 	Threads int
@@ -60,6 +61,7 @@ type Renderer struct {
 	Clear uint32
 
 	workers sync.Pool
+	glyphs  glyphCache
 }
 
 // minBand is the smallest band, in pixels, worth a goroutine.
@@ -73,6 +75,7 @@ func (r *Renderer) Render(t Target, l *paint.List, regions []image.Rectangle) {
 		return
 	}
 	regions = Normalize(regions, s.rect)
+	r.glyphs.prepare(l, regions)
 	threads := r.Threads
 	if threads <= 0 {
 		threads = runtime.GOMAXPROCS(0)
@@ -115,7 +118,7 @@ func (r *Renderer) worker() *worker {
 	if w, ok := r.workers.Get().(*worker); ok {
 		return w
 	}
-	return &worker{}
+	return &worker{cache: &r.glyphs}
 }
 
 // Normalize clips regions to bounds, drops empty ones and merges regions

@@ -20,6 +20,7 @@ const (
 	OpClipPath                // intersect the clip with Path filled with Rule
 	OpLayer                   // draw until OpPop into a layer, composite with Opacity
 	OpPop                     // end the innermost clip or layer
+	OpGlyphs                  // draw Glyphs of Font at Size, outlines filled with Brush
 )
 
 // Op is one recorded operation, as backends read it. Fields that do not
@@ -40,6 +41,9 @@ type Op struct {
 	Stroke  Stroke
 	Blur    float32
 	Opacity float32
+	Font    Font
+	Size    float32 // pixels per em
+	Glyphs  []Glyph
 	// End is the index of the OpPop closing a clip or layer, or -1 if the
 	// list ends first.
 	End int
@@ -54,6 +58,7 @@ type List struct {
 	stops  []Stop
 	dash   []float32
 	grads  []Gradient
+	glyphs []Glyph
 
 	ctm    Affine
 	hasCTM bool
@@ -73,7 +78,9 @@ var unbounded = image.Rect(-1<<30, -1<<30, 1<<30, 1<<30)
 
 // Reset empties the list and its state, keeping storage.
 func (l *List) Reset() {
+	clear(l.ops) // drop Font and Image references
 	l.ops, l.verbs, l.points, l.stops, l.dash, l.grads = l.ops[:0], l.verbs[:0], l.points[:0], l.stops[:0], l.dash[:0], l.grads[:0]
+	l.glyphs = l.glyphs[:0]
 	l.hasCTM, l.stack, l.bounds = false, l.stack[:0], image.Rectangle{}
 }
 
@@ -230,6 +237,10 @@ func (l *List) draw(op Op, user Rect, reach float32) {
 	if !visible(op.Brush) {
 		return
 	}
+	l.drawAlways(op, user, reach)
+}
+
+func (l *List) drawAlways(op Op, user Rect, reach float32) {
 	op.Transform, op.End = l.Transform(), -1
 	op.Bounds = l.deviceBounds(user, reach)
 	if op.Bounds.Empty() {
