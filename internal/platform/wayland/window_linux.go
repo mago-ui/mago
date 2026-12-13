@@ -35,14 +35,16 @@ type Window struct {
 	maximized, fullscreen bool
 	intScale              int
 	fracScale             float64 // 0: not given
-	ackSerial             uint32
-	needAck               bool
-	configured            bool
-	mapped                bool // a buffer was committed
-	callback              bool // a frame callback is pending
-	invalid               bool
-	closed                bool
-	cfg                   platform.ConfigEvent
+	// unacked holds the configures not acked yet, oldest first, each with
+	// the surface configuration it asked for.
+	unacked    []pendingConfigure
+	configured bool
+	mapped     bool          // a buffer was committed
+	shown      surfaceConfig // configuration of the committed buffer
+	callback   bool          // a frame callback is pending
+	invalid    bool
+	closed     bool
+	cfg        platform.ConfigEvent
 
 	pool     *pool
 	acquired int // buffer handed out, or -1
@@ -144,17 +146,21 @@ func (w *Window) configure(serial uint32) {
 	if w.closed {
 		return
 	}
-	w.ackSerial, w.needAck = serial, true
 	if w.pending.w > 0 && w.pending.h > 0 {
 		w.logicalW, w.logicalH = w.pending.w, w.pending.h
 	}
 	w.maximized, w.fullscreen = w.pending.maximized, w.pending.fullscreen
 	w.configured = true
-	if !w.reconfigure() && w.mapped {
-		// Nothing the application draws changed (focus, say): ack now.
-		_ = w.d.c.send(w.xdgSurface, 4, w.ackSerial) // ack_configure
-		_ = w.d.c.send(w.surface, 6)                 // commit
-		w.needAck = false
+	w.unacked = append(w.unacked, pendingConfigure{serial, w.surfaceConfig()})
+	if !w.reconfigure() && w.mapped && w.shown == w.surfaceConfig() {
+		// Nothing the application draws changed (focus, say) and the
+		// committed buffer already has this size: ack now. If a buffer of
+		// an earlier configure's new size is still being drawn, acking here
+		// would pair this serial with the old buffer, and the compositor
+		// would move the window (KWin shifts the opposite edge during an
+		// interactive resize); present acks it with that buffer instead.
+		w.ack(len(w.unacked) - 1)
+		_ = w.d.c.send(w.surface, 6) // commit
 	}
 }
 
@@ -324,9 +330,19 @@ func (w *Window) present(damage []image.Rectangle) error {
 		}
 	}
 	current := p.cfg == w.surfaceConfig()
-	if w.needAck && current {
-		_ = c.send(w.xdgSurface, 4, w.ackSerial) // ack_configure
-		w.needAck = false
+	// Ack the newest configure this buffer answers. A buffer drawn for an
+	// earlier configure of a live resize acks that configure, not none:
+	// KWin places a commit by its acked configure, and a new size with no
+	// ack makes it move the edge opposite the one being dragged.
+	if current {
+		w.ack(len(w.unacked) - 1)
+	} else {
+		for i := len(w.unacked) - 1; i >= 0; i-- {
+			if w.unacked[i].cfg == p.cfg {
+				w.ack(i)
+				break
+			}
+		}
 	}
 	_ = c.send(w.surface, 1, b.id, 0, 0) // attach
 	if p.cfg.fractional {
@@ -350,11 +366,26 @@ func (w *Window) present(damage []image.Rectangle) error {
 			p.bufs[i].stale = addStale(p.bufs[i].stale, dmg)
 		}
 	}
-	p.last, w.acquired, w.mapped = w.acquired, -1, true
+	p.last, w.acquired, w.mapped, w.shown = w.acquired, -1, true, p.cfg
 	if !current { // a configure came while the application drew: draw again at the callback
 		w.invalid = true
 	}
 	return err
+}
+
+// pendingConfigure is a configure waiting for its buffer.
+type pendingConfigure struct {
+	serial uint32
+	cfg    surfaceConfig
+}
+
+// ack acks unacked[i], which implicitly acks the older ones too.
+func (w *Window) ack(i int) {
+	if i < 0 || i >= len(w.unacked) {
+		return
+	}
+	_ = w.d.c.send(w.xdgSurface, 4, w.unacked[i].serial) // ack_configure
+	w.unacked = append(w.unacked[:0], w.unacked[i+1:]...)
 }
 
 // addStale adds regions, collapsing the list into its bounding box past 8.
