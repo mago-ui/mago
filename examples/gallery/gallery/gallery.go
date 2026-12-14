@@ -23,6 +23,12 @@ type Components struct {
 	proto                    string
 	wifi, vpn                bool
 	volume, quality          float64
+
+	query               string
+	view, sortBy, theme string
+	sessions, sshPort   float64
+	hostName            string
+	autoConnect         bool
 }
 
 // init gives the controls their first values, which show every state.
@@ -35,6 +41,8 @@ func (g *Components) init() {
 	g.saveLogin, g.files = true, [2]bool{true, false}
 	g.proto, g.wifi = "ssh", true
 	g.volume, g.quality = 0.4, 6
+	g.query, g.view, g.sortBy, g.theme = "srv", "list", "name", "system"
+	g.sessions, g.sshPort, g.hostName, g.autoConnect = 2, 22, "srv-01", true
 }
 
 // Build implements ui.Component.
@@ -136,6 +144,46 @@ func (g *Components) Build() ui.Node {
 		slider(m3.Slider{Label: "Недоступен", Value: 0.7, Disabled: true}),
 	}
 
+	views := m3.SegmentedButton[string]{Label: "Вид", Value: g.view, OnChange: func(v string) { g.view = v },
+		Segments: []m3.Segment[string]{{Value: "list", Label: "Список"}, {Value: "grid", Label: "Плитка"},
+			{Value: "tree", Label: "Дерево", Icon: icons.SubdirectoryArrowRight}}}
+	sorts := []m3.Option[string]{{Value: "name", Label: "По имени"}, {Value: "date", Label: "По дате"},
+		{Value: "type", Label: "По типу"}, {Value: "size", Label: "По размеру", Disabled: true}}
+	pickers := []ui.Node{
+		m3.SearchField{Value: &g.query, Placeholder: "Поиск подключений", Width: 420},
+		row(views, m3.SegmentedButton[string]{Label: "Тема", Value: g.theme, Disabled: true,
+			Segments: []m3.Segment[string]{{Value: "light", Label: "Светлая"}, {Value: "system", Label: "Как в системе"}}}),
+		row(
+			m3.Dropdown[string]{Label: "Сортировка", Value: g.sortBy, Options: sorts, OnChange: func(v string) { g.sortBy = v }},
+			m3.Dropdown[string]{Kind: m3.OutlinedField, Label: "Сортировка", Value: g.sortBy, Options: sorts,
+				OnChange: func(v string) { g.sortBy = v }, Supporting: "Порядок в библиотеке"},
+		),
+		row(
+			m3.Stepper{Label: "Сеансов", Value: g.sessions, Min: 1, Max: 8, OnChange: func(v float64) { g.sessions = v }},
+			m3.Stepper{Label: "Порт", Value: g.sshPort, Min: 1, Max: 65535, OnChange: func(v float64) { g.sshPort = v }},
+			m3.Stepper{Label: "Недоступен", Value: 3, Disabled: true},
+		),
+	}
+	rows := ui.Box{Width: 560, Child: ui.Column(
+		m3.EditRow{Headline: "Имя хоста", Leading: icons.Dns, Value: g.hostName, Placeholder: "Не задано",
+			OnChange: func(v string) { g.hostName = v },
+			Validate: func(v string) string {
+				if v == "" {
+					return "Имя не может быть пустым"
+				}
+				return ""
+			}},
+		m3.SwitchRow{Headline: "Подключаться при запуске", Supporting: "Открывать сеанс, когда запускается Atlas",
+			Leading: icons.PlayArrow, Checked: g.autoConnect, OnChange: func(v bool) { g.autoConnect = v }},
+		m3.SelectRow[string]{Headline: "Сортировка", Leading: icons.Sort, Value: g.sortBy, Options: sorts,
+			OnChange: func(v string) { g.sortBy = v }},
+		m3.ActionRow{Headline: "Ключ в связке", Supporting: "Пароль хранится в системной связке ключей",
+			Leading: icons.Key, Action: "Удалить", OnAction: click},
+		m3.ListItem{Headline: "Журнал подключений", Leading: icons.History, OnClick: click,
+			Trailing: m3.Icon{Icon: icons.ChevronRight}},
+		m3.SwitchRow{Headline: "Недоступно", Leading: icons.Lock, Checked: true, Disabled: true},
+	)}
+
 	col := ui.Column(
 		section("Кнопки", buttons...),
 		section("Кнопки-значки", iconRows...),
@@ -144,6 +192,8 @@ func (g *Components) Build() ui.Node {
 		section("Поля ввода", fields...),
 		section("Флажки, радиокнопки и переключатели", checks, selection),
 		section("Ползунки", sliders...),
+		section("Поиск, сегменты, выбор и счётчики", pickers...),
+		section("Строки списка", rows),
 	)
 	col.Gap = 28
 	return col

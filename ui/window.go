@@ -42,6 +42,7 @@ type Window struct {
 	keyFocus bool   // focus came from the keyboard: show the focus ring
 	hover    []*Ctx // the elements under the pointer, deepest first
 	capture  *Ctx   // the element that took the press of the held buttons
+	popups   []*Ctx // the open Popups, in paint order
 	pointer  paint.Point
 	inside   bool
 	// Multiple clicks.
@@ -146,7 +147,9 @@ func (w *Window) Frame(now time.Duration) (*paint.List, []image.Rectangle) {
 	w.prevPainted, w.painted = w.painted, w.prevPainted[:0]
 	w.owner, w.mark = nil, 0
 	l.PushTransform(paint.Scale(w.scale, w.scale))
+	w.popups = w.popups[:0]
 	w.top.Paint(l)
+	w.paintPopups(l)
 	l.Pop()
 	w.flush(l)
 
@@ -224,7 +227,7 @@ func (w *Window) Event(e Event) {
 	case ScrollEvent:
 		w.now = e.Time
 		p := e.Pos.Mul(w.scale)
-		w.bubble(w.hit(w.top, p), func(c *Ctx) Event {
+		w.bubble(w.hitAll(p), func(c *Ctx) Event {
 			e := e
 			e.Pos = c.local(p)
 			return e
@@ -282,13 +285,14 @@ func (w *Window) pointerEvent(e PointerEvent) {
 		}
 		return
 	}
-	target := w.hit(w.top, p)
+	target := w.hitAll(p)
 	switch e.Kind {
 	case PointerMove:
 		w.setHover(target)
 		w.bubble(target, localize)
 	case PointerPress:
 		e.Clicks = w.clicks(e)
+		w.dismissPopups(target)
 		w.keyFocus = false
 		if w.focus != nil && !w.focus.contains(target) {
 			w.setFocus(nil)
@@ -356,7 +360,7 @@ func (w *Window) hit(c *Ctx, p paint.Point) *Ctx {
 	return nil
 }
 
-func (w *Window) updateHover(p paint.Point) { w.setHover(w.hit(w.top, p)) }
+func (w *Window) updateHover(p paint.Point) { w.setHover(w.hitAll(p)) }
 
 // setHover makes target and its parents the hovered elements, sending
 // Enter and Leave to those that change.

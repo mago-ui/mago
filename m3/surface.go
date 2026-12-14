@@ -15,6 +15,7 @@ import (
 // the ripple of a press and the focus ring. The child sets its size.
 type surface struct {
 	radius   float32
+	corners  paint.Radii // per corner, in place of radius when set
 	color    paint.Color // container; zero for none
 	outline  paint.Color // zero for none
 	width    float32     // outline width
@@ -67,6 +68,9 @@ func (e *surfaceElem) Paint(cx *ui.Ctx, l *paint.List) {
 	n := &e.n
 	sz := cx.Size()
 	rr := paint.RoundRect(paint.XYWH(0, 0, sz.W, sz.H), min(n.radius, min(sz.W, sz.H)/2))
+	if n.corners != (paint.Radii{}) {
+		rr.Radii = n.corners
+	}
 	level := n.level
 	if n.state.Hovered && !n.disabled && level >= 0 {
 		level++ // M3 raises hovered containers one level
@@ -79,7 +83,7 @@ func (e *surfaceElem) Paint(cx *ui.Ctx, l *paint.List) {
 	}
 	if n.outline != 0 {
 		h := n.width / 2
-		l.StrokeRRect(paint.RoundRect(rr.Rect.Inset(h), max(n.radius-h, 0)), paint.Stroke{Width: n.width}, paint.Solid(n.outline))
+		l.StrokeRRect(paint.RRect{Rect: rr.Rect.Inset(h), Radii: grow(rr.Radii, -h)}, paint.Stroke{Width: n.width}, paint.Solid(n.outline))
 	}
 	// The state layer.
 	if !n.disabled {
@@ -104,7 +108,7 @@ func (e *surfaceElem) Paint(cx *ui.Ctx, l *paint.List) {
 		// The M3 focus indicator: 3 dp, 2 dp outside the container.
 		const width, offset = 3, 2
 		o := float32(offset + width/2.0)
-		ring := paint.RoundRect(rr.Rect.Inset(-o), min(n.radius, min(sz.W, sz.H)/2)+o)
+		ring := paint.RRect{Rect: rr.Rect.Inset(-o), Radii: grow(rr.Radii, o)}
 		l.StrokeRRect(ring, paint.Stroke{Width: width}, paint.Solid(n.focus))
 	}
 }
@@ -167,4 +171,9 @@ func elevation(l *paint.List, rr paint.RRect, level int, c paint.Color) {
 		r.Radii = paint.Radii{TL: r.Radii.TL + g, TR: r.Radii.TR + g, BR: r.Radii.BR + g, BL: r.Radii.BL + g}
 		l.Shadow(r, s.v[1], c.WithAlpha(s.a))
 	}
+}
+
+// grow adds d to every radius, keeping them at zero or above.
+func grow(r paint.Radii, d float32) paint.Radii {
+	return paint.Radii{TL: max(r.TL+d, 0), TR: max(r.TR+d, 0), BR: max(r.BR+d, 0), BL: max(r.BL+d, 0)}
 }

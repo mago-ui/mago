@@ -7,6 +7,7 @@ import (
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/theme"
 	"github.com/mago-ui/mago/ui"
+	"github.com/mago-ui/mago/ui/key"
 )
 
 // FieldKind is the look of a text field.
@@ -16,6 +17,7 @@ type FieldKind uint8
 const (
 	FilledField FieldKind = iota
 	OutlinedField
+	searchBar // SearchField: a pill with no label
 )
 
 // TextField is the M3 text field: a ui.TextInput in a filled or
@@ -48,6 +50,12 @@ type TextField struct {
 	OnChange  func(string)
 	OnSubmit  func()
 	Disabled  bool
+
+	// A display field shows shown as plain text in place of the input,
+	// and looks focused when active: the anchor of a Dropdown.
+	display bool
+	shown   string
+	active  bool
 }
 
 // NewElement implements ui.Node.
@@ -81,7 +89,10 @@ func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
 	if f.Value != nil {
 		e.text = *f.Value
 	}
-	e.focused = cx.FocusWithin()
+	if f.display {
+		e.text = f.shown
+	}
+	e.focused = cx.FocusWithin() || f.active
 	e.rtl = ui.LocaleOf(cx).RTL
 	c := &e.t.Colors
 	dis := func(col paint.Color) paint.Color { return enabledColor(e.t, col, f.Disabled) }
@@ -123,6 +134,9 @@ func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
 		},
 		OnSubmit: f.OnSubmit, Disabled: f.Disabled,
 	})
+	if f.display {
+		input = ui.Describe(ui.Semantics{Hidden: true}, Text{Text: f.shown, Style: BodyLarge, Color: dis(c.OnSurface), MaxLines: 1})
+	}
 	hidden := func(s string, style TypeStyle, col paint.Color) ui.Node {
 		if s == "" {
 			return ui.Box{}
@@ -145,7 +159,7 @@ func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
 		leading, trailing,
 		hidden(support, BodySmall, dis(supportColor)))
 	cx.SetFocusable(false)
-	if f.Disabled {
+	if f.Disabled || f.display {
 		cx.SetCursor(ui.CursorDefault)
 	} else {
 		cx.SetCursor(ui.CursorText)
@@ -170,6 +184,12 @@ func (e *fieldElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 	if !f.Trailing.IsZero() {
 		right = 52
 	}
+	// The icons' centers.
+	lead, trail := float32(24), w-24
+	if f.Kind == searchBar {
+		lead, trail = 28, w-28
+		left = max(left, 56)
+	}
 	inW := max(w-left-right, 1)
 	loose := func(mw float32) ui.Constraints { return ui.Constraints{Max: ui.Size{W: mw, H: ui.Inf}} }
 	ih := cx.Child(fieldInput).Layout(ui.Constraints{Min: ui.Size{W: inW}, Max: ui.Size{W: inW, H: ui.Inf}}).H
@@ -192,9 +212,9 @@ func (e *fieldElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 	cx.Child(fieldLabel).Place(paint.Point{}) // Paint moves it
 	place(fieldPlaceholder, left, top, cx.Child(fieldPlaceholder).Layout(loose(inW)).W)
 	ls := cx.Child(fieldLeading).Layout(loose(24))
-	place(fieldLeading, 24-ls.W/2, 28-ls.H/2, ls.W)
+	place(fieldLeading, lead-ls.W/2, 28-ls.H/2, ls.W)
 	ts := cx.Child(fieldTrailing).Layout(loose(48))
-	place(fieldTrailing, w-24-ts.W/2, 28-ts.H/2, ts.W)
+	place(fieldTrailing, trail-ts.W/2, 28-ts.H/2, ts.W)
 	total := h
 	if ss := cx.Child(fieldSupporting).Layout(loose(max(w-32, 1))); ss.H > 0 {
 		place(fieldSupporting, 16, h+4, ss.W)
@@ -258,7 +278,18 @@ func (e *fieldElem) Paint(cx *ui.Ctx, l *paint.List) {
 		lx = e.w - lx - e.labelW*scale
 	}
 
-	if f.Kind == FilledField {
+	switch f.Kind {
+	case searchBar:
+		rr := paint.RoundRect(paint.XYWH(0, 0, e.w, e.h), 28)
+		bg := c.SurfaceContainerHigh
+		if f.Disabled {
+			bg = c.OnSurface.WithAlpha(0.04)
+		}
+		l.FillRRect(rr, paint.Solid(bg))
+		if hovered {
+			l.FillRRect(rr, paint.Solid(c.OnSurface.WithAlpha(t.State.Hover)))
+		}
+	case FilledField:
 		rr := paint.RRect{Rect: paint.XYWH(0, 0, e.w, e.h), Radii: paint.Radii{TL: 4, TR: 4}}
 		bg := c.SurfaceContainerHighest
 		if f.Disabled {
@@ -269,7 +300,7 @@ func (e *fieldElem) Paint(cx *ui.Ctx, l *paint.List) {
 			l.FillRRect(rr, paint.Solid(c.OnSurface.WithAlpha(t.State.Hover)))
 		}
 		l.FillRect(paint.XYWH(0, e.h-width, e.w, width), paint.Solid(border))
-	} else {
+	default:
 		// The notch: a gap in the outline under the raised label.
 		var g0, g1 float32
 		if f.Label != "" && up > 0 {
@@ -323,11 +354,25 @@ func outlinePath(r paint.Rect, rad, g0, g1 float32) *paint.Path {
 	return &p
 }
 
-// Event focuses the input on a press anywhere in the field, and shows
-// hover.
+// Event focuses the input on a press anywhere in the field, shows hover,
+// and clears a search field on Escape.
 func (e *fieldElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	if e.n.Disabled || e.n.display {
+		return false
+	}
+	if k, ok := ev.(ui.KeyEvent); ok {
+		if e.n.Kind != searchBar || !k.Pressed || k.Key != key.Escape || !k.Has(0) || e.text == "" || e.n.Value == nil {
+			return false
+		}
+		*e.n.Value, e.text = "", ""
+		if e.n.OnChange != nil {
+			e.n.OnChange("")
+		}
+		cx.Changed()
+		return true
+	}
 	p, ok := ev.(ui.PointerEvent)
-	if !ok || e.n.Disabled {
+	if !ok {
 		return false
 	}
 	switch p.Kind {
@@ -340,4 +385,44 @@ func (e *fieldElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 		}
 	}
 	return false
+}
+
+// SearchField is the M3 search bar: a pill-shaped field with a search
+// icon, Placeholder as its hint, and a button that clears the text when
+// there is some. Escape clears it too. ClearLabel names that button for
+// screen readers ("Очистить" by default); Leading replaces the search
+// icon. Value must be set.
+type SearchField struct {
+	Value       *string
+	Placeholder string
+	OnChange    func(string)
+	OnSubmit    func()
+	Leading     icons.Icon
+	ClearLabel  string
+	Width       float32
+	Disabled    bool
+}
+
+// NewElement implements ui.Node.
+func (SearchField) NewElement() ui.Element { return newComposite() }
+
+func (s SearchField) build(*ui.Ctx, *theme.Theme) ui.Node {
+	f := TextField{Kind: searchBar, Placeholder: s.Placeholder, Value: s.Value, Leading: s.Leading,
+		OnChange: s.OnChange, OnSubmit: s.OnSubmit, Width: s.Width, Disabled: s.Disabled}
+	if f.Leading.IsZero() {
+		f.Leading = icons.Search
+	}
+	if s.Value != nil && *s.Value != "" && !s.Disabled {
+		f.Trailing, f.TrailingLabel = icons.Close, s.ClearLabel
+		if f.TrailingLabel == "" {
+			f.TrailingLabel = "Очистить"
+		}
+		f.OnTrailing = func() {
+			*s.Value = ""
+			if s.OnChange != nil {
+				s.OnChange("")
+			}
+		}
+	}
+	return f
 }

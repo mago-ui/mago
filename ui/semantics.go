@@ -74,11 +74,13 @@ const (
 	RoleMenu
 	RoleMenuItem
 	RoleDialog
+	RoleComboBox   // a button that opens a list to pick a value from
+	RoleSpinButton // a number stepped with buttons or arrows
 )
 
 var roleNames = [...]string{"none", "group", "window", "text", "heading", "image", "button", "link",
 	"checkbox", "switch", "radio", "radiogroup", "tab", "tablist", "slider", "progressbar",
-	"textfield", "list", "listitem", "scrollview", "menu", "menuitem", "dialog"}
+	"textfield", "list", "listitem", "scrollview", "menu", "menuitem", "dialog", "combobox", "spinbutton"}
 
 func (r Role) String() string {
 	if int(r) < len(roleNames) {
@@ -91,7 +93,7 @@ func (r Role) String() string {
 // label rather than as children.
 func (r Role) merges() bool {
 	switch r {
-	case RoleButton, RoleLink, RoleCheckBox, RoleSwitch, RoleRadioButton, RoleTab, RoleMenuItem:
+	case RoleButton, RoleLink, RoleCheckBox, RoleSwitch, RoleRadioButton, RoleTab, RoleMenuItem, RoleComboBox:
 		return true
 	}
 	return false

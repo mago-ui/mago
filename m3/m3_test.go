@@ -167,7 +167,7 @@ func TestGallery(t *testing.T) {
 			return theme.Provide(th, ui.Box{Width: ui.Inf, Height: ui.Inf, Color: th.Colors.Surface,
 				Padding: ui.All(24), Child: page.Build()})
 		})
-		const W, H = 720, 1680
+		const W, H = 720, 2440
 		w := newWin(t, root, W, H, dark)
 		name := "gallery-light"
 		if dark {
@@ -286,7 +286,7 @@ func TestRipple(t *testing.T) {
 
 func TestGallerySemantics(t *testing.T) {
 	page := &gallery.Components{}
-	w := newWin(t, fn(func() ui.Node { return page.Build() }), 720, 1680, false)
+	w := newWin(t, fn(func() ui.Node { return page.Build() }), 720, 2440, false)
 	s := w.Semantics().String()
 	for _, want := range []string{
 		`heading "Кнопки"`, `button "Основная"`, `button "Со значком"`, `button "Недоступна" disabled`,
@@ -298,6 +298,12 @@ func TestGallerySemantics(t *testing.T) {
 		`radiogroup "Протокол"`, `radio "SSH" checked`, `radio "Telnet" unchecked disabled`,
 		`switch "Wi-Fi" checked`, `switch "VPN" unchecked`, `slider "Качество" value="6" 6/0..10`,
 		`slider "Недоступен" value="0.7" 0.7/0..1 disabled`,
+		`textfield "Поиск подключений" value="srv"`, `radiogroup "Вид"`, `radio "Список" checked`,
+		`radio "Светлая" unchecked disabled`, `combobox "Сортировка" value="По имени" (Порядок в библиотеке)`,
+		`spinbutton "Порт" value="22" 22/1..65535`, `button "Имя хоста" value="srv-01"`,
+		`switch "Подключаться при запуске" (Открывать сеанс, когда запускается Atlas) checked`,
+		`combobox "Сортировка" value="По имени"`, `button "Удалить"`, `button "Журнал подключений"`,
+		`switch "Недоступно" checked disabled`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %s in\n%s", want, s)
