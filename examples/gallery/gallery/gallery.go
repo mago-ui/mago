@@ -40,6 +40,9 @@ type Components struct {
 	showLib, showProps bool
 	libWidth           float32
 	lib                *library
+
+	dialog, sheet, snack, menu bool
+	lastAction                 string
 }
 
 // init gives the controls their first values, which show every state.
@@ -299,6 +302,7 @@ func (g *Components) Build() ui.Node {
 			m3.ChipSet{Label: "Метки", Chips: tagChips}),
 		section("Панели окна", panes),
 		section("Дерево", treeSection(g.lib)),
+		section("Диалоги, листы, меню и подсказки", g.overlays()...),
 	)
 	col.Gap = 28
 	return col

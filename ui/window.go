@@ -235,7 +235,11 @@ func (w *Window) Event(e Event) {
 		w.needBuild = true
 	case KeyEvent:
 		w.now = e.Time
-		if w.focus != nil && w.bubble(w.focus, func(*Ctx) Event { return e }) != nil {
+		from := w.focus
+		if m := w.topModal(); m != nil && (from == nil || !m.contains(from)) {
+			from = m // Escape reaches a modal popup with nothing focused in it
+		}
+		if from != nil && w.bubble(from, func(*Ctx) Event { return e }) != nil {
 			w.needBuild = true
 			return
 		}
@@ -439,7 +443,11 @@ func (w *Window) moveFocus(back bool) {
 			walk(k)
 		}
 	}
-	walk(w.top)
+	root := w.top
+	if m := w.topModal(); m != nil {
+		root = m.kids[1] // Tab stays in a modal popup
+	}
+	walk(root)
 	if len(all) == 0 {
 		return
 	}

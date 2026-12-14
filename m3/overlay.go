@@ -1,0 +1,572 @@
+package m3
+
+import (
+	"time"
+
+	"github.com/mago-ui/mago/m3/icons"
+	"github.com/mago-ui/mago/motion"
+	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/text"
+	"github.com/mago-ui/mago/theme"
+	"github.com/mago-ui/mago/ui"
+	"github.com/mago-ui/mago/ui/key"
+)
+
+// center places popup content in the middle of the window.
+func center(win, s ui.Size, _ paint.Rect) paint.Point {
+	return paint.Pt((win.W-s.W)/2, (win.H-s.H)/2)
+}
+
+// appear fades its child in when it mounts: the entrance of dialogs,
+// menus and snackbars.
+type appear struct {
+	child ui.Node
+	dur   time.Duration
+}
+
+func (appear) NewElement() ui.Element { return &appearElem{} }
+
+type appearElem struct {
+	ui.PassThrough
+	start time.Duration
+	seen  bool
+	dur   time.Duration
+}
+
+func (e *appearElem) Update(cx *ui.Ctx, n ui.Node) {
+	a := n.(appear)
+	if !e.seen {
+		e.seen, e.start, e.dur = true, cx.Now(), a.dur
+		if cx.Env().ReduceMotion {
+			e.dur = 0
+		}
+	}
+	cx.SetChildren(a.child)
+}
+
+func (e *appearElem) Paint(cx *ui.Ctx, l *paint.List) {
+	now := cx.Now()
+	tw := motion.Tween{Start: e.start, Duration: e.dur, Curve: motion.StandardDecelerate}
+	if tw.Done(now) {
+		cx.PaintChildren(l)
+		return
+	}
+	cx.RedrawAt(now + 16*time.Millisecond)
+	l.PushLayer(float32(tw.At(now)))
+	cx.PaintChildren(l)
+	l.Pop()
+}
+
+// widthLimit gives its child at most max of the width offered, less
+// margin.
+type widthLimit struct {
+	max, margin float32
+	child       ui.Node
+}
+
+func (widthLimit) NewElement() ui.Element { return &widthLimitElem{} }
+
+type widthLimitElem struct {
+	ui.PassThrough
+	n widthLimit
+}
+
+func (e *widthLimitElem) Update(cx *ui.Ctx, n ui.Node) {
+	e.n = n.(widthLimit)
+	cx.SetChildren(e.n.child)
+}
+
+func (e *widthLimitElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
+	c.Max.W = min(c.Max.W-e.n.margin, e.n.max)
+	c.Max.H -= e.n.margin
+	c.Min.W = min(c.Min.W, c.Max.W)
+	s := cx.Child(0).Layout(c)
+	cx.Child(0).Place(paint.Point{})
+	return s
+}
+
+// Dialog is the M3 basic dialog: a modal card in the middle of the
+// window over a scrim, with an optional icon, a headline, supporting
+// text, any content, and actions at the bottom end (text buttons, the
+// confirming one last). While Open it takes all input: Tab stays inside,
+// and Escape or a press on the scrim calls OnDismiss (nil keeps it open
+// until an action closes it). The focus moves to its first control and
+// back when it closes. It is 280 to 560 dp wide, or Width.
+type Dialog struct {
+	Open      bool
+	Icon      icons.Icon
+	Headline  string
+	Text      string
+	Content   ui.Node
+	Actions   []ui.Node
+	OnDismiss func()
+	Width     float32
+}
+
+// NewElement implements ui.Node.
+func (Dialog) NewElement() ui.Element { return newComposite() }
+
+func (d Dialog) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
+	c := &t.Colors
+	var kids []ui.Node
+	align := ui.CrossStart
+	if !d.Icon.IsZero() {
+		align = ui.CrossCenter
+		kids = append(kids, Icon{Icon: d.Icon, Color: c.Secondary})
+	}
+	if d.Headline != "" {
+		ta := text.Start
+		if !d.Icon.IsZero() {
+			ta = text.Center
+		}
+		kids = append(kids, Text{Text: d.Headline, Style: HeadlineSmall, Color: c.OnSurface, Align: ta})
+	}
+	if d.Text != "" {
+		kids = append(kids, ui.Box{Width: ui.Inf, Child: Text{Text: d.Text, Style: BodyMedium, Color: c.OnSurfaceVariant}})
+	}
+	if d.Content != nil {
+		kids = append(kids, d.Content)
+	}
+	col := ui.Column(kids...)
+	col.Gap, col.Cross = 16, align
+	body := []ui.Node{col}
+	if len(d.Actions) > 0 {
+		acts := ui.Row(d.Actions...)
+		acts.Gap, acts.Main = 8, ui.MainEnd
+		body = append(body, ui.Box{Width: ui.Inf, Padding: ui.Insets{Top: 24}, Child: acts})
+	}
+	inner := ui.Column(body...)
+	inner.Cross = ui.Stretch
+	box := ui.Box{MinWidth: 280, Width: d.Width, Padding: ui.All(24), Child: inner}
+	content := appear{dur: 150 * time.Millisecond, child: widthLimit{max: 560, margin: 48,
+		child: group{sem: ui.Semantics{Role: ui.RoleDialog, Label: d.Headline, Description: d.Text},
+			child: surface{radius: t.Shape.ExtraLarge, color: c.SurfaceContainerHigh, level: 3, shadow: c.Shadow, child: box}}}}
+	return ui.Popup{Open: d.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center,
+		OnDismiss: d.OnDismiss, Content: content}
+}
+
+// BottomSheet is the M3 modal bottom sheet: Content on a sheet that
+// slides up from the bottom of the window over a scrim, up to 640 dp
+// wide, with a drag handle. Dragging the handle down past a third of
+// the sheet, Escape, or a press on the scrim calls OnDismiss. The
+// content sets the height, up to the window's less 56 dp. It takes all
+// input while open, as a Dialog does.
+type BottomSheet struct {
+	Open      bool
+	Content   ui.Node
+	Label     string
+	OnDismiss func()
+}
+
+// NewElement implements ui.Node.
+func (BottomSheet) NewElement() ui.Element { return newComposite() }
+
+func (b BottomSheet) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
+	sheet := group{sem: ui.Semantics{Role: ui.RoleDialog, Label: b.Label},
+		child: sheetBody{t: t, child: b.Content, onDismiss: b.OnDismiss}}
+	return ui.Popup{Open: b.Open, Modal: true, Scrim: t.Colors.Scrim.WithAlpha(0.32), OnDismiss: b.OnDismiss,
+		Place:   func(win, s ui.Size, _ paint.Rect) paint.Point { return paint.Pt((win.W-s.W)/2, win.H-s.H) },
+		Content: sheet}
+}
+
+// sheetBody draws the sheet, slides it in, and drags it by its handle.
+type sheetBody struct {
+	t         *theme.Theme
+	child     ui.Node
+	onDismiss func()
+}
+
+func (sheetBody) NewElement() ui.Element { return &sheetElem{} }
+
+type sheetElem struct {
+	n sheetBody
+	// The sheet is drawn offset down by offset, which springs back from
+	// back at backAt when a drag ends without dismissing.
+	seen, dragging bool
+	openAt         time.Duration
+	offset, back   float32
+	backAt         time.Duration
+	pressY         float32
+}
+
+const sheetHandle = 48 // the top strip that drags
+
+func (e *sheetElem) Update(cx *ui.Ctx, n ui.Node) {
+	e.n = n.(sheetBody)
+	if !e.seen {
+		e.seen, e.openAt = true, cx.Now()
+		if cx.Env().ReduceMotion {
+			e.openAt -= time.Second
+		}
+	}
+	cx.SetChildren(e.n.child)
+	cx.Redraw()
+}
+
+func (e *sheetElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
+	w := min(c.Max.W, 640)
+	maxH := max(c.Max.H-56, sheetHandle)
+	s := cx.Child(0).Layout(ui.Constraints{Min: ui.Size{W: w}, Max: ui.Size{W: w, H: maxH - sheetHandle}})
+	cx.Child(0).Place(paint.Pt(0, sheetHandle))
+	return ui.Size{W: w, H: s.H + sheetHandle}
+}
+
+// shift is how far down the sheet is drawn now.
+func (e *sheetElem) shift(cx *ui.Ctx) float32 {
+	now := cx.Now()
+	h := cx.Size().H
+	in := motion.Tween{Start: e.openAt, Duration: 250 * time.Millisecond, Curve: motion.EmphasizedDecelerate}
+	y := h * (1 - float32(in.At(now)))
+	if e.dragging {
+		return y + e.offset
+	}
+	back := motion.Tween{Start: e.backAt, Duration: 200 * time.Millisecond, Curve: motion.StandardDecelerate}
+	y += e.back * (1 - float32(back.At(now)))
+	if !in.Done(now) || !back.Done(now) {
+		cx.RedrawAt(now + 16*time.Millisecond)
+	}
+	return y
+}
+
+func (e *sheetElem) Paint(cx *ui.Ctx, l *paint.List) {
+	c := &e.n.t.Colors
+	sz := cx.Size()
+	l.PushTransform(paint.Translate(0, e.shift(cx)))
+	defer l.Pop()
+	r := e.n.t.Shape.ExtraLarge
+	rr := paint.RRect{Rect: paint.XYWH(0, 0, sz.W, sz.H+r), Radii: paint.Radii{TL: r, TR: r}}
+	elevation(l, rr, 1, c.Shadow)
+	l.FillRRect(rr, paint.Solid(c.SurfaceContainerLow))
+	l.FillRRect(paint.RoundRect(paint.XYWH((sz.W-32)/2, 22, 32, 4), 2), paint.Solid(c.OnSurfaceVariant.WithAlpha(0.4)))
+	cx.PaintChildren(l)
+}
+
+func (e *sheetElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	p, ok := ev.(ui.PointerEvent)
+	if !ok {
+		return false
+	}
+	switch p.Kind {
+	case ui.PointerPress:
+		if p.Button != ui.ButtonLeft || p.Pos.Y >= sheetHandle {
+			return false
+		}
+		e.dragging, e.offset, e.pressY = true, 0, cx.ToWindow(p.Pos).Y
+		return true
+	case ui.PointerMove:
+		if e.dragging {
+			e.offset = max(cx.ToWindow(p.Pos).Y-e.pressY, 0)
+			cx.Redraw()
+			return true
+		}
+	case ui.PointerRelease, ui.PointerCancel:
+		if !e.dragging {
+			return false
+		}
+		e.dragging = false
+		if p.Kind == ui.PointerRelease && e.offset > cx.Size().H/3 && e.n.onDismiss != nil {
+			e.n.onDismiss()
+			cx.Changed()
+			return true
+		}
+		e.back, e.backAt, e.offset = e.offset, cx.Now(), 0
+		cx.Redraw()
+		return true
+	}
+	return false
+}
+
+// Snackbar is the M3 snackbar: a short message at the bottom of the
+// window, with an optional action and close button, that closes itself
+// after Duration (4 s by default; 10 s with an action, which needs time
+// to reach). OnClose runs when it times out or its close button is
+// clicked; the owner sets Open to false. A new Text restarts the time.
+// It does not take the focus or block input.
+type Snackbar struct {
+	Open       bool
+	Text       string
+	Action     string
+	OnAction   func()
+	ShowClose  bool
+	CloseLabel string // names the close button; «Закрыть» by default
+	OnClose    func()
+	Duration   time.Duration
+}
+
+// NewElement implements ui.Node.
+func (Snackbar) NewElement() ui.Element { return newComposite() }
+
+func (s Snackbar) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
+	c := &t.Colors
+	d := s.Duration
+	if d == 0 {
+		d = 4 * time.Second
+		if s.Action != "" {
+			d = 10 * time.Second
+		}
+	}
+	// As wide as the text needs, up to 600 dp and the window less 32.
+	lay := cx.Env().Fonts.Layout(s.Text, text.Params{Style: t.Type.BodyMedium})
+	tw, _ := lay.Size()
+	width := 16 + tw + 16
+	kids := []ui.Node{ui.Expanded(Text{Text: s.Text, Style: BodyMedium, Color: c.InverseOnSurface, MaxLines: 2})}
+	if s.Action != "" {
+		al := cx.Env().Fonts.Layout(s.Action, text.Params{Style: t.Type.LabelLarge})
+		aw, _ := al.Size()
+		width += aw + 24
+		act := s.OnAction
+		kids = append(kids, ui.Clickable{OnClick: func() {
+			if act != nil {
+				act()
+			}
+			if s.OnClose != nil {
+				s.OnClose()
+			}
+		}, Content: func(st ui.Interaction) ui.Node {
+			return surface{radius: 20, content: c.InversePrimary, state: st, opacity: t.State, focus: c.InversePrimary,
+				child: ui.Box{Height: 40, Padding: ui.Symmetric(12, 0), Align: ui.Center,
+					Child: Text{Text: s.Action, Style: LabelLarge, Color: c.InversePrimary}}}
+		}})
+	}
+	if s.ShowClose {
+		width += 48
+		name := s.CloseLabel
+		if name == "" {
+			name = "Закрыть"
+		}
+		kids = append(kids, ui.Describe(ui.Semantics{Label: name}, ui.Clickable{OnClick: s.OnClose, Content: func(st ui.Interaction) ui.Node {
+			return surface{radius: 20, content: c.InverseOnSurface, state: st, opacity: t.State, focus: c.InversePrimary,
+				child: ui.Box{Width: 40, Height: 40, Align: ui.Center, Child: Icon{Icon: icons.Close, Color: c.InverseOnSurface}}}
+		}}))
+	}
+	width = min(width, 600, cx.WindowSize().W-32)
+	row := ui.Row(kids...)
+	row.Cross, row.Gap = ui.CrossCenter, 4
+	right := float32(16)
+	if s.Action != "" || s.ShowClose {
+		right = 8
+	}
+	body := surface{radius: t.Shape.ExtraSmall, color: c.InverseSurface, level: 3, shadow: c.Shadow,
+		child: ui.Box{Width: width, MinHeight: 48, Padding: ui.Insets{Left: 16, Right: right, Top: 4, Bottom: 4},
+			Align: ui.CenterStart, Child: row}}
+	content := snackTimer{text: s.Text, dur: d, onTimeout: s.OnClose,
+		child: appear{dur: 150 * time.Millisecond, child: group{sem: ui.Semantics{Role: ui.RoleGroup, Label: s.Text}, child: body}}}
+	return ui.Popup{Open: s.Open, Content: content,
+		Place: func(win, cs ui.Size, _ paint.Rect) paint.Point { return paint.Pt((win.W-cs.W)/2, win.H-cs.H-16) }}
+}
+
+// snackTimer closes a snackbar when its time is up.
+type snackTimer struct {
+	text      string
+	dur       time.Duration
+	onTimeout func()
+	child     ui.Node
+}
+
+func (snackTimer) NewElement() ui.Element { return &snackTimerElem{} }
+
+type snackTimerElem struct {
+	ui.PassThrough
+	n     snackTimer
+	start time.Duration
+	seen  bool
+	fired bool
+}
+
+func (e *snackTimerElem) Update(cx *ui.Ctx, n ui.Node) {
+	nt := n.(snackTimer)
+	if !e.seen || nt.text != e.n.text {
+		e.seen, e.start, e.fired = true, cx.Now(), false
+	}
+	e.n = nt
+	cx.SetChildren(nt.child)
+}
+
+func (e *snackTimerElem) Paint(cx *ui.Ctx, l *paint.List) {
+	cx.PaintChildren(l)
+	end := e.start + e.n.dur
+	switch now := cx.Now(); {
+	case e.fired || e.n.onTimeout == nil:
+	case now >= end:
+		e.fired = true
+		ui.Update(e.n.onTimeout) // not during a frame
+	default:
+		cx.RedrawAt(end)
+	}
+}
+
+// MenuItem is an entry of a Menu or ContextMenu.
+type MenuItem struct {
+	Label    string
+	Icon     icons.Icon
+	Shortcut string // shown at the end: «Ctrl+N»
+	OnClick  func()
+	Disabled bool
+	Divider  bool // a line before the item
+}
+
+func menuItems(items []MenuItem, close func()) []menuItem {
+	out := make([]menuItem, len(items))
+	for i, it := range items {
+		click := it.OnClick
+		out[i] = menuItem{label: it.Label, icon: it.Icon, trailing: it.Shortcut, disable: it.Disabled,
+			divider: it.Divider, onClick: func() {
+				if close != nil {
+					close()
+				}
+				if click != nil {
+					click()
+				}
+			}}
+	}
+	return out
+}
+
+// Menu is the M3 menu: a list of actions that opens next to Anchor (an
+// overflow «⋮» button), below it or above when there is no room, at its
+// start edge or AlignEnd. A click on an item runs it and calls
+// OnDismiss, as Escape and a press outside do; the owner sets Open to
+// false. The arrows move between items.
+type Menu struct {
+	Open      bool
+	Anchor    ui.Node
+	Items     []MenuItem
+	OnDismiss func()
+	AlignEnd  bool
+}
+
+// NewElement implements ui.Node.
+func (Menu) NewElement() ui.Element { return newComposite() }
+
+func (m Menu) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
+	return ui.Popup{Open: m.Open, Child: m.Anchor, AlignEnd: m.AlignEnd, OnDismiss: m.OnDismiss,
+		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(m.Items, m.OnDismiss))}}
+}
+
+// ContextMenu opens a menu of Items at the pointer on a right click in
+// Child, or at its center on the Menu key or Shift+F10 while the focus
+// is in it. It keeps whether it is open itself.
+type ContextMenu struct {
+	Child ui.Node
+	Items []MenuItem
+}
+
+// NewElement implements ui.Node.
+func (ContextMenu) NewElement() ui.Element { return &contextElem{} }
+
+type contextElem struct {
+	ui.PassThrough
+	open bool
+	at   paint.Point // where, in window coordinates
+}
+
+func (e *contextElem) Update(cx *ui.Ctx, n ui.Node) {
+	m := n.(ContextMenu)
+	t := theme.Of(cx)
+	close := func() { e.open = false }
+	at := e.at
+	cx.SetChildren(ui.Popup{Open: e.open, Child: m.Child, OnDismiss: close,
+		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(m.Items, close))},
+		Place: func(win, s ui.Size, _ paint.Rect) paint.Point {
+			x, y := at.X, at.Y
+			if x+s.W > win.W {
+				x -= s.W
+			}
+			if y+s.H > win.H {
+				y -= s.H
+			}
+			return paint.Pt(max(min(x, win.W-s.W), 0), max(min(y, win.H-s.H), 0))
+		}})
+}
+
+func (e *contextElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	switch ev := ev.(type) {
+	case ui.PointerEvent:
+		if ev.Kind != ui.PointerPress || ev.Button != ui.ButtonRight {
+			return false
+		}
+		e.open, e.at = true, cx.ToWindow(ev.Pos)
+	case ui.KeyEvent:
+		menuKey := ev.Key == key.ContextMenu && ev.Has(0) || ev.Key == key.F10 && ev.Has(key.ModShift)
+		if !ev.Pressed || !menuKey || e.open {
+			return false
+		}
+		s := cx.Size()
+		e.open, e.at = true, cx.ToWindow(paint.Pt(s.W/2, s.H/2))
+	default:
+		return false
+	}
+	cx.Rebuild()
+	return true
+}
+
+// Tooltip shows Text in a small label under Child (above it when there
+// is no room) when the pointer rests on Child for half a second, or
+// while the focus is in it after a key. It is plain text for what an
+// icon button does; screen readers read the button's own label.
+type Tooltip struct {
+	Text  string
+	Child ui.Node
+}
+
+// NewElement implements ui.Node.
+func (Tooltip) NewElement() ui.Element { return &tooltipElem{} }
+
+type tooltipElem struct {
+	ui.PassThrough
+	hovering bool
+	enterAt  time.Duration
+	shown    bool
+}
+
+const tooltipDelay = 500 * time.Millisecond
+
+func (e *tooltipElem) Update(cx *ui.Ctx, n ui.Node) {
+	tt := n.(Tooltip)
+	t := theme.Of(cx)
+	c := &t.Colors
+	e.shown = tt.Text != "" && (e.hovering && cx.Now() >= e.enterAt+tooltipDelay || cx.FocusVisibleWithin())
+	tip := ui.Describe(ui.Semantics{Hidden: true}, appear{dur: 100 * time.Millisecond,
+		child: widthLimit{max: 240, child: ui.Box{Color: c.InverseSurface, Radius: t.Shape.ExtraSmall,
+			Padding: ui.Symmetric(8, 4), Child: Text{Text: tt.Text, Style: BodySmall, Color: c.InverseOnSurface}}}})
+	cx.SetChildren(ui.Popup{Open: e.shown, Child: tt.Child, Content: tip,
+		Place: func(win, s ui.Size, a paint.Rect) paint.Point {
+			x := (a.X0+a.X1)/2 - s.W/2
+			y := a.Y1 + 4
+			if y+s.H > win.H {
+				y = a.Y0 - 4 - s.H
+			}
+			return paint.Pt(max(min(x, win.W-s.W), 0), max(y, 0))
+		}})
+}
+
+func (e *tooltipElem) Paint(cx *ui.Ctx, l *paint.List) {
+	cx.PaintChildren(l)
+	if e.hovering && !e.shown {
+		if now := cx.Now(); now >= e.enterAt+tooltipDelay {
+			cx.Rebuild()
+			cx.Redraw()
+		} else {
+			cx.RedrawAt(e.enterAt + tooltipDelay)
+		}
+	}
+}
+
+func (e *tooltipElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	switch ev := ev.(type) {
+	case ui.PointerEvent:
+		switch ev.Kind {
+		case ui.PointerEnter:
+			e.hovering, e.enterAt = true, cx.Now()
+			cx.Redraw()
+		case ui.PointerLeave, ui.PointerPress:
+			if e.hovering || e.shown {
+				e.hovering = false
+				cx.Rebuild()
+			}
+		}
+	case ui.FocusEvent:
+		cx.Rebuild()
+	}
+	return false
+}

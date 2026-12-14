@@ -589,6 +589,13 @@ func (e *treeRowElem[K]) Event(cx *ui.Ctx, ev ui.Event) bool {
 	case ui.PointerEnter, ui.PointerLeave:
 		cx.Redraw()
 	case ui.PointerPress:
+		if p.Button == ui.ButtonRight {
+			// Select the row and leave the press to a context menu around
+			// the tree.
+			tr.cx.Focus()
+			tr.selectRow(e.n.i)
+			return false
+		}
 		if p.Button != ui.ButtonLeft {
 			return false
 		}

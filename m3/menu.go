@@ -20,7 +20,9 @@ type Option[T comparable] struct {
 type menuItem struct {
 	label             string
 	icon              icons.Icon
+	trailing          string // a shortcut
 	selected, disable bool
+	divider           bool // a line before the item
 	onClick           func()
 }
 
@@ -28,13 +30,16 @@ type menuItem struct {
 // selected item takes the focus when it opens.
 func menu(t *theme.Theme, items []menuItem) ui.Node {
 	c := &t.Colors
-	kids := make([]ui.Node, len(items))
+	var kids []ui.Node
 	focus := 0
 	for i, it := range items {
-		if it.selected {
-			focus = i
+		if it.divider && i > 0 {
+			kids = append(kids, ui.Pad(ui.Insets{Top: 8, Bottom: 8}, Divider{}))
 		}
-		kids[i] = ui.Describe(ui.Semantics{Role: ui.RoleMenuItem, Selected: it.selected, Disabled: it.disable},
+		if it.selected {
+			focus = len(kids)
+		}
+		kids = append(kids, ui.Describe(ui.Semantics{Role: ui.RoleMenuItem, Selected: it.selected, Disabled: it.disable},
 			ui.Clickable{OnClick: it.onClick, Disabled: it.disable, Content: func(s ui.Interaction) ui.Node {
 				var bg paint.Color
 				if it.selected {
@@ -45,11 +50,15 @@ func menu(t *theme.Theme, items []menuItem) ui.Node {
 				if !it.icon.IsZero() {
 					row = append(row, Icon{Icon: it.icon, Color: enabledColor(t, c.OnSurfaceVariant, it.disable)})
 				}
-				r := ui.Row(append(row, Text{Text: it.label, Style: LabelLarge, Color: fg, MaxLines: 1})...)
+				row = append(row, ui.Expanded(Text{Text: it.label, Style: LabelLarge, Color: fg, MaxLines: 1}))
+				if it.trailing != "" {
+					row = append(row, Text{Text: it.trailing, Style: LabelLarge, Color: enabledColor(t, c.OnSurfaceVariant, it.disable)})
+				}
+				r := ui.Row(row...)
 				r.Gap, r.Cross = 12, ui.CrossCenter
 				return surface{color: bg, content: c.OnSurface, state: s, opacity: t.State, disabled: it.disable,
-					child: ui.Box{Height: 48, Padding: ui.Symmetric(12, 0), Align: ui.CenterStart, Child: r}}
-			}})
+					child: ui.Box{Width: ui.Inf, Height: 48, Padding: ui.Symmetric(12, 0), Align: ui.CenterStart, Child: r}}
+			}}))
 	}
 	return menuList{items: kids, focus: focus, t: t}
 }
@@ -86,7 +95,8 @@ func (e *menuElem) Update(cx *ui.Ctx, n ui.Node) {
 func (e *menuElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 	w := max(c.Min.W, 112)
 	for i := range cx.Len() {
-		w = max(w, cx.Child(i).Layout(ui.Loose(c.Max)).W)
+		// Unbounded, items take their natural width.
+		w = max(w, cx.Child(i).Layout(ui.Loose(ui.Size{W: ui.Inf, H: ui.Inf})).W)
 	}
 	w = min(w, c.Max.W)
 	y := float32(menuPad)

@@ -328,6 +328,10 @@ func (cx *Ctx) FocusFirst() bool {
 // again, so Update sees the new value.
 func (cx *Ctx) FocusWithin() bool { return cx.w.focus != nil && cx.contains(cx.w.focus) }
 
+// FocusVisibleWithin reports whether the element or one inside it has
+// focus that came from the keyboard: when a tooltip shows for it.
+func (cx *Ctx) FocusVisibleWithin() bool { return cx.w.keyFocus && cx.FocusWithin() }
+
 // FocusVisible reports whether the element has focus that came from the
 // keyboard (Tab), when widgets show a focus ring; a click hides it.
 func (cx *Ctx) FocusVisible() bool { return cx.w.focus == cx && cx.w.keyFocus }
