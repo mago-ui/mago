@@ -1,0 +1,343 @@
+package m3
+
+import (
+	"math"
+
+	"github.com/mago-ui/mago/m3/icons"
+	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/theme"
+	"github.com/mago-ui/mago/ui"
+)
+
+// FieldKind is the look of a text field.
+type FieldKind uint8
+
+// Text field kinds. The zero value is FilledField.
+const (
+	FilledField FieldKind = iota
+	OutlinedField
+)
+
+// TextField is the M3 text field: a ui.TextInput in a filled or
+// outlined container, with a label that rises out of the way when the
+// field has focus or text, optional icons, and supporting text below.
+//
+//	m3.TextField{Label: "Адрес", Value: &host, Supporting: "Имя или IP"}
+//	m3.TextField{Kind: m3.OutlinedField, Label: "Порт", Value: &port, Error: "Число от 1 до 65535"}
+//
+// A non-empty Error replaces Supporting and draws the field in the
+// error color. Placeholder shows in an empty field with focus, or always
+// when there is no Label. Trailing with OnTrailing is an icon button
+// (clear, show password), named by TrailingLabel. The field takes the
+// width given, or Width, or 280 dp in an unbounded row.
+type TextField struct {
+	Kind        FieldKind
+	Label       string
+	Placeholder string
+	Value       *string
+	Supporting  string
+	Error       string
+
+	Leading, Trailing icons.Icon
+	TrailingLabel     string
+	OnTrailing        func()
+
+	Input     ui.InputKind
+	Multiline bool
+	Width     float32
+	OnChange  func(string)
+	OnSubmit  func()
+	Disabled  bool
+}
+
+// NewElement implements ui.Node.
+func (TextField) NewElement() ui.Element { return &fieldElem{} }
+
+// The children of a field, in this order; missing ones are empty boxes.
+const (
+	fieldInput = iota
+	fieldLabel
+	fieldPlaceholder
+	fieldLeading
+	fieldTrailing
+	fieldSupporting
+)
+
+type fieldElem struct {
+	n       TextField
+	t       *theme.Theme
+	text    string // the text, kept when Value is nil
+	focused bool
+	rtl     bool
+	float   markAnim // 1 while the label is up
+	// From layout.
+	w, h, left, top float32
+	labelW          float32
+}
+
+func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
+	f := n.(TextField)
+	e.n, e.t = f, theme.Of(cx)
+	if f.Value != nil {
+		e.text = *f.Value
+	}
+	e.focused = cx.FocusWithin()
+	e.rtl = ui.LocaleOf(cx).RTL
+	c := &e.t.Colors
+	dis := func(col paint.Color) paint.Color { return enabledColor(e.t, col, f.Disabled) }
+	isErr := f.Error != ""
+
+	labelColor := c.OnSurfaceVariant
+	if e.focused {
+		labelColor = c.Primary
+	}
+	if isErr {
+		labelColor = c.Error
+	}
+	caret := c.Primary
+	if isErr {
+		caret = c.Error
+	}
+	trailColor := c.OnSurfaceVariant
+	if isErr {
+		trailColor = c.Error
+	}
+	support := f.Supporting
+	supportColor := c.OnSurfaceVariant
+	if isErr {
+		support, supportColor = f.Error, c.Error
+	}
+
+	name := f.Label
+	if name == "" {
+		name = f.Placeholder
+	}
+	input := ui.Describe(ui.Semantics{Label: name, Description: support, Disabled: f.Disabled}, ui.TextInput{
+		Value: f.Value, Style: e.t.Type.BodyLarge, Multiline: f.Multiline, Kind: f.Input,
+		Color: dis(c.OnSurface), CaretColor: caret, SelectionColor: caret.WithAlpha(0.3),
+		OnChange: func(s string) {
+			e.text = s
+			if f.OnChange != nil {
+				f.OnChange(s)
+			}
+		},
+		OnSubmit: f.OnSubmit, Disabled: f.Disabled,
+	})
+	hidden := func(s string, style TypeStyle, col paint.Color) ui.Node {
+		if s == "" {
+			return ui.Box{}
+		}
+		return ui.Describe(ui.Semantics{Hidden: true}, Text{Text: s, Style: style, Color: col, MaxLines: 1})
+	}
+	var leading, trailing ui.Node = ui.Box{}, ui.Box{}
+	if !f.Leading.IsZero() {
+		leading = Icon{Icon: f.Leading, Color: dis(c.OnSurfaceVariant)}
+	}
+	switch {
+	case !f.Trailing.IsZero() && f.OnTrailing != nil:
+		trailing = IconButton{Icon: f.Trailing, Label: f.TrailingLabel, OnClick: f.OnTrailing, Disabled: f.Disabled}
+	case !f.Trailing.IsZero():
+		trailing = Icon{Icon: f.Trailing, Color: dis(trailColor)}
+	}
+	cx.SetChildren(input,
+		hidden(f.Label, BodyLarge, dis(labelColor)),
+		hidden(f.Placeholder, BodyLarge, dis(c.OnSurfaceVariant)),
+		leading, trailing,
+		hidden(support, BodySmall, dis(supportColor)))
+	cx.SetFocusable(false)
+	if f.Disabled {
+		cx.SetCursor(ui.CursorDefault)
+	} else {
+		cx.SetCursor(ui.CursorText)
+	}
+	cx.Redraw()
+}
+
+func (e *fieldElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
+	f := &e.n
+	w := f.Width
+	if w <= 0 {
+		w = c.Max.W
+		if w >= ui.Inf {
+			w = 280
+		}
+	}
+	w = min(max(w, c.Min.W), c.Max.W)
+	left, right := float32(16), float32(16)
+	if !f.Leading.IsZero() {
+		left = 52
+	}
+	if !f.Trailing.IsZero() {
+		right = 52
+	}
+	inW := max(w-left-right, 1)
+	loose := func(mw float32) ui.Constraints { return ui.Constraints{Max: ui.Size{W: mw, H: ui.Inf}} }
+	ih := cx.Child(fieldInput).Layout(ui.Constraints{Min: ui.Size{W: inW}, Max: ui.Size{W: inW, H: ui.Inf}}).H
+	top, bottom := float32(16), float32(16)
+	if f.Kind == FilledField && f.Label != "" {
+		top, bottom = 24, 8
+	}
+	h := max(56, top+ih+bottom)
+	e.w, e.h, e.left, e.top = w, h, left, top
+
+	place := func(i int, x, y, cw float32) {
+		k := cx.Child(i)
+		if e.rtl {
+			x = w - x - cw
+		}
+		k.Place(paint.Pt(x, y))
+	}
+	place(fieldInput, left, top, inW)
+	e.labelW = cx.Child(fieldLabel).Layout(loose(inW)).W
+	cx.Child(fieldLabel).Place(paint.Point{}) // Paint moves it
+	place(fieldPlaceholder, left, top, cx.Child(fieldPlaceholder).Layout(loose(inW)).W)
+	ls := cx.Child(fieldLeading).Layout(loose(24))
+	place(fieldLeading, 24-ls.W/2, 28-ls.H/2, ls.W)
+	ts := cx.Child(fieldTrailing).Layout(loose(48))
+	place(fieldTrailing, w-24-ts.W/2, 28-ts.H/2, ts.W)
+	total := h
+	if ss := cx.Child(fieldSupporting).Layout(loose(max(w-32, 1))); ss.H > 0 {
+		place(fieldSupporting, 16, h+4, ss.W)
+		total += 4 + ss.H
+	}
+	return c.Constrain(ui.Size{W: w, H: total})
+}
+
+// raised reports whether the label is up: the field has focus or text.
+func (e *fieldElem) raised() bool { return e.focused || e.text != "" }
+
+func (e *fieldElem) Paint(cx *ui.Ctx, l *paint.List) {
+	f, t := &e.n, e.t
+	c := &t.Colors
+	isErr := f.Error != ""
+	hovered := cx.Hovered() && !f.Disabled
+	var state uint8
+	if e.raised() {
+		state = 1
+	}
+	up := e.float.progress(cx, state)
+	if state == 0 {
+		up = 1 - up
+	}
+
+	// The border: the filled field's active indicator or the outline.
+	border, width := c.OnSurfaceVariant, float32(1)
+	if f.Kind == OutlinedField {
+		border = c.Outline
+	}
+	switch {
+	case f.Disabled && f.Kind == OutlinedField:
+		border = c.OnSurface.WithAlpha(t.State.DisabledContainer)
+	case f.Disabled:
+		border = c.OnSurface.WithAlpha(t.State.DisabledContent)
+	case e.focused && isErr:
+		border, width = c.Error, 2
+	case e.focused:
+		border, width = c.Primary, 2
+	case isErr && hovered:
+		border = c.OnErrorContainer
+	case isErr:
+		border = c.Error
+	case hovered:
+		border = c.OnSurface
+	}
+
+	// Where the label goes: over the input, or up in the corner at 3/4
+	// size.
+	const small = 0.75
+	lh := t.Type.BodyLarge.LineHeight
+	x0, y0 := e.left, float32(16)
+	x1, y1 := e.left, float32(8)
+	if f.Kind == OutlinedField {
+		x1, y1 = 16, -lh*small/2
+	}
+	lerp := func(a, b float32) float32 { return a + (b-a)*up }
+	scale := lerp(1, small)
+	lx, ly := lerp(x0, x1), lerp(y0, y1)
+	if e.rtl {
+		lx = e.w - lx - e.labelW*scale
+	}
+
+	if f.Kind == FilledField {
+		rr := paint.RRect{Rect: paint.XYWH(0, 0, e.w, e.h), Radii: paint.Radii{TL: 4, TR: 4}}
+		bg := c.SurfaceContainerHighest
+		if f.Disabled {
+			bg = c.OnSurface.WithAlpha(0.04)
+		}
+		l.FillRRect(rr, paint.Solid(bg))
+		if hovered {
+			l.FillRRect(rr, paint.Solid(c.OnSurface.WithAlpha(t.State.Hover)))
+		}
+		l.FillRect(paint.XYWH(0, e.h-width, e.w, width), paint.Solid(border))
+	} else {
+		// The notch: a gap in the outline under the raised label.
+		var g0, g1 float32
+		if f.Label != "" && up > 0 {
+			a, b := x1-4, x1+e.labelW*small+4
+			if e.rtl {
+				a, b = e.w-b, e.w-a
+			}
+			mid, half := (a+b)/2, (b-a)/2*up
+			g0, g1 = mid-half, mid+half
+		}
+		l.Stroke(outlinePath(paint.XYWH(0, 0, e.w, e.h).Inset(width/2), 4, g0, g1), paint.Stroke{Width: width}, paint.Solid(border))
+	}
+
+	for i := range cx.Len() {
+		k := cx.Child(i)
+		switch i {
+		case fieldLabel:
+			l.PushTransform(paint.Translate(lx, ly).Mul(paint.Scale(scale, scale)))
+			k.Paint(l)
+			l.Pop()
+		case fieldPlaceholder:
+			if e.text == "" && (e.focused || f.Label == "") {
+				k.Paint(l)
+			}
+		default:
+			k.Paint(l)
+		}
+	}
+}
+
+// outlinePath is a rounded rectangle open between x = g0 and g1 along
+// its top edge (no gap when g1 <= g0).
+func outlinePath(r paint.Rect, rad, g0, g1 float32) *paint.Path {
+	var p paint.Path
+	const q = math.Pi / 2
+	gap := g1 > g0
+	if gap {
+		p.MoveTo(g1, r.Y0)
+	} else {
+		p.MoveTo(r.X0+rad, r.Y0)
+	}
+	p.Arc(r.X1-rad, r.Y0+rad, rad, -q, q)
+	p.Arc(r.X1-rad, r.Y1-rad, rad, 0, q)
+	p.Arc(r.X0+rad, r.Y1-rad, rad, q, q)
+	p.Arc(r.X0+rad, r.Y0+rad, rad, 2*q, q)
+	if gap {
+		p.LineTo(g0, r.Y0)
+	} else {
+		p.Close()
+	}
+	return &p
+}
+
+// Event focuses the input on a press anywhere in the field, and shows
+// hover.
+func (e *fieldElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	p, ok := ev.(ui.PointerEvent)
+	if !ok || e.n.Disabled {
+		return false
+	}
+	switch p.Kind {
+	case ui.PointerEnter, ui.PointerLeave:
+		cx.Redraw()
+	case ui.PointerPress:
+		if p.Button == ui.ButtonLeft && p.Pos.Y < e.h {
+			cx.Child(fieldInput).FocusFirst()
+			return true
+		}
+	}
+	return false
+}

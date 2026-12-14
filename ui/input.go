@@ -22,6 +22,8 @@ type TextInput struct {
 	OnChange func(string)
 	// OnSubmit runs on Enter in a single-line input.
 	OnSubmit func()
+	// Disabled shows the text but takes no focus or input.
+	Disabled bool
 }
 
 // NewElement implements Node.
@@ -49,13 +51,17 @@ func (t *inputElem) Update(cx *Ctx, n Node) {
 			t.ed.SetText(*v)
 		}
 	}
-	cx.SetFocusable(true)
-	cx.SetCursor(CursorText)
+	cx.SetFocusable(!t.n.Disabled)
+	if t.n.Disabled {
+		cx.SetCursor(CursorDefault)
+	} else {
+		cx.SetCursor(CursorText)
+	}
 }
 
 // Semantics implements Semanticer: a text field with its text as value.
 func (t *inputElem) Semantics(*Ctx) Semantics {
-	return Semantics{Role: RoleTextField, Value: t.ed.Text(),
+	return Semantics{Role: RoleTextField, Value: t.ed.Text(), Disabled: t.n.Disabled,
 		Password: t.n.Kind == InputPassword, Multiline: t.n.Multiline}
 }
 
@@ -133,6 +139,9 @@ func (t *inputElem) TextInput(*Ctx) TextInputState {
 }
 
 func (t *inputElem) Event(cx *Ctx, e Event) bool {
+	if t.n.Disabled {
+		return false
+	}
 	before := t.ed.Text()
 	handled := t.event(cx, e)
 	if handled {

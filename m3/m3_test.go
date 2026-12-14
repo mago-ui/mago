@@ -167,7 +167,7 @@ func TestGallery(t *testing.T) {
 			return theme.Provide(th, ui.Box{Width: ui.Inf, Height: ui.Inf, Color: th.Colors.Surface,
 				Padding: ui.All(24), Child: page.Build()})
 		})
-		const W, H = 720, 940
+		const W, H = 720, 1680
 		w := newWin(t, root, W, H, dark)
 		name := "gallery-light"
 		if dark {
@@ -286,12 +286,18 @@ func TestRipple(t *testing.T) {
 
 func TestGallerySemantics(t *testing.T) {
 	page := &gallery.Components{}
-	w := newWin(t, fn(func() ui.Node { return page.Build() }), 720, 760, false)
+	w := newWin(t, fn(func() ui.Node { return page.Build() }), 720, 1680, false)
 	s := w.Semantics().String()
 	for _, want := range []string{
 		`heading "Кнопки"`, `button "Основная"`, `button "Со значком"`, `button "Недоступна" disabled`,
 		`button "Настройки"`, `button "Избранное" unchecked`, `button "Избранное" checked`,
 		`button "Новое подключение"`, `button "Изменить"`, `image "add"`,
+		`textfield "Адрес" (Имя или IP-адрес)`, `textfield "Порт" value="70000" (Число от 1 до 65535)`,
+		`textfield "Пользователь" value="admin" disabled`, `button "Очистить"`,
+		`checkbox "Запомнить" checked`, `checkbox "Все файлы" mixed`, `checkbox "Недоступен" checked disabled`,
+		`radiogroup "Протокол"`, `radio "SSH" checked`, `radio "Telnet" unchecked disabled`,
+		`switch "Wi-Fi" checked`, `switch "VPN" unchecked`, `slider "Качество" value="6" 6/0..10`,
+		`slider "Недоступен" value="0.7" 0.7/0..1 disabled`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %s in\n%s", want, s)

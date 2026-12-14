@@ -308,6 +308,26 @@ func (cx *Ctx) Focus() { cx.w.setFocus(cx) }
 // Focused reports whether the element has keyboard focus.
 func (cx *Ctx) Focused() bool { return cx.w.focus == cx }
 
+// FocusFirst gives keyboard focus to the first focusable element in the
+// subtree of cx, in tree order, and reports whether there was one.
+func (cx *Ctx) FocusFirst() bool {
+	if cx.focusable {
+		cx.w.setFocus(cx)
+		return true
+	}
+	for _, k := range cx.kids {
+		if k.FocusFirst() {
+			return true
+		}
+	}
+	return false
+}
+
+// FocusWithin reports whether the element or one inside it has keyboard
+// focus: a field around a text input. Focus changes build the window
+// again, so Update sees the new value.
+func (cx *Ctx) FocusWithin() bool { return cx.w.focus != nil && cx.contains(cx.w.focus) }
+
 // FocusVisible reports whether the element has focus that came from the
 // keyboard (Tab), when widgets show a focus ring; a click hides it.
 func (cx *Ctx) FocusVisible() bool { return cx.w.focus == cx && cx.w.keyFocus }

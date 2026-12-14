@@ -3,6 +3,8 @@
 package gallery
 
 import (
+	"strconv"
+
 	"github.com/mago-ui/mago/m3"
 	"github.com/mago-ui/mago/m3/icons"
 	"github.com/mago-ui/mago/ui"
@@ -13,6 +15,26 @@ import (
 type Components struct {
 	clicks  int
 	starred [4]bool
+
+	host, port, search, user string
+	edited                   bool // the fields have their first values
+	saveLogin, notify        bool
+	files                    [2]bool
+	proto                    string
+	wifi, vpn                bool
+	volume, quality          float64
+}
+
+// init gives the controls their first values, which show every state.
+func (g *Components) init() {
+	if g.edited {
+		return
+	}
+	g.edited = true
+	g.port, g.user = "70000", "admin"
+	g.saveLogin, g.files = true, [2]bool{true, false}
+	g.proto, g.wifi = "ssh", true
+	g.volume, g.quality = 0.4, 6
 }
 
 // Build implements ui.Component.
@@ -69,11 +91,59 @@ func (g *Components) Build() ui.Node {
 	ig := ui.Row(iconGrid...)
 	ig.Gap = 8
 
+	g.init()
+	portErr := ""
+	if n, err := strconv.Atoi(g.port); err != nil || n < 1 || n > 65535 {
+		portErr = "Число от 1 до 65535"
+	}
+	fields := []ui.Node{
+		row(
+			m3.TextField{Label: "Адрес", Value: &g.host, Leading: icons.Dns, Supporting: "Имя или IP-адрес"},
+			m3.TextField{Kind: m3.OutlinedField, Label: "Порт", Value: &g.port, Input: ui.InputNumber, Error: portErr},
+		),
+		row(
+			m3.TextField{Placeholder: "Поиск", Value: &g.search, Leading: icons.Search,
+				Trailing: icons.Close, TrailingLabel: "Очистить", OnTrailing: func() { g.search = "" }},
+			m3.TextField{Kind: m3.OutlinedField, Label: "Пользователь", Value: &g.user, Disabled: true},
+		),
+	}
+
+	mixed := g.files[0] != g.files[1]
+	checks := row(
+		m3.Checkbox{Label: "Запомнить", Checked: g.saveLogin, OnChange: func(v bool) { g.saveLogin = v }},
+		m3.Checkbox{Label: "Все файлы", Checked: g.files[0] && g.files[1], Indeterminate: mixed,
+			OnChange: func(v bool) { g.files = [2]bool{v, v} }},
+		m3.Checkbox{Label: "Условия", Checked: g.notify, Error: !g.notify, OnChange: func(v bool) { g.notify = v }},
+		m3.Checkbox{Label: "Недоступен", Checked: true, Disabled: true},
+	)
+	radios := m3.RadioGroup[string]{Label: "Протокол", Value: g.proto, OnChange: func(v string) { g.proto = v },
+		Options: []m3.RadioOption[string]{{Value: "ssh", Label: "SSH"}, {Value: "rdp", Label: "RDP"},
+			{Value: "vnc", Label: "VNC"}, {Value: "telnet", Label: "Telnet", Disabled: true}}}
+	switches := ui.Column(
+		m3.Switch{Label: "Wi-Fi", Checked: g.wifi, OnChange: func(v bool) { g.wifi = v }},
+		m3.Switch{Label: "VPN", Icons: true, Checked: g.vpn, OnChange: func(v bool) { g.vpn = v }},
+		m3.Switch{Label: "Недоступен", Checked: true, Disabled: true},
+	)
+	switches.Cross = ui.CrossEnd
+	selection := ui.Row(radios, switches)
+	selection.Gap = 48
+
+	slider := func(s m3.Slider) ui.Node { return ui.Box{Width: 420, Child: s} }
+	sliders := []ui.Node{
+		slider(m3.Slider{Label: "Громкость", Value: g.volume, OnChange: func(v float64) { g.volume = v }}),
+		slider(m3.Slider{Label: "Качество", Value: g.quality, Min: 0, Max: 10, Step: 1,
+			OnChange: func(v float64) { g.quality = v }}),
+		slider(m3.Slider{Label: "Недоступен", Value: 0.7, Disabled: true}),
+	}
+
 	col := ui.Column(
 		section("Кнопки", buttons...),
 		section("Кнопки-значки", iconRows...),
 		section("Плавающие кнопки", fabs, fabColors),
 		section("Значки", ig),
+		section("Поля ввода", fields...),
+		section("Флажки, радиокнопки и переключатели", checks, selection),
+		section("Ползунки", sliders...),
 	)
 	col.Gap = 28
 	return col
