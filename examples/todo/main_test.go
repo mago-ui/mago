@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mago-ui/mago/examples/todo/kit"
+	"github.com/mago-ui/mago/examples/todo/model"
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/text"
 	"github.com/mago-ui/mago/ui"
@@ -79,5 +81,34 @@ func TestScenario(t *testing.T) {
 	click(260, 36) // back to the tasks: their state is kept
 	if len(a.todos.items) != 2 {
 		t.Errorf("tasks lost on a tab switch: %v", a.todos.items)
+	}
+}
+
+// TestTheme checks that the palette follows the saved theme, and the
+// system's when the saved one is "system".
+func TestTheme(t *testing.T) {
+	fs := text.NewFonts()
+	a := NewApp()
+	env := &ui.Env{Fonts: fs, Dark: true}
+	w := ui.NewWindow(a, env)
+	w.Resize(ui.Size{W: 400, H: 300}, 1)
+	surface := func() paint.Color {
+		l, _ := w.Frame(time.Millisecond)
+		// The first fill after the window background is the root box.
+		var fills []paint.Color
+		for i := range l.Len() {
+			if op := l.Op(i); op.Kind == paint.OpRRect {
+				fills = append(fills, op.Brush.Color)
+			}
+		}
+		return fills[1]
+	}
+	if got := surface(); got != kit.Dark.Surface {
+		t.Errorf("system dark: surface %v, want %v", got, kit.Dark.Surface)
+	}
+	a.settings.saved.Theme = model.ThemeLight
+	w.Invalidate()
+	if got := surface(); got != kit.Light.Surface {
+		t.Errorf("saved light: surface %v, want %v", got, kit.Light.Surface)
 	}
 }

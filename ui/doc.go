@@ -38,6 +38,23 @@
 // Widgets outside this package (m3, applications) implement Node and
 // Element the same way the widgets here do.
 //
+// # Values passed down the tree
+//
+// Provide makes a value (a theme, a locale, a text style) visible to every
+// widget under it, and Lookup finds the nearest one; Builder makes a node
+// with access to its place in the tree, for widgets that read them:
+//
+//	ui.Provide(myTheme, content)
+//
+//	ui.Builder(func(cx *ui.Ctx) ui.Node {
+//		th, _ := ui.Lookup[Theme](cx)
+//		return ui.Box{Color: th.Surface, Child: child}
+//	})
+//
+// The core reads two such values itself: Locale (the language, and the
+// direction in which Flex rows and Align run) and DefaultText (the style
+// and color of Text and TextInput). Both default to the window's Env.
+//
 // # Units and frames
 //
 // Sizes and positions are logical pixels with the origin at the top left.

@@ -50,10 +50,6 @@ func NewApp() *App {
 
 // Build implements ui.Component.
 func (a *App) Build() ui.Node {
-	kit.P = kit.Light
-	if a.settings.saved.Theme == model.ThemeDark {
-		kit.P = kit.Dark
-	}
 	var screen ui.Node
 	switch a.tab {
 	case tabTodo:
@@ -65,7 +61,17 @@ func (a *App) Build() ui.Node {
 	}
 	col := ui.Column(kit.Segmented(&a.tab, tabs), ui.Expanded(screen))
 	col.Gap, col.Cross = 16, ui.Stretch
-	return ui.Box{Width: ui.Inf, Height: ui.Inf, Color: kit.P.Surface, Padding: ui.All(16), Child: col}
+	saved := a.settings.saved
+	// The palette follows the saved theme, or the system's: Builder
+	// reads the Env at its place in the tree.
+	return ui.Builder(func(cx *ui.Ctx) ui.Node {
+		p := kit.Light
+		if saved.Theme == model.ThemeDark || saved.Theme == model.ThemeSystem && cx.Env().Dark {
+			p = kit.Dark
+		}
+		return kit.Theme(p, float32(saved.FontSize),
+			ui.Box{Width: ui.Inf, Height: ui.Inf, Color: p.Surface, Padding: ui.All(16), Child: col})
+	})
 }
 
 // TodoScreen is the task list. Its zero value is ready to use.

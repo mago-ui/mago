@@ -61,7 +61,7 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	if err := <-ready; err != nil {
 		log.Printf("app: system fonts: %v", err)
 	}
-	env := &ui.Env{Fonts: fonts, Clipboard: d.Clipboard()}
+	env := &ui.Env{Fonts: fonts, Clipboard: d.Clipboard(), Locale: ui.NewLocale(platform.Locale())}
 	applySettings(env, d.Settings())
 	l := &loop{win: ui.NewWindow(root, env), pw: pw, scale: 1}
 	return l.run(d)

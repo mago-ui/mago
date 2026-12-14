@@ -43,12 +43,27 @@ var (
 	}
 )
 
-// P is the palette widgets use. Until the theme of step 6 there is no
-// way to pass it down the tree, so the app sets it before building.
-var P = Light
+// Theme provides the palette p to the widgets under child, and body
+// text of fontSize pixels in p.OnSurface as the default text style.
+func Theme(p Palette, fontSize float32, child ui.Node) ui.Node {
+	st := text.Style{Size: fontSize, LineHeight: float32(int(fontSize*10/7 + 0.5))}
+	return ui.Provide(p, ui.Provide(ui.DefaultText{Style: st, Color: p.OnSurface}, child))
+}
+
+// PaletteOf returns the palette provided above cx, Light if none.
+func PaletteOf(cx *ui.Ctx) Palette {
+	if p, ok := ui.Lookup[Palette](cx); ok {
+		return p
+	}
+	return Light
+}
+
+// themed builds a widget with the palette at its place in the tree.
+func themed(f func(p Palette) ui.Node) ui.Node {
+	return ui.Builder(func(cx *ui.Ctx) ui.Node { return f(PaletteOf(cx)) })
+}
 
 var (
-	body  = text.Style{Size: 14, LineHeight: 20}
 	label = text.Style{Size: 14, LineHeight: 20, Weight: text.Medium}
 	small = text.Style{Size: 12, LineHeight: 16}
 	title = text.Style{Size: 22, LineHeight: 28}
@@ -80,11 +95,11 @@ func Error(msg string) Opt { return func(o *opts) { o.err = msg } }
 // OnSubmit runs f on Enter in a field.
 func OnSubmit(f func()) Opt { return func(o *opts) { o.submit = f } }
 
-// Text shows a line of body text.
-func Text(s string) ui.Node { return ui.Text{Text: s, Style: body, Color: P.OnSurface} }
+// Text shows body text.
+func Text(s string) ui.Node { return ui.Text{Text: s} }
 
 // Heading shows a title.
-func Heading(s string) ui.Node { return ui.Text{Text: s, Style: title, Color: P.OnSurface} }
+func Heading(s string) ui.Node { return ui.Text{Text: s, Style: title} }
 
 // stateLayer returns the M3 state layer opacity for an interaction.
 func stateLayer(s ui.Interaction) float32 {
@@ -109,27 +124,29 @@ func over(base, c paint.Color, a float32) paint.Color {
 
 func button(caption string, onClick func(), filled bool, o []Opt) ui.Node {
 	v := apply(o)
-	return ui.Clickable{OnClick: onClick, Disabled: v.disabled, Content: func(s ui.Interaction) ui.Node {
-		bg, fg := P.Primary, P.OnPrimary
-		if !filled {
-			bg, fg = 0, P.Primary
-		}
-		if s.Disabled {
-			bg, fg = 0, P.OnSurface.WithAlpha(0.38)
-			if filled {
-				bg = P.OnSurface.WithAlpha(0.12)
+	return themed(func(p Palette) ui.Node {
+		return ui.Clickable{OnClick: onClick, Disabled: v.disabled, Content: func(s ui.Interaction) ui.Node {
+			bg, fg := p.Primary, p.OnPrimary
+			if !filled {
+				bg, fg = 0, p.Primary
 			}
-		}
-		if a := stateLayer(s); a > 0 {
-			if bg == 0 {
-				bg = fg.WithAlpha(a)
-			} else {
-				bg = over(bg, fg, a)
+			if s.Disabled {
+				bg, fg = 0, p.OnSurface.WithAlpha(0.38)
+				if filled {
+					bg = p.OnSurface.WithAlpha(0.12)
+				}
 			}
-		}
-		return ui.Box{Color: bg, Radius: 20, Height: 40, Padding: ui.Symmetric(24, 0), Align: ui.Center,
-			Child: ui.Text{Text: caption, Style: label, Color: fg}}
-	}}
+			if a := stateLayer(s); a > 0 {
+				if bg == 0 {
+					bg = fg.WithAlpha(a)
+				} else {
+					bg = over(bg, fg, a)
+				}
+			}
+			return ui.Box{Color: bg, Radius: 20, Height: 40, Padding: ui.Symmetric(24, 0), Align: ui.Center,
+				Child: ui.Text{Text: caption, Style: label, Color: fg}}
+		}}
+	})
 }
 
 // FilledButton is the primary action.
@@ -145,56 +162,64 @@ func TextButton(caption string, onClick func(), o ...Opt) ui.Node {
 // IconButton is a round button with a symbol; name is for accessibility.
 func IconButton(symbol, name string, onClick func()) ui.Node {
 	_ = name // the semantics API comes later in step 5
-	return ui.Clickable{OnClick: onClick, Content: func(s ui.Interaction) ui.Node {
-		var bg paint.Color
-		if a := stateLayer(s); a > 0 {
-			bg = P.OnSurfaceVariant.WithAlpha(a)
-		}
-		return ui.Box{Width: 40, Height: 40, Radius: 20, Color: bg, Align: ui.Center,
-			Child: ui.Text{Text: symbol, Style: text.Style{Size: 18}, Color: P.OnSurfaceVariant}}
-	}}
+	return themed(func(p Palette) ui.Node {
+		return ui.Clickable{OnClick: onClick, Content: func(s ui.Interaction) ui.Node {
+			var bg paint.Color
+			if a := stateLayer(s); a > 0 {
+				bg = p.OnSurfaceVariant.WithAlpha(a)
+			}
+			return ui.Box{Width: 40, Height: 40, Radius: 20, Color: bg, Align: ui.Center,
+				Child: ui.Text{Text: symbol, Style: text.Style{Size: 18}, Color: p.OnSurfaceVariant}}
+		}}
+	})
 }
 
 // TextField edits *v: an outlined field with a label above and an error
 // message below.
 func TextField(labelText string, v *string, o ...Opt) ui.Node {
 	op := apply(o)
-	border, width := P.Outline, float32(1)
+	return themed(func(p Palette) ui.Node { return textField(p, labelText, v, op) })
+}
+
+func textField(p Palette, labelText string, v *string, op opts) ui.Node {
+	border, width := p.Outline, float32(1)
 	if op.err != "" {
-		border = P.Error
+		border = p.Error
 	}
 	field := ui.Box{Radius: 4, BorderWidth: width, BorderColor: border, Padding: ui.Symmetric(16, 10),
-		Child: ui.TextInput{Value: v, Style: text.Style{Size: 16, LineHeight: 24}, Color: P.OnSurface,
-			CaretColor: P.Primary, OnSubmit: op.submit}}
-	kids := []ui.Node{ui.Text{Text: labelText, Style: small, Color: P.OnSurfaceVariant}, field}
+		Child: ui.TextInput{Value: v, Style: text.Style{Size: 16, LineHeight: 24},
+			CaretColor: p.Primary, OnSubmit: op.submit}}
+	kids := []ui.Node{ui.Text{Text: labelText, Style: small, Color: p.OnSurfaceVariant}, field}
 	if op.err != "" {
-		kids = append(kids, ui.Text{Text: op.err, Style: small, Color: P.Error})
+		kids = append(kids, ui.Text{Text: op.err, Style: small, Color: p.Error})
 	}
 	col := ui.Column(kids...)
 	col.Gap, col.Cross = 4, ui.Stretch
 	return col
 }
 
-func toggleRow(caption string, onClick func(), control func(ui.Interaction) ui.Node) ui.Node {
-	return ui.Clickable{OnClick: onClick, Content: func(s ui.Interaction) ui.Node {
-		row := ui.Row(control(s), ui.Text{Text: caption, Style: body, Color: P.OnSurface})
-		row.Gap, row.Cross = 12, ui.CrossCenter
-		return ui.Box{MinHeight: 40, Align: ui.CenterL, Child: row}
-	}}
+func toggleRow(caption string, onClick func(), control func(Palette, ui.Interaction) ui.Node) ui.Node {
+	return themed(func(p Palette) ui.Node {
+		return ui.Clickable{OnClick: onClick, Content: func(s ui.Interaction) ui.Node {
+			row := ui.Row(control(p, s), ui.Text{Text: caption})
+			row.Gap, row.Cross = 12, ui.CrossCenter
+			return ui.Box{MinHeight: 40, Align: ui.CenterStart, Child: row}
+		}}
+	})
 }
 
 // Checkbox edits *v.
 func Checkbox(caption string, v *bool) ui.Node {
 	on := *v
-	return toggleRow(caption, func() { *v = !*v }, func(s ui.Interaction) ui.Node {
-		box := ui.Box{Width: 18, Height: 18, Radius: 2, BorderWidth: 2, BorderColor: P.OnSurfaceVariant}
+	return toggleRow(caption, func() { *v = !*v }, func(p Palette, s ui.Interaction) ui.Node {
+		box := ui.Box{Width: 18, Height: 18, Radius: 2, BorderWidth: 2, BorderColor: p.OnSurfaceVariant}
 		if on {
-			box = ui.Box{Width: 18, Height: 18, Radius: 2, Color: P.Primary, Align: ui.Center,
-				Child: ui.Text{Text: "✓", Style: text.Style{Size: 14, Weight: text.Bold}, Color: P.OnPrimary}}
+			box = ui.Box{Width: 18, Height: 18, Radius: 2, Color: p.Primary, Align: ui.Center,
+				Child: ui.Text{Text: "✓", Style: text.Style{Size: 14, Weight: text.Bold}, Color: p.OnPrimary}}
 		}
 		var halo paint.Color
 		if a := stateLayer(s); a > 0 {
-			halo = P.OnSurface.WithAlpha(a)
+			halo = p.OnSurface.WithAlpha(a)
 		}
 		return ui.Box{Width: 40, Height: 40, Radius: 20, Color: halo, Align: ui.Center, Child: box}
 	})
@@ -203,11 +228,11 @@ func Checkbox(caption string, v *bool) ui.Node {
 // Switch edits *v.
 func Switch(caption string, v *bool) ui.Node {
 	on := *v
-	return toggleRow(caption, func() { *v = !*v }, func(s ui.Interaction) ui.Node {
-		track, thumb, border := P.SurfaceContainerHigh, P.Outline, P.Outline
-		size, align := float32(16), ui.CenterL
+	return toggleRow(caption, func() { *v = !*v }, func(p Palette, s ui.Interaction) ui.Node {
+		track, thumb, border := p.SurfaceContainerHigh, p.Outline, p.Outline
+		size, align := float32(16), ui.CenterStart
 		if on {
-			track, thumb, border, size, align = P.Primary, P.OnPrimary, P.Primary, 24, ui.CenterR
+			track, thumb, border, size, align = p.Primary, p.OnPrimary, p.Primary, 24, ui.CenterEnd
 		}
 		if s.Pressed {
 			size = 28
@@ -229,13 +254,17 @@ func Choice[T comparable](v T, label string) Option[T] { return Option[T]{Value:
 
 // Segmented picks one of options into *v.
 func Segmented[T comparable](v *T, options []Option[T]) ui.Node {
+	return themed(func(p Palette) ui.Node { return segmented(p, v, options) })
+}
+
+func segmented[T comparable](p Palette, v *T, options []Option[T]) ui.Node {
 	var segs []ui.Node
 	for _, o := range options {
 		selected := o.Value == *v
 		segs = append(segs, ui.Expanded(ui.Clickable{OnClick: func() { *v = o.Value }, Content: func(s ui.Interaction) ui.Node {
-			bg, fg := P.Surface, P.OnSurface
+			bg, fg := p.Surface, p.OnSurface
 			if selected {
-				bg, fg = P.SecondaryContainer, P.OnSecondaryContainer
+				bg, fg = p.SecondaryContainer, p.OnSecondaryContainer
 			}
 			if a := stateLayer(s); a > 0 {
 				bg = over(bg, fg, a)
@@ -253,16 +282,16 @@ func Segmented[T comparable](v *T, options []Option[T]) ui.Node {
 	row.Gap = 1
 	// The outline shows through the gaps between segments; the border
 	// keeps the clip inside it, so the rounded ends keep their outline.
-	return ui.Box{Radius: 20, Padding: ui.All(1), Clip: true, Color: P.Outline,
-		BorderWidth: 1, BorderColor: P.Outline, Child: row}
+	return ui.Box{Radius: 20, Padding: ui.All(1), Clip: true, Color: p.Outline,
+		BorderWidth: 1, BorderColor: p.Outline, Child: row}
 }
 
 // Slider edits *v in [lo, hi] in whole steps.
 func Slider(labelText string, v *float64, lo, hi float64) ui.Node {
 	row := ui.Row(
-		ui.Text{Text: labelText, Style: body, Color: P.OnSurface},
+		ui.Text{Text: labelText},
 		ui.Expanded(slider{v: v, lo: lo, hi: hi, value: *v}),
-		ui.Text{Text: fmt.Sprintf("%.0f", *v), Style: label, Color: P.OnSurface},
+		ui.Text{Text: fmt.Sprintf("%.0f", *v), Style: label},
 	)
 	row.Gap, row.Cross = 16, ui.CrossCenter
 	return row
@@ -279,11 +308,13 @@ func (s slider) NewElement() ui.Element { return &sliderElem{} }
 
 type sliderElem struct {
 	n        slider
+	p        Palette
 	dragging bool
 }
 
 func (e *sliderElem) Update(cx *ui.Ctx, n ui.Node) {
 	e.n = n.(slider)
+	e.p = PaletteOf(cx)
 	cx.SetFocusable(true)
 	cx.SetCursor(ui.CursorPointer)
 }
@@ -293,18 +324,19 @@ func (e *sliderElem) Layout(_ *ui.Ctx, c ui.Constraints) ui.Size {
 }
 
 func (e *sliderElem) Paint(cx *ui.Ctx, l *paint.List) {
+	p := &e.p
 	sz := cx.Size()
 	const pad = 10
 	frac := float32((e.n.value - e.n.lo) / (e.n.hi - e.n.lo))
 	x := pad + frac*(sz.W-2*pad)
 	y := sz.H / 2
-	l.FillRRect(paint.RoundRect(paint.Rect{X0: pad, Y0: y - 8, X1: x - 6, Y1: y + 8}, 8), paint.Solid(P.Primary))
-	l.FillRRect(paint.RoundRect(paint.Rect{X0: x + 6, Y0: y - 8, X1: sz.W - pad, Y1: y + 8}, 8), paint.Solid(P.SecondaryContainer))
+	l.FillRRect(paint.RoundRect(paint.Rect{X0: pad, Y0: y - 8, X1: x - 6, Y1: y + 8}, 8), paint.Solid(p.Primary))
+	l.FillRRect(paint.RoundRect(paint.Rect{X0: x + 6, Y0: y - 8, X1: sz.W - pad, Y1: y + 8}, 8), paint.Solid(p.SecondaryContainer))
 	h := float32(44)
 	if cx.Focused() || e.dragging {
-		l.FillRRect(paint.RoundRect(paint.XYWH(x-6, y-h/2, 12, h), 6), paint.Solid(P.Primary.WithAlpha(0.2)))
+		l.FillRRect(paint.RoundRect(paint.XYWH(x-6, y-h/2, 12, h), 6), paint.Solid(p.Primary.WithAlpha(0.2)))
 	}
-	l.FillRRect(paint.RoundRect(paint.XYWH(x-2, y-h/2, 4, h), 2), paint.Solid(P.Primary))
+	l.FillRRect(paint.RoundRect(paint.XYWH(x-2, y-h/2, 4, h), 2), paint.Solid(p.Primary))
 }
 
 func (e *sliderElem) set(cx *ui.Ctx, x float32) {

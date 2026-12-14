@@ -19,6 +19,9 @@ type Ctx struct {
 	typ    reflect.Type
 	key    any
 	kids   []*Ctx
+	// prov is the nearest Provide above, so that Lookup skips the
+	// elements between.
+	prov *Ctx
 
 	size Size
 	pos  paint.Point
@@ -169,7 +172,10 @@ func (cx *Ctx) matches(n Node) bool {
 
 func (cx *Ctx) mount(n Node) *Ctx {
 	k, inner := unwrap(n)
-	c := &Ctx{w: cx.w, parent: cx, key: k, typ: reflect.TypeOf(inner), mounted: true, dirty: true}
+	c := &Ctx{w: cx.w, parent: cx, prov: cx.prov, key: k, typ: reflect.TypeOf(inner), mounted: true, dirty: true}
+	if _, ok := cx.el.(providing); ok {
+		c.prov = cx
+	}
 	c.el = inner.NewElement()
 	c.update(n)
 	return c

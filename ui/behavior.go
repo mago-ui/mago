@@ -59,7 +59,10 @@ type Env struct {
 	Clipboard Clipboard
 	// Dark is set when the system prefers a dark color scheme.
 	Dark bool
-	// TextStyle and TextColor are the defaults of Text and TextInput.
+	// Locale is the system's; Provide another for a part of the tree.
+	Locale Locale
+	// TextStyle and TextColor are the defaults of Text and TextInput
+	// where no DefaultText is provided.
 	TextStyle text.Style
 	TextColor paint.Color
 	// Background fills the window under the root.

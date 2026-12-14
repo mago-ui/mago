@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/mago-ui/mago/paint"
-	"github.com/mago-ui/mago/text"
 	"github.com/mago-ui/mago/ui/key"
 )
 
@@ -475,25 +474,4 @@ func (w *Window) TextInput() (s TextInputState, ok bool) {
 	s = t.TextInput(c)
 	s.Caret = c.xf.TransformRect(s.Caret)
 	return s, true
-}
-
-// defaultStyle fills the zero fields of st from the environment.
-func (w *Window) defaultStyle(st text.Style) text.Style {
-	d := w.env.TextStyle
-	if st.Family == "" {
-		st.Family = d.Family
-	}
-	if st.Size == 0 {
-		st.Size = d.Size
-	}
-	if st.Weight == 0 {
-		st.Weight = d.Weight
-	}
-	if st.LineHeight == 0 && st.Size == d.Size {
-		st.LineHeight = d.LineHeight
-	}
-	if st.Language == "" {
-		st.Language = d.Language
-	}
-	return st
 }

@@ -39,6 +39,10 @@ const (
 
 // Flex lays children out in a row or column. Children are as big as they
 // want along the axis, except Expanded ones, which share the space left.
+//
+// Start and end follow the locale: in a right-to-left one (Arabic,
+// Hebrew) a row starts at the right, and CrossStart of a column is the
+// right edge.
 type Flex struct {
 	Axis     Axis
 	Gap      float32 // between children
@@ -47,7 +51,8 @@ type Flex struct {
 	Children []Node
 }
 
-// Row lays children out left to right.
+// Row lays children out from the start: left to right, or right to left
+// in a right-to-left locale.
 func Row(kids ...Node) Flex { return Flex{Axis: Horizontal, Children: kids} }
 
 // Column lays children out top to bottom.
@@ -56,14 +61,18 @@ func Column(kids ...Node) Flex { return Flex{Axis: Vertical, Children: kids} }
 // NewElement implements Node.
 func (Flex) NewElement() Element { return &flexElem{} }
 
-type flexElem struct{ n Flex }
+type flexElem struct {
+	n   Flex
+	rtl bool
+}
 
 func (f *flexElem) Update(cx *Ctx, n Node) {
 	nf := n.(Flex)
-	if nf.Axis != f.n.Axis || nf.Gap != f.n.Gap || nf.Main != f.n.Main || nf.Cross != f.n.Cross {
+	rtl := LocaleOf(cx).RTL
+	if nf.Axis != f.n.Axis || nf.Gap != f.n.Gap || nf.Main != f.n.Main || nf.Cross != f.n.Cross || rtl != f.rtl {
 		cx.Relayout()
 	}
-	f.n = nf
+	f.n, f.rtl = nf, rtl
 	cx.SetChildren(f.n.Children...)
 }
 
@@ -164,7 +173,15 @@ func (f *flexElem) Layout(cx *Ctx, c Constraints) Size {
 		}
 		pos += f.along(s) + gap
 	}
-	return f.size(mainSize, cross)
+	size := f.size(mainSize, cross)
+	if f.rtl {
+		// Mirror: the row runs from the right, the column's cross
+		// start is the right edge.
+		for _, k := range cx.kids {
+			k.pos.X = size.W - k.pos.X - k.size.W
+		}
+	}
+	return size
 }
 
 // Paint paints only the children that may show in the clip: in a long
@@ -172,7 +189,7 @@ func (f *flexElem) Layout(cx *Ctx, c Constraints) Size {
 func (f *flexElem) Paint(cx *Ctx, l *paint.List) {
 	kids := cx.kids
 	inv, ok := cx.xf.Invert()
-	if len(kids) < 32 || !ok || !cx.xf.AxisAligned() || f.n.Gap < 0 {
+	if len(kids) < 32 || !ok || !cx.xf.AxisAligned() || f.n.Gap < 0 || f.rtl && f.n.Axis == Horizontal {
 		cx.PaintChildren(l)
 		return
 	}
@@ -271,16 +288,20 @@ func Centered(n Node) Box { return Box{Width: Inf, Height: Inf, Align: Center, C
 // NewElement implements Node.
 func (Box) NewElement() Element { return &boxElem{} }
 
-type boxElem struct{ n Box }
+type boxElem struct {
+	n   Box
+	rtl bool
+}
 
 func (b *boxElem) Update(cx *Ctx, n Node) {
 	nb := n.(Box)
 	was, now := b.n, nb
 	was.Child, now.Child = nil, nil
-	if was != now {
+	rtl := nb.Align.rtlAt(cx)
+	if was != now || rtl != b.rtl {
 		cx.Relayout() // paint-only changes too: cheap, and keeps this simple
 	}
-	b.n = nb
+	b.n, b.rtl = nb, rtl
 	cx.SetClip(b.n.Clip)
 	cx.SetChildren(b.n.Child)
 }
@@ -306,7 +327,7 @@ func (b *boxElem) Layout(cx *Ctx, c Constraints) Size {
 	}
 	content := Size{max(cs.W, inner.Min.W), max(cs.H, inner.Min.H)}
 	if len(cx.kids) > 0 {
-		cx.kids[0].Place(n.Align.place(content, cs).Add(paint.Pt(p.Left, p.Top)))
+		cx.kids[0].Place(n.Align.place(content, cs, b.rtl).Add(paint.Pt(p.Left, p.Top)))
 	}
 	return Size{content.W + p.Left + p.Right, content.H + p.Top + p.Bottom}
 }
@@ -343,14 +364,18 @@ type Stack struct {
 // NewElement implements Node.
 func (Stack) NewElement() Element { return &stackElem{} }
 
-type stackElem struct{ n Stack }
+type stackElem struct {
+	n   Stack
+	rtl bool
+}
 
 func (s *stackElem) Update(cx *Ctx, n Node) {
 	ns := n.(Stack)
-	if ns.Align != s.n.Align {
+	rtl := ns.Align.rtlAt(cx)
+	if ns.Align != s.n.Align || rtl != s.rtl {
 		cx.Relayout()
 	}
-	s.n = ns
+	s.n, s.rtl = ns, rtl
 	cx.SetChildren(s.n.Children...)
 }
 
@@ -364,7 +389,7 @@ func (s *stackElem) Layout(cx *Ctx, c Constraints) Size {
 	}
 	size = c.Constrain(size)
 	for _, k := range cx.kids {
-		k.Place(s.n.Align.place(size, k.Size()))
+		k.Place(s.n.Align.place(size, k.Size(), s.rtl))
 	}
 	return size
 }

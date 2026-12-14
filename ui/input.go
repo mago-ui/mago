@@ -16,7 +16,7 @@ type TextInput struct {
 	Style     text.Style
 	Multiline bool
 	Kind      InputKind
-	// Colors; zero ones come from the Env.
+	// Colors; a zero Color comes from DefaultText, the others from it.
 	Color, SelectionColor, CaretColor paint.Color
 	// OnChange runs after each change of the text by the user.
 	OnChange func(string)
@@ -31,6 +31,7 @@ type inputElem struct {
 	n       TextInput
 	ed      text.Editor
 	scroll  float32       // sideways scroll of a single-line input
+	fg      paint.Color   // the text color with defaults applied
 	blinkAt time.Duration // the caret blink starts here
 }
 
@@ -38,7 +39,9 @@ func (t *inputElem) Update(cx *Ctx, n Node) {
 	t.n = n.(TextInput)
 	env := cx.Env()
 	t.ed.Fonts = env.Fonts
-	t.ed.Params.Style = cx.w.defaultStyle(t.n.Style)
+	d := DefaultTextOf(cx)
+	t.ed.Params.Style = fillStyle(t.n.Style, d.Style)
+	t.fg = orColor(t.n.Color, d.Color)
 	t.ed.SingleLine = !t.n.Multiline
 	t.ed.WordStarts = env.Behavior.WordStarts
 	if v := t.n.Value; v != nil && *v != t.ed.Text() {
@@ -89,15 +92,9 @@ func (t *inputElem) keepCaretVisible(width float32) {
 
 func (t *inputElem) Paint(cx *Ctx, l *paint.List) {
 	env := cx.Env()
-	pick := func(c, d paint.Color) paint.Color {
-		if c == 0 {
-			return d
-		}
-		return c
-	}
-	fg := pick(t.n.Color, env.TextColor)
-	caret := pick(t.n.CaretColor, paint.Hex(0x6750A4))
-	sel := pick(t.n.SelectionColor, caret.WithAlpha(0.3))
+	fg := t.fg
+	caret := orColor(t.n.CaretColor, paint.Hex(0x6750A4))
+	sel := orColor(t.n.SelectionColor, caret.WithAlpha(0.3))
 	show := false
 	if cx.Focused() {
 		show = true

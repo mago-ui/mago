@@ -124,22 +124,31 @@ type Insets struct{ Top, Right, Bottom, Left float32 }
 func All(v float32) Insets { return Insets{v, v, v, v} }
 
 // Symmetric returns insets of h on the left and right and v on the top
-// and bottom.
+// and bottom. Insets are not mirrored in a right-to-left locale.
 func Symmetric(h, v float32) Insets { return Insets{v, h, v, h} }
 
-// Align places a child inside a larger box: X and Y run from 0 (left,
-// top) to 1 (right, bottom).
+// Align places a child inside a larger box: X runs from 0 (the start
+// edge) to 1 (the end edge), Y from 0 (top) to 1 (bottom). The start is
+// the left edge, or the right one in a right-to-left locale.
 type Align struct{ X, Y float32 }
 
 // Common alignments.
 var (
-	TopLeft  = Align{0, 0}
-	Center   = Align{0.5, 0.5}
-	CenterL  = Align{0, 0.5}
-	CenterR  = Align{1, 0.5}
-	TopRight = Align{1, 0}
+	TopStart    = Align{0, 0}
+	TopEnd      = Align{1, 0}
+	Center      = Align{0.5, 0.5}
+	CenterStart = Align{0, 0.5}
+	CenterEnd   = Align{1, 0.5}
 )
 
-func (a Align) place(box, child Size) paint.Point {
-	return paint.Pt((box.W-child.W)*a.X, (box.H-child.H)*a.Y)
+// rtlAt reports whether a's horizontal place depends on the direction
+// and the locale at cx is right to left.
+func (a Align) rtlAt(cx *Ctx) bool { return a.X != 0.5 && LocaleOf(cx).RTL }
+
+func (a Align) place(box, child Size, rtl bool) paint.Point {
+	x := a.X
+	if rtl {
+		x = 1 - x
+	}
+	return paint.Pt((box.W-child.W)*x, (box.H-child.H)*a.Y)
 }
