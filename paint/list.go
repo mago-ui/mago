@@ -101,6 +101,10 @@ func (l *List) Transform() Affine {
 	return l.ctm
 }
 
+// Clip returns the current clip in device pixels; without clips it is a
+// very large rectangle.
+func (l *List) Clip() image.Rectangle { return l.curClip() }
+
 func (l *List) curClip() image.Rectangle {
 	if len(l.stack) == 0 {
 		return unbounded

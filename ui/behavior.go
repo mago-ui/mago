@@ -1,0 +1,73 @@
+package ui
+
+import (
+	"time"
+
+	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/text"
+	"github.com/mago-ui/mago/ui/key"
+)
+
+// Behavior collects the rules that differ between operating systems, so
+// widgets follow the platform and tests can pick one.
+type Behavior struct {
+	OS string // a GOOS value
+	// Shortcut is the modifier of standard shortcuts: Command on macOS,
+	// Ctrl elsewhere.
+	Shortcut key.Modifiers
+	// Word makes arrows and Backspace work on words: Option on macOS,
+	// Ctrl elsewhere.
+	Word key.Modifiers
+	// WordStarts makes word moves forward stop at the start of the next
+	// word (Windows) instead of the end of the current one.
+	WordStarts bool
+	// DoubleClick is the longest time and DoubleClickDistance the largest
+	// distance in logical pixels between clicks of a double click.
+	DoubleClick         time.Duration
+	DoubleClickDistance float32
+	// CaretBlink is the caret blink period; 0 means no blinking.
+	CaretBlink time.Duration
+	// WheelLine is how far one line of a mouse wheel scrolls.
+	WheelLine float32
+}
+
+// BehaviorFor returns the rules of an operating system.
+func BehaviorFor(goos string) Behavior {
+	b := Behavior{OS: goos, Shortcut: key.ModCtrl, Word: key.ModCtrl,
+		DoubleClick: 500 * time.Millisecond, DoubleClickDistance: 4,
+		CaretBlink: time.Second, WheelLine: 40}
+	switch goos {
+	case "darwin":
+		b.Shortcut, b.Word = key.ModSuper, key.ModAlt
+	case "windows":
+		b.WordStarts = true
+	}
+	return b
+}
+
+// Clipboard is the system clipboard.
+type Clipboard interface {
+	ReadText() (string, error)
+	WriteText(string) error
+}
+
+// Env is what a window gives every element: fonts, platform rules and
+// defaults. Change it only between frames.
+type Env struct {
+	Fonts     *text.Fonts
+	Behavior  Behavior
+	Clipboard Clipboard
+	// Dark is set when the system prefers a dark color scheme.
+	Dark bool
+	// TextStyle and TextColor are the defaults of Text and TextInput.
+	TextStyle text.Style
+	TextColor paint.Color
+	// Background fills the window under the root.
+	Background paint.Color
+}
+
+// memClipboard is the clipboard of an Env without one.
+type memClipboard struct{ s string }
+
+func (c *memClipboard) ReadText() (string, error) { return c.s, nil }
+func (c *memClipboard) WriteText(s string) error  { c.s = s; return nil }

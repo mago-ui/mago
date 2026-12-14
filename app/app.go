@@ -1,0 +1,216 @@
+// Package app runs a Mago application: it opens a window on the OS, loads
+// the system fonts and drives a ui.Window with input, frames and the
+// renderer.
+//
+//	func main() {
+//		if err := app.Run(app.Options{Title: "Счётчик"}, &Counter{}); err != nil {
+//			log.Fatal(err)
+//		}
+//	}
+package app
+
+import (
+	"image"
+	"log"
+	"runtime"
+	"slices"
+	"time"
+
+	"github.com/mago-ui/mago/internal/gpu/soft"
+	"github.com/mago-ui/mago/internal/platform"
+	"github.com/mago-ui/mago/internal/platform/native"
+	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/text"
+	"github.com/mago-ui/mago/ui"
+)
+
+// Options describe the application window. Sizes are logical pixels.
+type Options struct {
+	Title               string
+	Width, Height       float32 // 0 picks a default
+	MinWidth, MinHeight float32
+}
+
+// Run opens the window, shows root in it and returns when the window is
+// closed. On macOS it must be called from the main goroutine.
+func Run(o Options, root ui.Component) error {
+	d, err := native.New()
+	if err != nil {
+		return err
+	}
+	var runErr error
+	if err := d.Run(func() { runErr = run(d, o, root) }); err != nil {
+		return err
+	}
+	return runErr
+}
+
+func run(d platform.Driver, o Options, root ui.Component) error {
+	// The font index takes a while on the first run; open the window
+	// meanwhile.
+	fonts := text.NewFonts()
+	ready := make(chan error, 1)
+	go func() { ready <- fonts.AddSystem() }()
+
+	pw, err := d.NewWindow(platform.Options{Title: o.Title,
+		Size:    image.Pt(int(o.Width), int(o.Height)),
+		MinSize: image.Pt(int(o.MinWidth), int(o.MinHeight))})
+	if err != nil {
+		return err
+	}
+	if err := <-ready; err != nil {
+		log.Printf("app: system fonts: %v", err)
+	}
+	env := &ui.Env{Fonts: fonts, Clipboard: d.Clipboard()}
+	applySettings(env, d.Settings())
+	l := &loop{win: ui.NewWindow(root, env), pw: pw, scale: 1}
+	return l.run(d)
+}
+
+// applySettings follows the system preferences.
+func applySettings(env *ui.Env, s platform.Settings) {
+	b := ui.BehaviorFor(runtime.GOOS)
+	if s.DoubleClick > 0 {
+		b.DoubleClick = s.DoubleClick
+	}
+	if s.DoubleClickDistance > 0 {
+		b.DoubleClickDistance = float32(s.DoubleClickDistance)
+	}
+	b.CaretBlink = s.CaretBlink
+	env.Behavior = b
+	// Until the theme (step 6): the M3 baseline surface and text colors.
+	env.Dark = s.ColorScheme == platform.SchemeDark
+	env.Background, env.TextColor = paint.Hex(0xFEF7FF), paint.Hex(0x1D1B20)
+	if env.Dark {
+		env.Background, env.TextColor = paint.Hex(0x141218), paint.Hex(0xE6E0E9)
+	}
+}
+
+type loop struct {
+	win   *ui.Window
+	pw    platform.Window
+	r     soft.Renderer
+	scale float32
+
+	// The frame clock: the time of the last frame and when it came, to
+	// turn Ctx.RedrawAt deadlines into timers.
+	frameT    time.Duration
+	frameWall time.Time
+
+	input     *platform.TextInputState
+	cursor    platform.Cursor
+	requested bool // a frame was asked for and has not come yet
+}
+
+func (l *loop) run(d platform.Driver) error {
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	for {
+		select {
+		case e := <-d.Events():
+			if done := l.event(e); done {
+				return nil
+			}
+		case <-ui.Updates():
+		case <-timer.C:
+			l.requestFrame()
+		}
+		if l.win.NeedsFrame() {
+			l.requestFrame()
+		}
+		if t, ok := l.win.Wake(); ok && !l.requested && !l.frameWall.IsZero() {
+			timer.Reset(time.Until(l.frameWall.Add(t - l.frameT)))
+		}
+		l.syncInput()
+	}
+}
+
+func (l *loop) requestFrame() {
+	if !l.requested {
+		l.requested = true
+		l.pw.Invalidate()
+	}
+}
+
+// event handles one platform event and reports whether the application
+// is done.
+func (l *loop) event(e platform.Event) bool {
+	w, s := l.win, l.scale
+	pos := func(x, y float32) paint.Point { return paint.Pt(x/s, y/s) }
+	switch e := e.(type) {
+	case platform.ConfigEvent:
+		l.scale = e.Scale
+		w.Resize(ui.Size{W: float32(e.Width) / e.Scale, H: float32(e.Height) / e.Scale}, e.Scale)
+	case platform.FrameEvent:
+		l.requested = false
+		l.frame(e.Time)
+	case platform.CloseRequestEvent:
+		l.pw.Close()
+		return true
+	case platform.QuitRequestEvent:
+		return true
+	case platform.SettingsEvent:
+		applySettings(w.Env(), e.Settings)
+		w.Invalidate()
+	case platform.KeyEvent:
+		w.Event(ui.KeyEvent{Key: e.Key, Pressed: e.Pressed, Repeat: e.Repeat, Rune: e.Logical, Mods: e.Mods, Time: e.Time})
+	case platform.TextEvent:
+		w.Event(ui.TextEvent{Text: e.Text})
+	case platform.PreeditEvent:
+		w.Event(ui.PreeditEvent{Text: e.Text, Caret: e.CaretStart})
+	case platform.DeleteSurroundingEvent:
+		w.Event(ui.DeleteSurroundingEvent{Before: e.Before, After: e.After})
+	case platform.PointerEvent:
+		w.Event(ui.PointerEvent{Kind: e.Kind, Device: e.Device, ID: e.ID, Pos: pos(e.X, e.Y),
+			Button: e.Button, Buttons: e.Buttons, Mods: e.Mods, Time: e.Time})
+	case platform.ScrollEvent:
+		delta := paint.Pt(e.DX/s, e.DY/s)
+		if e.Unit == platform.ScrollLines {
+			line := w.Env().Behavior.WheelLine
+			delta = paint.Pt(e.DX*line, e.DY*line)
+		}
+		w.Event(ui.ScrollEvent{Pos: pos(e.X, e.Y), Delta: delta, Mods: e.Mods, Time: e.Time})
+	}
+	return false
+}
+
+// frame draws a frame into the next buffer, redrawing only what changed
+// and what is stale in that buffer.
+func (l *loop) frame(t time.Duration) {
+	l.frameT, l.frameWall = t, time.Now()
+	list, damage := l.win.Frame(t)
+	if len(damage) == 0 {
+		return
+	}
+	b, err := l.pw.Buffer()
+	if err != nil {
+		log.Printf("app: buffer: %v", err)
+		return
+	}
+	regions := slices.Concat(damage, b.Stale)
+	l.r.Render(soft.Target{Pix: b.Pix, Stride: b.Stride, Width: b.Width, Height: b.Height}, list, regions)
+	if err := l.pw.Present(damage); err != nil {
+		log.Printf("app: present: %v", err)
+	}
+}
+
+// syncInput tells the platform about the cursor and the focused text
+// field when they change.
+func (l *loop) syncInput() {
+	if c := l.win.Cursor(); c != l.cursor {
+		l.cursor = c
+		l.pw.SetCursor(c)
+	}
+	s, ok := l.win.TextInput()
+	var in *platform.TextInputState
+	if ok {
+		r := s.Caret
+		in = &platform.TextInputState{Kind: s.Kind, Surrounding: s.Surrounding,
+			Caret: image.Rect(int(r.X0), int(r.Y0), int(r.X1+0.999), int(r.Y1+0.999))}
+		in.Selection.Start, in.Selection.End = s.Start, s.End
+	}
+	if (in == nil) != (l.input == nil) || in != nil && *in != *l.input {
+		l.input = in
+		l.pw.SetTextInput(in)
+	}
+}

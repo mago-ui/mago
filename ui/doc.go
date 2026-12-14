@@ -1,0 +1,48 @@
+// Package ui is the core of Mago: the tree of widgets, layout, painting and
+// input routing (step 5 of docs/implementation-plan.md, ADR 0007).
+//
+// # Model
+//
+// An application is plain Go structs. A Component builds its part of the
+// screen from its fields:
+//
+//	type Counter struct{ n int }
+//
+//	func (c *Counter) Build() ui.Node {
+//		return ui.Column(
+//			ui.Label(fmt.Sprintf("Нажато %d раз", c.n)),
+//			ui.Clickable{OnClick: func() { c.n++ }, Content: func(ui.Interaction) ui.Node {
+//				return ui.Pad(ui.All(8), ui.Label("Ещё"))
+//			}},
+//		)
+//	}
+//
+// (m3 adds styled buttons on top of Clickable.)
+//
+// After every input event that reaches a handler the window calls Build of
+// the root component again and reconciles the new tree with the old one.
+// Conditions and lists are plain if and for. State lives in the fields;
+// inputs bind to it by pointer (TextInput.Value). Changes from other
+// goroutines go through Update or a State, never by writing the fields
+// directly.
+//
+// # Widgets and elements
+//
+// Build returns Nodes: short-lived descriptions, made anew every time. The
+// window keeps an Element for each node while its type, key and place
+// among its siblings stay the same, so elements hold what must survive a
+// rebuild: a text editor, a scroll offset, hover state. Each element sits
+// in a Ctx, its place in the tree, which gives access to children, layout,
+// focus and the window.
+//
+// Widgets outside this package (m3, applications) implement Node and
+// Element the same way the widgets here do.
+//
+// # Units and frames
+//
+// Sizes and positions are logical pixels with the origin at the top left.
+// A frame builds (if needed), lays out and paints the whole tree into a
+// paint.List; the window compares the list with the previous one and
+// reports the device pixels that changed, so the renderer redraws only
+// those.
+package ui
