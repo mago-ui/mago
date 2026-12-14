@@ -108,3 +108,45 @@ func TestWindow(t *testing.T) {
 		t.Skip(skip)
 	}
 }
+
+// TestTitleBar opens a window that draws its own title bar: it must be
+// told so, and maximizing it should come back as a configure.
+func TestTitleBar(t *testing.T) {
+	if !Available() {
+		t.Skip("no Wayland session")
+	}
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago title bar test", Size: image.Pt(240, 120), CustomTitleBar: true})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer pw.Close()
+		c, ok := next[platform.ConfigEvent](d, 5*time.Second, nil)
+		if !ok || !c.ClientDecorated {
+			t.Errorf("config %+v (%v): want client decorations", c, ok)
+			return
+		}
+		if _, ok := next[platform.FrameEvent](d, 5*time.Second, nil); !ok {
+			t.Error("no first frame")
+			return
+		}
+		b, err := pw.Buffer()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = pw.Present(nil)
+		_ = b
+		pw.(platform.TitleBar).SetMaximized(true)
+		if m, ok := next[platform.ConfigEvent](d, 2*time.Second, func(c platform.ConfigEvent) bool { return c.Maximized }); ok {
+			t.Logf("maximized to %dx%d", m.Width, m.Height)
+		} else {
+			t.Log("the compositor did not maximize the window")
+		}
+	})
+	if err != nil {
+		t.Skip(err)
+	}
+}

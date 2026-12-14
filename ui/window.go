@@ -83,7 +83,7 @@ func (w *Window) Env() *Env { return w.env }
 func (w *Window) Resize(s Size, scale float32) {
 	if s != w.size || scale != w.scale {
 		w.size, w.scale = s, scale
-		w.needFrame, w.fullDamage = true, true
+		w.needBuild, w.needFrame, w.fullDamage = true, true, true
 	}
 }
 

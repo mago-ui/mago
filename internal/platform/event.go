@@ -14,6 +14,9 @@ type ConfigEvent struct {
 	Scale         float32 // physical pixels per logical unit
 	Maximized     bool
 	Fullscreen    bool
+	// ClientDecorated is set when the application must draw the title
+	// bar and window borders itself.
+	ClientDecorated bool
 }
 
 // FrameEvent says the window is ready for a frame asked by Invalidate. Time

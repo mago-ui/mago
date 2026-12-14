@@ -82,6 +82,31 @@ type Window interface {
 	Close()
 }
 
+// TitleBar is a Window that lets the application drive it from a title
+// bar of its own: a window made with Options.CustomTitleBar, or one the
+// system leaves undecorated (ConfigEvent.ClientDecorated). Drivers that
+// can do so implement it.
+type TitleBar interface {
+	// StartMove lets the user move the window with the pointer button
+	// held now; call it while the button is down.
+	StartMove()
+	// StartResize does the same for resizing from the given edges.
+	StartResize(Edges)
+	SetMaximized(bool)
+	Minimize()
+}
+
+// Edges are the sides of a window being resized, as bits.
+type Edges uint8
+
+// Window edges. Corners combine two.
+const (
+	EdgeTop    Edges = 1
+	EdgeBottom Edges = 2
+	EdgeLeft   Edges = 4
+	EdgeRight  Edges = 8
+)
+
 // Options describe a new window. Sizes are logical units.
 type Options struct {
 	Title   string

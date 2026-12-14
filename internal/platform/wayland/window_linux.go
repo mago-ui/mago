@@ -13,7 +13,7 @@ import (
 // the other is shown, and the next frame would wait.
 const buffersPerWindow = 3
 
-// Window implements platform.Window.
+// Window implements platform.Window and platform.TitleBar.
 type Window struct {
 	d    *Driver
 	opts platform.Options
@@ -26,6 +26,7 @@ type Window struct {
 	// The rest belongs to the loop goroutine.
 	surface, xdgSurface, toplevel uint32
 	deco, frac, viewport          uint32
+	clientSide                    bool // the compositor chose client-side decorations
 
 	logicalW, logicalH int
 	pending            struct {
@@ -133,7 +134,11 @@ func (w *Window) create() {
 		_ = c.send(w.toplevel, 8, m.X, m.Y) // set_min_size
 	}
 	if d.decoMgr != 0 && !w.opts.CustomTitleBar {
-		w.deco = c.newObject(1, nil)
+		w.deco = c.newObject(1, func(op uint16, r *reader) {
+			if op == 0 { // configure(mode)
+				w.clientSide = r.uint() == 1
+			}
+		})
 		_ = c.send(d.decoMgr, 1, w.deco, w.toplevel) // get_toplevel_decoration
 		_ = c.send(w.deco, 1, uint32(2))             // set_mode(server_side)
 	}
@@ -194,7 +199,7 @@ func (w *Window) reconfigure() bool {
 	}
 	pw, ph := w.physical()
 	c := platform.ConfigEvent{Window: w, Width: pw, Height: ph, Scale: float32(w.scaleFactor()),
-		Maximized: w.maximized, Fullscreen: w.fullscreen}
+		Maximized: w.maximized, Fullscreen: w.fullscreen, ClientDecorated: w.deco == 0 || w.clientSide}
 	if c == w.cfg {
 		return false
 	}
@@ -463,6 +468,40 @@ func (w *Window) SetTitle(s string) {
 	})
 }
 
+// toplevelRequest sends an xdg_toplevel request from the loop goroutine.
+func (w *Window) toplevelRequest(op uint16, args func(d *Driver) []any) {
+	w.d.post(func() {
+		if !w.closed {
+			_ = w.d.c.send(w.toplevel, op, args(w.d)...)
+		}
+	})
+}
+
+// StartMove implements platform.TitleBar.
+func (w *Window) StartMove() {
+	w.toplevelRequest(5, func(d *Driver) []any { return []any{d.seat, d.serial} }) // move(seat, serial)
+}
+
+// StartResize implements platform.TitleBar. The bits of Edges are the
+// xdg_toplevel resize_edge values.
+func (w *Window) StartResize(e platform.Edges) {
+	w.toplevelRequest(6, func(d *Driver) []any { return []any{d.seat, d.serial, uint32(e)} }) // resize(seat, serial, edges)
+}
+
+// SetMaximized implements platform.TitleBar.
+func (w *Window) SetMaximized(on bool) {
+	op := uint16(10) // unset_maximized
+	if on {
+		op = 9 // set_maximized
+	}
+	w.toplevelRequest(op, func(*Driver) []any { return nil })
+}
+
+// Minimize implements platform.TitleBar.
+func (w *Window) Minimize() {
+	w.toplevelRequest(13, func(*Driver) []any { return nil }) // set_minimized
+}
+
 // Size implements platform.Window.
 func (w *Window) Size() (int, int, float32) {
 	w.mu.Lock()
@@ -538,3 +577,5 @@ func (w *Window) Present(damage []image.Rectangle) error {
 
 // Close implements platform.Window.
 func (w *Window) Close() { w.d.post(w.destroy) }
+
+var _ platform.TitleBar = (*Window)(nil)

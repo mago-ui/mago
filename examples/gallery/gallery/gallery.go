@@ -7,6 +7,7 @@ import (
 
 	"github.com/mago-ui/mago/m3"
 	"github.com/mago-ui/mago/m3/icons"
+	"github.com/mago-ui/mago/theme"
 	"github.com/mago-ui/mago/ui"
 )
 
@@ -35,6 +36,9 @@ type Components struct {
 	selectedHost int
 	filters      [3]bool
 	tags         []string
+
+	showLib, showProps bool
+	libWidth           float32
 }
 
 // init gives the controls their first values, which show every state.
@@ -51,6 +55,7 @@ func (g *Components) init() {
 	g.sessions, g.sshPort, g.hostName, g.autoConnect = 2, 22, "srv-01", true
 	g.filters = [3]bool{true, false, false}
 	g.tags = []string{"прод", "база данных", "москва"}
+	g.showLib, g.libWidth = true, 200
 }
 
 // Build implements ui.Component.
@@ -236,6 +241,46 @@ func (g *Components) Build() ui.Node {
 	}
 	tagChips = append(tagChips, m3.InputChip{Label: "архив", Disabled: true, OnRemove: func() {}})
 
+	panes := ui.Builder(func(cx *ui.Ctx) ui.Node {
+		c := theme.Of(cx).Colors
+		column := func(kids ...ui.Node) ui.Node {
+			col := ui.Column(kids...)
+			col.Cross = ui.Stretch
+			return col
+		}
+		var libRows []ui.Node
+		for _, h := range []string{"srv-01", "db-02", "web-03"} {
+			libRows = append(libRows, m3.ListItem{Headline: h, Leading: icons.Dns, Selected: h == "srv-01", OnClick: click})
+		}
+		return ui.Box{Width: 660, Height: 300, BorderWidth: 1, BorderColor: c.OutlineVariant, Padding: ui.All(1), Child: m3.Panes{
+			OnResize: func(_ any, w float32) { g.libWidth = w },
+			OnClose: func(k any) {
+				if k == "library" {
+					g.showLib = false
+				} else {
+					g.showProps = false
+				}
+			},
+			Panes: []m3.Pane{
+				{Key: "library", Label: "Библиотека", Width: g.libWidth, MinWidth: 160, MaxWidth: 320,
+					Color: c.SurfaceContainerLow, Open: g.showLib,
+					Child: column(m3.TitleBar{Title: "Библиотека"}, m3.List{Items: libRows})},
+				{Key: "content", Label: "Содержимое", MinWidth: 240, Child: column(
+					m3.TitleBar{Title: "srv-01",
+						Start: []ui.Node{m3.IconButton{Icon: icons.DockToLeft, Label: "Библиотека", Toggle: true,
+							Selected: g.showLib, OnClick: func() { g.showLib = !g.showLib }}},
+						End: []ui.Node{m3.IconButton{Icon: icons.DockToRight, Label: "Свойства", Toggle: true,
+							Selected: g.showProps, OnClick: func() { g.showProps = !g.showProps }}}},
+					ui.Pad(ui.All(16), m3.Text{Text: "Перетащите разделитель, чтобы изменить ширину библиотеки. " +
+						"Свойства не помещаются рядом и открываются поверх."}),
+				)},
+				{Key: "props", Label: "Свойства", Width: 220, MinWidth: 180, Color: c.SurfaceContainerLow, Open: g.showProps,
+					Child: column(m3.TitleBar{Title: "Подключение"},
+						m3.SwitchRow{Headline: "Автоподключение", Checked: g.autoConnect, OnChange: func(v bool) { g.autoConnect = v }})},
+			},
+		}}
+	})
+
 	col := ui.Column(
 		section("Кнопки", buttons...),
 		section("Кнопки-значки", iconRows...),
@@ -250,6 +295,7 @@ func (g *Components) Build() ui.Node {
 		section("Списки и разделители", lists...),
 		section("Чипы", m3.ChipSet{Label: "Действия и фильтры", Chips: chips},
 			m3.ChipSet{Label: "Метки", Chips: tagChips}),
+		section("Панели окна", panes),
 	)
 	col.Gap = 28
 	return col

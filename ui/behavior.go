@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/mago-ui/mago/internal/platform"
 	"time"
 
 	"github.com/mago-ui/mago/paint"
@@ -72,7 +73,36 @@ type Env struct {
 	TextColor paint.Color
 	// Background fills the window under the root.
 	Background paint.Color
+	// Frame moves, resizes and closes the window when the application
+	// draws its title bar (m3.TitleBar); nil when the system draws it.
+	Frame WindowFrame
+	// Maximized is set while the window fills the screen's work area.
+	Maximized bool
 }
+
+// WindowFrame is what a title bar drawn by the application does to its
+// window.
+type WindowFrame interface {
+	// StartMove and StartResize hand a drag that began with the press of
+	// the pointer button held now to the system.
+	StartMove()
+	StartResize(Edges)
+	SetMaximized(bool)
+	Minimize()
+	// Close asks to close the window, as the system's close button does.
+	Close()
+}
+
+// Edges are the sides of a window being resized, as bits.
+type Edges = platform.Edges
+
+// Window edges. Corners combine two.
+const (
+	EdgeTop    = platform.EdgeTop
+	EdgeBottom = platform.EdgeBottom
+	EdgeLeft   = platform.EdgeLeft
+	EdgeRight  = platform.EdgeRight
+)
 
 // memClipboard is the clipboard of an Env without one.
 type memClipboard struct{ s string }

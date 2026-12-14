@@ -15,7 +15,8 @@ import (
 )
 
 func main() {
-	if err := app.Run(app.Options{Title: "Mago — компоненты M3", Width: 900, Height: 760}, &Gallery{}); err != nil {
+	o := app.Options{Title: "Mago — компоненты M3", Width: 900, Height: 760, CustomTitleBar: true}
+	if err := app.Run(o, &Gallery{}); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -42,24 +43,22 @@ func (g *Gallery) Build() ui.Node {
 			o.Contrast = theme.ContrastHigh
 		}
 		t := theme.New(o)
-		bar := ui.Row(
-			ui.Expanded(m3.Text{Text: "Компоненты Material 3", Style: m3.TitleLarge}),
+		bar := m3.TitleBar{Title: "Компоненты Material 3", WindowButtons: true, End: []ui.Node{
 			m3.IconButton{Icon: icons.Palette, Label: "Другой исходный цвет", OnClick: func() { g.seed = (g.seed + 1) % len(seeds) }},
 			m3.IconButton{Icon: icons.Contrast, Label: "Высокий контраст", Toggle: true, Selected: g.contrast,
 				OnClick: func() { g.contrast = !g.contrast }},
 			m3.IconButton{Icon: icons.DarkMode, Label: "Тёмная тема", Toggle: true, Selected: dark,
 				OnClick: func() { g.dark, g.darkSet = !dark, true }},
-		)
-		bar.Cross, bar.Gap = ui.CrossCenter, 4
+		}}
 		body := ui.Builder(func(cx *ui.Ctx) ui.Node {
 			c := theme.Of(cx).Colors
 			col := ui.Column(
-				ui.Box{Color: c.SurfaceContainer, Padding: ui.Symmetric(16, 8), Child: bar},
+				ui.Box{Color: c.SurfaceContainer, Child: bar},
 				ui.Expanded(ui.Scroll{Child: ui.Pad(ui.All(24), g.page.Build())}),
 			)
 			col.Cross = ui.Stretch
 			return ui.Box{Width: ui.Inf, Height: ui.Inf, Color: c.Surface, Child: col}
 		})
-		return theme.Animated(t, body)
+		return m3.ResizeEdges{Child: theme.Animated(t, body)}
 	})
 }

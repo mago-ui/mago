@@ -332,6 +332,19 @@ func (cx *Ctx) FocusWithin() bool { return cx.w.focus != nil && cx.contains(cx.w
 // keyboard (Tab), when widgets show a focus ring; a click hides it.
 func (cx *Ctx) FocusVisible() bool { return cx.w.focus == cx && cx.w.keyFocus }
 
+// WindowSize returns the size of the window in logical pixels. A resize
+// builds the window again, so Update sees the new size.
+func (cx *Ctx) WindowSize() Size { return cx.w.size }
+
+// ReleasePointer stops sending the element the pointer events of the
+// press it took, when the rest of the drag goes elsewhere: to the system
+// moving the window.
+func (cx *Ctx) ReleasePointer() {
+	if cx.w.capture == cx {
+		cx.w.capture = nil
+	}
+}
+
 // Hovered reports whether the pointer is over the element.
 func (cx *Ctx) Hovered() bool { return cx.hovered }
 

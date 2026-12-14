@@ -168,4 +168,9 @@ const (
 	CursorWait       = platform.CursorWait
 	CursorResizeEW   = platform.CursorResizeEW
 	CursorResizeNS   = platform.CursorResizeNS
+	// Diagonal resizing: up-right to down-left, and up-left to down-right.
+	CursorResizeNESW   = platform.CursorResizeNESW
+	CursorResizeNWSE   = platform.CursorResizeNWSE
+	CursorResizeColumn = platform.CursorResizeColumn
+	CursorResizeRow    = platform.CursorResizeRow
 )

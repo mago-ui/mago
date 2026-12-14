@@ -30,6 +30,10 @@ type Options struct {
 	Title               string
 	Width, Height       float32 // 0 picks a default
 	MinWidth, MinHeight float32
+	// CustomTitleBar lets the application draw the title bar
+	// (m3.TitleBar) where the system allows: the window content then
+	// fills the whole window. ui.Env.Frame is set while it must.
+	CustomTitleBar bool
 }
 
 // Run opens the window, shows root in it and returns when the window is
@@ -54,8 +58,9 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	go func() { ready <- fonts.AddSystem() }()
 
 	pw, err := d.NewWindow(platform.Options{Title: o.Title,
-		Size:    image.Pt(int(o.Width), int(o.Height)),
-		MinSize: image.Pt(int(o.MinWidth), int(o.MinHeight))})
+		Size:           image.Pt(int(o.Width), int(o.Height)),
+		MinSize:        image.Pt(int(o.MinWidth), int(o.MinHeight)),
+		CustomTitleBar: o.CustomTitleBar})
 	if err != nil {
 		return err
 	}
@@ -104,7 +109,20 @@ type loop struct {
 	input     *platform.TextInputState
 	cursor    platform.Cursor
 	requested bool // a frame was asked for and has not come yet
+	closing   bool // the application asked to close the window
 }
+
+// frame lets a title bar drawn by the application drive the window.
+type frame struct {
+	l  *loop
+	tb platform.TitleBar
+}
+
+func (f frame) StartMove()             { f.tb.StartMove() }
+func (f frame) StartResize(e ui.Edges) { f.tb.StartResize(e) }
+func (f frame) SetMaximized(on bool)   { f.tb.SetMaximized(on) }
+func (f frame) Minimize()              { f.tb.Minimize() }
+func (f frame) Close()                 { f.l.closing = true }
 
 func (l *loop) run(d platform.Driver) error {
 	timer := time.NewTimer(time.Hour)
@@ -113,6 +131,10 @@ func (l *loop) run(d platform.Driver) error {
 		select {
 		case e := <-d.Events():
 			if done := l.event(e); done {
+				return nil
+			}
+			if l.closing {
+				l.pw.Close()
 				return nil
 			}
 		case <-ui.Updates():
@@ -145,6 +167,15 @@ func (l *loop) event(e platform.Event) bool {
 	case platform.ConfigEvent:
 		l.scale = e.Scale
 		w.Resize(ui.Size{W: float32(e.Width) / e.Scale, H: float32(e.Height) / e.Scale}, e.Scale)
+		env := w.Env()
+		var f ui.WindowFrame
+		if tb, ok := l.pw.(platform.TitleBar); ok && e.ClientDecorated {
+			f = frame{l, tb}
+		}
+		if (f == nil) != (env.Frame == nil) || e.Maximized != env.Maximized {
+			env.Frame, env.Maximized = f, e.Maximized
+			w.Invalidate()
+		}
 	case platform.FrameEvent:
 		l.requested = false
 		l.frame(e.Time)

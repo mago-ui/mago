@@ -1,0 +1,255 @@
+package m3
+
+import (
+	"github.com/mago-ui/mago/m3/icons"
+	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/theme"
+	"github.com/mago-ui/mago/ui"
+)
+
+// WindowClass is an M3 window size class: the width range a layout is
+// designed for.
+type WindowClass uint8
+
+// Window size classes, by width: compact below 600 dp (a phone, a narrow
+// window), medium below 840, expanded below 1200, large below 1600, and
+// extra large above.
+const (
+	Compact WindowClass = iota
+	Medium
+	Expanded
+	Large
+	ExtraLarge
+)
+
+// ClassOf returns the size class of a width.
+func ClassOf(width float32) WindowClass {
+	switch {
+	case width < 600:
+		return Compact
+	case width < 840:
+		return Medium
+	case width < 1200:
+		return Expanded
+	case width < 1600:
+		return Large
+	}
+	return ExtraLarge
+}
+
+// WindowClassOf returns the size class of the window cx is in. Windows
+// build again when resized, so a Builder that reads it follows the
+// width.
+func WindowClassOf(cx *ui.Ctx) WindowClass { return ClassOf(cx.WindowSize().W) }
+
+// TitleBar is the bar at the top of a window or of a pane, 48 dp tall:
+// Start items, then Center (or Title, centered), then End items. When the
+// application draws the window's title bar (ui.Env.Frame is set), a drag
+// on the bar's empty space moves the window and a double click maximizes
+// it, and WindowButtons adds minimize, maximize and close at the end. In
+// a split layout every pane has a bar; the one at the window's right
+// corner shows the buttons.
+type TitleBar struct {
+	Title         string
+	Start, End    []ui.Node
+	Center        ui.Node
+	WindowButtons bool
+	// Color fills the bar; zero leaves the pane's color.
+	Color paint.Color
+}
+
+// NewElement implements ui.Node.
+func (TitleBar) NewElement() ui.Element { return &titleBarElem{} }
+
+type titleBarElem struct {
+	ui.PassThrough
+	frame    ui.WindowFrame
+	max      bool
+	pressed  bool
+	pressPos paint.Point
+}
+
+func (e *titleBarElem) Update(cx *ui.Ctx, n ui.Node) {
+	b := n.(TitleBar)
+	t := theme.Of(cx)
+	env := cx.Env()
+	e.frame, e.max = env.Frame, env.Maximized
+	center := b.Center
+	if center == nil && b.Title != "" {
+		center = Text{Text: b.Title, Style: TitleSmall, MaxLines: 1}
+	}
+	kids := append([]ui.Node{}, b.Start...)
+	kids = append(kids, ui.Expanded(ui.Box{Align: ui.Center, Child: center}))
+	kids = append(kids, b.End...)
+	if b.WindowButtons && e.frame != nil {
+		kids = append(kids, windowButtons(t, e.frame, e.max))
+	}
+	row := ui.Row(kids...)
+	row.Gap, row.Cross = 4, ui.CrossCenter
+	cx.SetChildren(ui.Describe(ui.Semantics{Role: ui.RoleGroup, Label: b.Title},
+		ui.Box{Width: ui.Inf, Height: 48, Color: b.Color, Padding: ui.Symmetric(8, 0), Align: ui.CenterStart, Child: row}))
+}
+
+// Event moves the window when a press on the bar's empty space drags,
+// and maximizes it on a double click.
+func (e *titleBarElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	p, ok := ev.(ui.PointerEvent)
+	if !ok || e.frame == nil {
+		return false
+	}
+	switch p.Kind {
+	case ui.PointerPress:
+		if p.Button != ui.ButtonLeft {
+			return false
+		}
+		if p.Clicks == 2 {
+			e.pressed = false
+			e.frame.SetMaximized(!e.max)
+			return true
+		}
+		e.pressed, e.pressPos = true, p.Pos
+		return true
+	case ui.PointerMove:
+		d := p.Pos.Sub(e.pressPos)
+		if e.pressed && p.Buttons&ui.ButtonLeft != 0 && d.X*d.X+d.Y*d.Y > 16 {
+			// The system takes the drag from here; its release never
+			// comes to the window.
+			e.pressed = false
+			e.frame.StartMove()
+			cx.ReleasePointer()
+			return true
+		}
+	case ui.PointerRelease, ui.PointerCancel:
+		e.pressed = false
+	}
+	return false
+}
+
+// windowButtons are the minimize, maximize (or restore) and close
+// buttons of a window that draws its own title bar.
+func windowButtons(t *theme.Theme, f ui.WindowFrame, maximized bool) ui.Node {
+	c := &t.Colors
+	button := func(ic icons.Icon, label string, click func()) ui.Node {
+		return ui.Describe(ui.Semantics{Label: label}, ui.Clickable{OnClick: click, Content: func(s ui.Interaction) ui.Node {
+			return ui.Box{Width: 32, Height: 32, Align: ui.Center, Child: surface{radius: 12, color: c.SurfaceContainerHighest,
+				content: c.OnSurface, state: s, opacity: t.State, focus: c.Secondary,
+				child: ui.Box{Width: 24, Height: 24, Align: ui.Center, Child: Icon{Icon: ic, Size: 16, Color: c.OnSurfaceVariant}}}}
+		}})
+	}
+	maxIcon, maxLabel := icons.ExpandLess, "Развернуть"
+	if maximized {
+		maxIcon, maxLabel = icons.ExpandMore, "Восстановить"
+	}
+	row := ui.Row(
+		button(icons.ExpandMore, "Свернуть", f.Minimize),
+		button(maxIcon, maxLabel, func() { f.SetMaximized(!maximized) }),
+		button(icons.Close, "Закрыть", f.Close),
+	)
+	row.Gap = 2
+	return ui.Pad(ui.Insets{Left: 8}, row)
+}
+
+// ResizeEdges lets the user resize a window that draws its own frame by
+// dragging its edges and corners: thin handles along them, over Child,
+// with resize cursors. It does nothing while the system draws the frame
+// (ui.Env.Frame is nil) or the window is maximized. Put it at the root.
+type ResizeEdges struct {
+	Child ui.Node
+}
+
+// NewElement implements ui.Node.
+func (ResizeEdges) NewElement() ui.Element { return &edgesElem{} }
+
+type edgesElem struct{ on bool }
+
+const (
+	edgeGrip   = 6  // how far in from the edge a handle reaches
+	cornerGrip = 16 // the corners' handles along each edge
+)
+
+var edgeKinds = [...]ui.Edges{
+	ui.EdgeTop, ui.EdgeBottom, ui.EdgeLeft, ui.EdgeRight,
+	ui.EdgeTop | ui.EdgeLeft, ui.EdgeTop | ui.EdgeRight, ui.EdgeBottom | ui.EdgeLeft, ui.EdgeBottom | ui.EdgeRight,
+}
+
+func (e *edgesElem) Update(cx *ui.Ctx, n ui.Node) {
+	env := cx.Env()
+	e.on = env.Frame != nil && !env.Maximized
+	kids := []ui.Node{n.(ResizeEdges).Child}
+	if e.on {
+		for _, k := range edgeKinds {
+			kids = append(kids, edgeHandle{edges: k, frame: env.Frame})
+		}
+	}
+	cx.SetChildren(kids...)
+}
+
+func (e *edgesElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
+	s := cx.Child(0).Layout(c)
+	cx.Child(0).Place(paint.Point{})
+	if !e.on {
+		return s
+	}
+	w, h := s.W, s.H
+	rects := [...]paint.Rect{
+		{X0: cornerGrip, Y0: 0, X1: w - cornerGrip, Y1: edgeGrip},
+		{X0: cornerGrip, Y0: h - edgeGrip, X1: w - cornerGrip, Y1: h},
+		{X0: 0, Y0: cornerGrip, X1: edgeGrip, Y1: h - cornerGrip},
+		{X0: w - edgeGrip, Y0: cornerGrip, X1: w, Y1: h - cornerGrip},
+		{X0: 0, Y0: 0, X1: cornerGrip, Y1: cornerGrip},
+		{X0: w - cornerGrip, Y0: 0, X1: w, Y1: cornerGrip},
+		{X0: 0, Y0: h - cornerGrip, X1: cornerGrip, Y1: h},
+		{X0: w - cornerGrip, Y0: h - cornerGrip, X1: w, Y1: h},
+	}
+	for i, r := range rects {
+		k := cx.Child(i + 1)
+		k.Layout(ui.Tight(ui.Size{W: max(r.W(), 0), H: max(r.H(), 0)}))
+		k.Place(paint.Pt(r.X0, r.Y0))
+	}
+	return s
+}
+
+func (e *edgesElem) Paint(cx *ui.Ctx, l *paint.List) { cx.PaintChildren(l) }
+
+// edgeHandle is an invisible handle that starts a resize.
+type edgeHandle struct {
+	edges ui.Edges
+	frame ui.WindowFrame
+}
+
+func (edgeHandle) NewElement() ui.Element { return &edgeHandleElem{} }
+
+type edgeHandleElem struct{ n edgeHandle }
+
+func (e *edgeHandleElem) Update(cx *ui.Ctx, n ui.Node) {
+	e.n = n.(edgeHandle)
+	cur := ui.CursorResizeEW
+	switch e.n.edges {
+	case ui.EdgeTop, ui.EdgeBottom:
+		cur = ui.CursorResizeNS
+	case ui.EdgeTop | ui.EdgeLeft, ui.EdgeBottom | ui.EdgeRight:
+		cur = ui.CursorResizeNWSE
+	case ui.EdgeTop | ui.EdgeRight, ui.EdgeBottom | ui.EdgeLeft:
+		cur = ui.CursorResizeNESW
+	}
+	cx.SetCursor(cur)
+}
+
+func (e *edgeHandleElem) Layout(_ *ui.Ctx, c ui.Constraints) ui.Size { return c.Min }
+
+func (e *edgeHandleElem) Paint(*ui.Ctx, *paint.List) {}
+
+func (e *edgeHandleElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	p, ok := ev.(ui.PointerEvent)
+	if !ok || p.Kind != ui.PointerPress || p.Button != ui.ButtonLeft {
+		return false
+	}
+	e.n.frame.StartResize(e.n.edges)
+	// Not taking the press leaves no capture behind: the system takes the
+	// drag and the release never comes.
+	return false
+}
+
+// Semantics implements ui.Semanticer: the handles are not for screen
+// readers, which resize windows by their own means.
+func (e *edgeHandleElem) Semantics(*ui.Ctx) ui.Semantics { return ui.Semantics{Hidden: true} }
