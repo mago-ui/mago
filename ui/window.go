@@ -35,6 +35,9 @@ type Window struct {
 	wake                 time.Duration
 	hasWake              bool
 
+	semActs   map[uint64]semTarget // the nodes of the last Semantics call
+	lastSemID uint64
+
 	focus   *Ctx
 	hover   []*Ctx // the elements under the pointer, deepest first
 	capture *Ctx   // the element that took the press of the held buttons

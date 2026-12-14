@@ -99,7 +99,13 @@ func OnSubmit(f func()) Opt { return func(o *opts) { o.submit = f } }
 func Text(s string) ui.Node { return ui.Text{Text: s} }
 
 // Heading shows a title.
-func Heading(s string) ui.Node { return ui.Text{Text: s, Style: title} }
+func Heading(s string) ui.Node {
+	return ui.Describe(ui.Semantics{Role: ui.RoleHeading}, ui.Text{Text: s, Style: title})
+}
+
+// hidden leaves n out of the semantics: decoration, or text a control
+// already says.
+func hidden(n ui.Node) ui.Node { return ui.Describe(ui.Semantics{Hidden: true}, n) }
 
 // stateLayer returns the M3 state layer opacity for an interaction.
 func stateLayer(s ui.Interaction) float32 {
@@ -161,8 +167,7 @@ func TextButton(caption string, onClick func(), o ...Opt) ui.Node {
 
 // IconButton is a round button with a symbol; name is for accessibility.
 func IconButton(symbol, name string, onClick func()) ui.Node {
-	_ = name // the semantics API comes later in step 5
-	return themed(func(p Palette) ui.Node {
+	return ui.Describe(ui.Semantics{Label: name}, themed(func(p Palette) ui.Node {
 		return ui.Clickable{OnClick: onClick, Content: func(s ui.Interaction) ui.Node {
 			var bg paint.Color
 			if a := stateLayer(s); a > 0 {
@@ -171,7 +176,7 @@ func IconButton(symbol, name string, onClick func()) ui.Node {
 			return ui.Box{Width: 40, Height: 40, Radius: 20, Color: bg, Align: ui.Center,
 				Child: ui.Text{Text: symbol, Style: text.Style{Size: 18}, Color: p.OnSurfaceVariant}}
 		}}
-	})
+	}))
 }
 
 // TextField edits *v: an outlined field with a label above and an error
@@ -186,36 +191,47 @@ func textField(p Palette, labelText string, v *string, op opts) ui.Node {
 	if op.err != "" {
 		border = p.Error
 	}
+	// The field is named by the label and described by the error, which
+	// are hidden as texts of their own.
 	field := ui.Box{Radius: 4, BorderWidth: width, BorderColor: border, Padding: ui.Symmetric(16, 10),
 		Child: ui.TextInput{Value: v, Style: text.Style{Size: 16, LineHeight: 24},
 			CaretColor: p.Primary, OnSubmit: op.submit}}
-	kids := []ui.Node{ui.Text{Text: labelText, Style: small, Color: p.OnSurfaceVariant}, field}
+	kids := []ui.Node{
+		hidden(ui.Text{Text: labelText, Style: small, Color: p.OnSurfaceVariant}),
+		ui.Describe(ui.Semantics{Label: labelText, Description: op.err}, field),
+	}
 	if op.err != "" {
-		kids = append(kids, ui.Text{Text: op.err, Style: small, Color: p.Error})
+		kids = append(kids, hidden(ui.Text{Text: op.err, Style: small, Color: p.Error}))
 	}
 	col := ui.Column(kids...)
 	col.Gap, col.Cross = 4, ui.Stretch
 	return col
 }
 
-func toggleRow(caption string, onClick func(), control func(Palette, ui.Interaction) ui.Node) ui.Node {
-	return themed(func(p Palette) ui.Node {
+// toggleRow is a control with a caption, clickable as a whole: a
+// checkbox or a switch, named by the caption.
+func toggleRow(role ui.Role, on bool, caption string, onClick func(), control func(Palette, ui.Interaction) ui.Node) ui.Node {
+	state := ui.Unchecked
+	if on {
+		state = ui.Checked
+	}
+	return ui.Describe(ui.Semantics{Role: role, Checked: state}, themed(func(p Palette) ui.Node {
 		return ui.Clickable{OnClick: onClick, Content: func(s ui.Interaction) ui.Node {
 			row := ui.Row(control(p, s), ui.Text{Text: caption})
 			row.Gap, row.Cross = 12, ui.CrossCenter
 			return ui.Box{MinHeight: 40, Align: ui.CenterStart, Child: row}
 		}}
-	})
+	}))
 }
 
 // Checkbox edits *v.
 func Checkbox(caption string, v *bool) ui.Node {
 	on := *v
-	return toggleRow(caption, func() { *v = !*v }, func(p Palette, s ui.Interaction) ui.Node {
+	return toggleRow(ui.RoleCheckBox, on, caption, func() { *v = !*v }, func(p Palette, s ui.Interaction) ui.Node {
 		box := ui.Box{Width: 18, Height: 18, Radius: 2, BorderWidth: 2, BorderColor: p.OnSurfaceVariant}
 		if on {
 			box = ui.Box{Width: 18, Height: 18, Radius: 2, Color: p.Primary, Align: ui.Center,
-				Child: ui.Text{Text: "✓", Style: text.Style{Size: 14, Weight: text.Bold}, Color: p.OnPrimary}}
+				Child: hidden(ui.Text{Text: "✓", Style: text.Style{Size: 14, Weight: text.Bold}, Color: p.OnPrimary})}
 		}
 		var halo paint.Color
 		if a := stateLayer(s); a > 0 {
@@ -228,7 +244,7 @@ func Checkbox(caption string, v *bool) ui.Node {
 // Switch edits *v.
 func Switch(caption string, v *bool) ui.Node {
 	on := *v
-	return toggleRow(caption, func() { *v = !*v }, func(p Palette, s ui.Interaction) ui.Node {
+	return toggleRow(ui.RoleSwitch, on, caption, func() { *v = !*v }, func(p Palette, s ui.Interaction) ui.Node {
 		track, thumb, border := p.SurfaceContainerHigh, p.Outline, p.Outline
 		size, align := float32(16), ui.CenterStart
 		if on {
@@ -261,7 +277,12 @@ func segmented[T comparable](p Palette, v *T, options []Option[T]) ui.Node {
 	var segs []ui.Node
 	for _, o := range options {
 		selected := o.Value == *v
-		segs = append(segs, ui.Expanded(ui.Clickable{OnClick: func() { *v = o.Value }, Content: func(s ui.Interaction) ui.Node {
+		state := ui.Unchecked
+		if selected {
+			state = ui.Checked
+		}
+		sem := ui.Semantics{Role: ui.RoleRadioButton, Label: o.Label, Checked: state}
+		segs = append(segs, ui.Expanded(ui.Describe(sem, ui.Clickable{OnClick: func() { *v = o.Value }, Content: func(s ui.Interaction) ui.Node {
 			bg, fg := p.Surface, p.OnSurface
 			if selected {
 				bg, fg = p.SecondaryContainer, p.OnSecondaryContainer
@@ -276,22 +297,22 @@ func segmented[T comparable](p Palette, v *T, options []Option[T]) ui.Node {
 			// Square segments: the clip of the outline rounds the ends.
 			return ui.Box{Height: 38, Color: bg, Align: ui.Center,
 				Child: ui.Text{Text: t, Style: label, Color: fg}}
-		}}))
+		}})))
 	}
 	row := ui.Row(segs...)
 	row.Gap = 1
 	// The outline shows through the gaps between segments; the border
 	// keeps the clip inside it, so the rounded ends keep their outline.
-	return ui.Box{Radius: 20, Padding: ui.All(1), Clip: true, Color: p.Outline,
-		BorderWidth: 1, BorderColor: p.Outline, Child: row}
+	return ui.Describe(ui.Semantics{Role: ui.RoleRadioGroup}, ui.Box{Radius: 20, Padding: ui.All(1), Clip: true,
+		Color: p.Outline, BorderWidth: 1, BorderColor: p.Outline, Child: row})
 }
 
 // Slider edits *v in [lo, hi] in whole steps.
 func Slider(labelText string, v *float64, lo, hi float64) ui.Node {
 	row := ui.Row(
-		ui.Text{Text: labelText},
-		ui.Expanded(slider{v: v, lo: lo, hi: hi, value: *v}),
-		ui.Text{Text: fmt.Sprintf("%.0f", *v), Style: label},
+		hidden(ui.Text{Text: labelText}),
+		ui.Expanded(slider{label: labelText, v: v, lo: lo, hi: hi, value: *v}),
+		hidden(ui.Text{Text: fmt.Sprintf("%.0f", *v), Style: label}),
 	)
 	row.Gap, row.Cross = 16, ui.CrossCenter
 	return row
@@ -299,6 +320,7 @@ func Slider(labelText string, v *float64, lo, hi float64) ui.Node {
 
 // slider is a widget with its own element: it handles dragging itself.
 type slider struct {
+	label  string
 	v      *float64
 	lo, hi float64
 	value  float64
@@ -348,6 +370,16 @@ func (e *sliderElem) set(cx *ui.Ctx, x float32) {
 		*e.n.v = v
 		cx.Changed()
 	}
+}
+
+// Semantics implements ui.Semanticer: a slider stepped by one.
+func (e *sliderElem) Semantics(*ui.Ctx) ui.Semantics {
+	n := e.n
+	step := func(d float64) func() {
+		return func() { *n.v = min(max(*n.v+d, n.lo), n.hi) }
+	}
+	return ui.Semantics{Role: ui.RoleSlider, Label: n.label, Value: fmt.Sprintf("%.0f", n.value),
+		Range: ui.Range{Min: n.lo, Max: n.hi, Now: n.value}, OnIncrement: step(1), OnDecrement: step(-1)}
 }
 
 func (e *sliderElem) Event(cx *ui.Ctx, ev ui.Event) bool {

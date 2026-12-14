@@ -53,6 +53,12 @@ func (t *inputElem) Update(cx *Ctx, n Node) {
 	cx.SetCursor(CursorText)
 }
 
+// Semantics implements Semanticer: a text field with its text as value.
+func (t *inputElem) Semantics(*Ctx) Semantics {
+	return Semantics{Role: RoleTextField, Value: t.ed.Text(),
+		Password: t.n.Kind == InputPassword, Multiline: t.n.Multiline}
+}
+
 func (t *inputElem) Layout(_ *Ctx, c Constraints) Size {
 	if t.n.Multiline && c.Max.W < Inf {
 		t.ed.Params.Width = c.Max.W

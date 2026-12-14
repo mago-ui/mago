@@ -49,6 +49,9 @@ func (t *textElem) Update(cx *Ctx, n Node) {
 
 func (*textElem) preciseLayout() {}
 
+// Semantics implements Semanticer.
+func (t *textElem) Semantics(*Ctx) Semantics { return Semantics{Role: RoleText, Label: t.n.Text} }
+
 func (t *textElem) Layout(cx *Ctx, c Constraints) Size {
 	p := text.Params{Style: t.style, Align: t.n.Align, Direction: t.dir,
 		MaxLines: t.n.MaxLines, Ellipsis: t.n.MaxLines > 0}

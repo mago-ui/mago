@@ -53,6 +53,11 @@ func (c *clickElem) Update(cx *Ctx, n Node) {
 
 func (*clickElem) preciseLayout() {}
 
+// Semantics implements Semanticer: a button, labeled by its content.
+func (c *clickElem) Semantics(*Ctx) Semantics {
+	return Semantics{Role: RoleButton, Disabled: c.n.Disabled, OnActivate: c.n.OnClick}
+}
+
 func (c *clickElem) Layout(cx *Ctx, cs Constraints) Size { return layoutChild(cx, cs) }
 
 func (c *clickElem) Paint(cx *Ctx, l *paint.List) { cx.PaintChildren(l) }

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -110,5 +111,64 @@ func TestTheme(t *testing.T) {
 	w.Invalidate()
 	if got := surface(); got != kit.Light.Surface {
 		t.Errorf("saved light: surface %v, want %v", got, kit.Light.Surface)
+	}
+}
+
+// TestAccessible drives the app only through the semantics tree, as a
+// screen reader or voice control would: find by role and name, act.
+func TestAccessible(t *testing.T) {
+	fs := text.NewFonts()
+	files, _ := filepath.Glob("../../text/testdata/fonts/*.[ot]tf")
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fs.Add(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := NewApp()
+	w := ui.NewWindow(a, &ui.Env{Fonts: fs})
+	w.Resize(ui.Size{W: 520, H: 640}, 1)
+	now := time.Duration(0)
+	tree := func() *ui.SemNode {
+		now += 20 * time.Millisecond
+		w.Frame(now)
+		return w.Semantics()
+	}
+	act := func(r ui.Role, label string, a ui.Action) {
+		t.Helper()
+		n := tree().Find(r, label)
+		if n == nil {
+			t.Fatalf("no %v %q in\n%s", r, label, tree())
+		}
+		if !w.Act(n.ID, a) {
+			t.Fatalf("%v %q refused action %b", r, label, a)
+		}
+	}
+
+	act(ui.RoleTextField, "Новая задача", ui.ActionFocus)
+	w.Event(ui.TextEvent{Text: "Полить цветы"})
+	act(ui.RoleButton, "Добавить", ui.ActionActivate)
+	act(ui.RoleCheckBox, "Полить цветы", ui.ActionActivate)
+	if s := tree().String(); !strings.Contains(s, `checkbox "Полить цветы" checked`) {
+		t.Errorf("after ticking:\n%s", s)
+	}
+	act(ui.RoleRadioButton, "Настройки", ui.ActionActivate)
+	act(ui.RoleSlider, "Размер шрифта", ui.ActionIncrement)
+	act(ui.RoleSlider, "Размер шрифта", ui.ActionIncrement)
+	if n := tree().Find(ui.RoleSlider, "Размер шрифта"); n.Value != "16" || n.Range != (ui.Range{Min: 12, Max: 20, Now: 16}) {
+		t.Errorf("slider %s", n)
+	}
+	act(ui.RoleTextField, "Имя", ui.ActionFocus)
+	for range len([]rune("Гофер")) {
+		w.Event(ui.KeyEvent{Key: key.Backspace, Pressed: true})
+	}
+	if n := tree().Find(ui.RoleTextField, "Имя"); n.Description != "Введите имя" {
+		t.Errorf("empty name: %s", n)
+	}
+	if n := tree().Find(ui.RoleButton, "Сохранить"); !n.Disabled || n.Actions&ui.ActionActivate != 0 {
+		t.Errorf("save with an invalid name: %s", n)
 	}
 }

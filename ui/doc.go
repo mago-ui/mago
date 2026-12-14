@@ -55,6 +55,19 @@
 // direction in which Flex rows and Align run) and DefaultText (the style
 // and color of Text and TextInput). Both default to the window's Env.
 //
+// # Semantics
+//
+// Every widget can describe itself to assistive technology: a role, a
+// label, a value, a state and the actions it supports (Semantics). Text,
+// TextInput, Clickable and Scroll do it themselves; Describe adds or
+// overrides semantics for any node:
+//
+//	ui.Describe(ui.Semantics{Role: ui.RoleCheckBox, Checked: ui.Checked}, row)
+//
+// Window.Semantics returns the tree as screen readers see it, and
+// Window.Act performs an action on a node. Tests can drive an application
+// through it by role and name instead of by coordinates.
+//
 // # Units and frames
 //
 // Sizes and positions are logical pixels with the origin at the top left.

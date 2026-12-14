@@ -24,6 +24,9 @@ type scrollElem struct {
 
 func (*scrollElem) preciseLayout() {}
 
+// Semantics implements Semanticer.
+func (*scrollElem) Semantics(*Ctx) Semantics { return Semantics{Role: RoleScrollView} }
+
 func (s *scrollElem) Update(cx *Ctx, n Node) {
 	if ns := n.(Scroll); ns.Horizontal != s.n.Horizontal {
 		cx.Relayout()

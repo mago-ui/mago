@@ -22,6 +22,8 @@ type Ctx struct {
 	// prov is the nearest Provide above, so that Lookup skips the
 	// elements between.
 	prov *Ctx
+	// semID identifies the element in the semantics tree; 0 until asked.
+	semID uint64
 
 	size Size
 	pos  paint.Point

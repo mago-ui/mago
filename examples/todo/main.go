@@ -113,7 +113,7 @@ func (s *TodoScreen) Build() ui.Node {
 			kit.IconButton("✕", "Удалить «"+it.Title+"»", func() { s.remove(it.ID) }),
 		)
 		row.Cross = ui.CrossCenter
-		rows = append(rows, ui.Key(it.ID, row))
+		rows = append(rows, ui.Key(it.ID, ui.Describe(ui.Semantics{Role: ui.RoleListItem}, row)))
 	}
 	list := ui.Column(rows...)
 	list.Cross = ui.Stretch
@@ -130,7 +130,7 @@ func (s *TodoScreen) Build() ui.Node {
 	)
 	footer.Cross = ui.CrossCenter
 
-	col := ui.Column(add, kit.Segmented(&s.filter, filters), ui.Expanded(ui.Scroll{Child: list}), footer)
+	col := ui.Column(add, kit.Segmented(&s.filter, filters), ui.Expanded(ui.Scroll{Child: ui.Describe(ui.Semantics{Role: ui.RoleList}, list)}), footer)
 	col.Gap, col.Cross = 12, ui.Stretch
 	return col
 }
