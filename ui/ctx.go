@@ -308,6 +308,10 @@ func (cx *Ctx) Focus() { cx.w.setFocus(cx) }
 // Focused reports whether the element has keyboard focus.
 func (cx *Ctx) Focused() bool { return cx.w.focus == cx }
 
+// FocusVisible reports whether the element has focus that came from the
+// keyboard (Tab), when widgets show a focus ring; a click hides it.
+func (cx *Ctx) FocusVisible() bool { return cx.w.focus == cx && cx.w.keyFocus }
+
 // Hovered reports whether the pointer is over the element.
 func (cx *Ctx) Hovered() bool { return cx.hovered }
 

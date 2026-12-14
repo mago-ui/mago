@@ -72,13 +72,18 @@ type builderElem struct{ passThrough }
 
 func (*builderElem) Update(cx *Ctx, n Node) { cx.SetChildren(n.(Builder)(cx)) }
 
-// passThrough lays out and paints the only child, if any, in the
-// element's place.
-type passThrough struct{}
+// PassThrough lays out and paints the only child, if any, in the
+// element's place. Elements outside this package embed it to wrap one
+// child: a component built from other nodes. Such an element is laid
+// out again only when its child changes.
+type PassThrough struct{}
 
-func (passThrough) preciseLayout() {}
+type passThrough = PassThrough
 
-func (passThrough) Layout(cx *Ctx, c Constraints) Size {
+func (PassThrough) preciseLayout() {}
+
+// Layout implements Element.
+func (PassThrough) Layout(cx *Ctx, c Constraints) Size {
 	if len(cx.kids) == 0 {
 		return c.Min
 	}
@@ -87,7 +92,8 @@ func (passThrough) Layout(cx *Ctx, c Constraints) Size {
 	return s
 }
 
-func (passThrough) Paint(cx *Ctx, l *paint.List) { cx.PaintChildren(l) }
+// Paint implements Element.
+func (PassThrough) Paint(cx *Ctx, l *paint.List) { cx.PaintChildren(l) }
 
 // Locale is the language and writing direction of the interface. The
 // window's comes from the system (Env.Locale); Provide another for a

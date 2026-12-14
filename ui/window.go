@@ -38,11 +38,12 @@ type Window struct {
 	semActs   map[uint64]semTarget // the nodes of the last Semantics call
 	lastSemID uint64
 
-	focus   *Ctx
-	hover   []*Ctx // the elements under the pointer, deepest first
-	capture *Ctx   // the element that took the press of the held buttons
-	pointer paint.Point
-	inside  bool
+	focus    *Ctx
+	keyFocus bool   // focus came from the keyboard: show the focus ring
+	hover    []*Ctx // the elements under the pointer, deepest first
+	capture  *Ctx   // the element that took the press of the held buttons
+	pointer  paint.Point
+	inside   bool
 	// Multiple clicks.
 	pressAt     time.Duration
 	pressPos    paint.Point
@@ -288,6 +289,7 @@ func (w *Window) pointerEvent(e PointerEvent) {
 		w.bubble(target, localize)
 	case PointerPress:
 		e.Clicks = w.clicks(e)
+		w.keyFocus = false
 		if w.focus != nil && !w.focus.contains(target) {
 			w.setFocus(nil)
 		}
@@ -422,6 +424,7 @@ func (w *Window) setFocus(c *Ctx) {
 // moveFocus moves focus to the next (or previous) focusable element in
 // tree order.
 func (w *Window) moveFocus(back bool) {
+	w.keyFocus = true
 	var all []*Ctx
 	var walk func(c *Ctx)
 	walk = func(c *Ctx) {

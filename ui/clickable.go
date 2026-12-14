@@ -8,6 +8,14 @@ import (
 // Interaction is the state a Clickable shows.
 type Interaction struct {
 	Hovered, Pressed, Focused, Disabled bool
+	// FocusVisible is set when focus came from the keyboard: the time
+	// to show a focus ring.
+	FocusVisible bool
+	// Presses counts presses; PressPos is where the last one was, in
+	// the Clickable's coordinates (its center for keys). Ripples start
+	// there.
+	Presses  int
+	PressPos paint.Point
 }
 
 // Clickable runs OnClick when its content is clicked, or on Enter or
@@ -34,6 +42,7 @@ func (c *clickElem) Update(cx *Ctx, n Node) {
 	c.n = n.(Clickable)
 	c.state.Disabled = c.n.Disabled
 	c.state.Focused = cx.Focused()
+	c.state.FocusVisible = cx.FocusVisible()
 	c.state.Hovered = cx.Hovered()
 	if c.n.Disabled {
 		c.state.Pressed = false
@@ -88,6 +97,8 @@ func (c *clickElem) Event(cx *Ctx, e Event) bool {
 			if c.n.Disabled || e.Button != ButtonLeft {
 				return false
 			}
+			c.state.Presses++
+			c.state.PressPos = e.Pos
 			c.set(cx, true)
 			return true
 		case PointerMove:
@@ -112,6 +123,8 @@ func (c *clickElem) Event(cx *Ctx, e Event) bool {
 		}
 		switch {
 		case e.Pressed && !e.Repeat:
+			c.state.Presses++
+			c.state.PressPos = paint.Pt(cx.Size().W/2, cx.Size().H/2)
 			c.set(cx, true)
 			c.click(cx)
 		case !e.Pressed:
