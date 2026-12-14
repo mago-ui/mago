@@ -29,6 +29,10 @@ type Semantics struct {
 	Range       Range
 	Selected    bool
 	Disabled    bool
+	// Expanded is the state of a tree item or a section that opens.
+	Expanded Expansion
+	// Level is the depth of a tree item, from 1; 0 elsewhere.
+	Level int
 	// Password hides the value; Multiline marks a text area.
 	Password, Multiline bool
 	// Merge shows the subtree as this one node: its labels are joined
@@ -76,11 +80,13 @@ const (
 	RoleDialog
 	RoleComboBox   // a button that opens a list to pick a value from
 	RoleSpinButton // a number stepped with buttons or arrows
+	RoleTree
+	RoleTreeItem
 )
 
 var roleNames = [...]string{"none", "group", "window", "text", "heading", "image", "button", "link",
 	"checkbox", "switch", "radio", "radiogroup", "tab", "tablist", "slider", "progressbar",
-	"textfield", "list", "listitem", "scrollview", "menu", "menuitem", "dialog", "combobox", "spinbutton"}
+	"textfield", "list", "listitem", "scrollview", "menu", "menuitem", "dialog", "combobox", "spinbutton", "tree", "treeitem"}
 
 func (r Role) String() string {
 	if int(r) < len(roleNames) {
@@ -108,6 +114,16 @@ const (
 	Unchecked
 	Checked
 	Mixed // a checkbox for a partly checked group
+)
+
+// Expansion is whether a tree item or section is open.
+type Expansion uint8
+
+// Expansion states.
+const (
+	ExpansionNone Expansion = iota
+	ExpansionCollapsed
+	ExpansionExpanded
 )
 
 // Range is the value of a slider or progress bar; it is set when Max >
@@ -161,6 +177,8 @@ type SemNode struct {
 	Range       Range
 	Selected    bool
 	Disabled    bool
+	Expanded    Expansion
+	Level       int
 	Password    bool
 	Multiline   bool
 	Focusable   bool
@@ -230,6 +248,7 @@ func (w *Window) collectSem(c *Ctx, out *[]*SemNode) {
 	}
 	n := &SemNode{ID: w.semID(c), Role: s.Role, Label: s.Label, Value: s.Value,
 		Description: s.Description, Checked: s.Checked, Range: s.Range, Selected: s.Selected,
+		Expanded: s.Expanded, Level: s.Level,
 		Disabled: s.Disabled, Password: s.Password, Multiline: s.Multiline,
 		Focusable: content.focusable, Focused: w.focus == content,
 		Offscreen: c.painted != w.frame,
@@ -305,6 +324,12 @@ func overlay(base, top Semantics) Semantics {
 	}
 	if top.Range.Max > top.Range.Min {
 		base.Range = top.Range
+	}
+	if top.Expanded != ExpansionNone {
+		base.Expanded = top.Expanded
+	}
+	if top.Level != 0 {
+		base.Level = top.Level
 	}
 	base.Selected = base.Selected || top.Selected
 	base.Disabled = base.Disabled || top.Disabled
@@ -391,6 +416,15 @@ func (n *SemNode) dump(b *strings.Builder, depth int) {
 	}
 	if n.Range.Max > n.Range.Min {
 		fmt.Fprintf(b, " %g/%g..%g", n.Range.Now, n.Range.Min, n.Range.Max)
+	}
+	if n.Level > 0 {
+		fmt.Fprintf(b, " level=%d", n.Level)
+	}
+	switch n.Expanded {
+	case ExpansionCollapsed:
+		b.WriteString(" collapsed")
+	case ExpansionExpanded:
+		b.WriteString(" expanded")
 	}
 	for _, f := range []struct {
 		on   bool

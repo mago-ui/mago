@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/mago-ui/mago/paint"
@@ -189,5 +190,54 @@ func BenchmarkListUpdate1M(b *testing.B) {
 		labels[n/2+5] = fmt.Sprintf("изменено %d", i)
 		h.w.rebuild()
 		h.frame()
+	}
+}
+
+func TestListScroller(t *testing.T) {
+	var s ListScroller
+	fixed := true
+	h := newHarness(t, fn(func() Node {
+		l := List{Count: 1000, Scroller: &s, Item: func(i int) Node {
+			return Box{Height: 20 + float32(i%3)*10, Child: Text{Text: "строка " + strconv.Itoa(i)}}
+		}}
+		if fixed {
+			l.ItemHeight = 20
+		}
+		return l
+	}), 200, 100)
+	shown := func(i int) bool {
+		want := "строка " + strconv.Itoa(i)
+		for _, c := range h.find(func(n Node) bool { t, ok := n.(Text); return ok && t.Text == want }) {
+			r := rect(c)
+			if r.Y0 >= 0 && r.Y1 <= 100 {
+				return true
+			}
+		}
+		return false
+	}
+	for _, fx := range []bool{true, false} {
+		fixed = fx
+		h.w.Invalidate()
+		h.frame()
+		s.Reveal(500)
+		h.frame()
+		if !shown(500) {
+			t.Errorf("fixed %v: row 500 not in view after Reveal", fx)
+		}
+		s.Reveal(503) // a little further: scrolls just enough
+		h.frame()
+		if !shown(503) || !shown(502) {
+			t.Errorf("fixed %v: rows 502 and 503 not both in view", fx)
+		}
+		s.Reveal(10)
+		h.frame()
+		if !shown(10) {
+			t.Errorf("fixed %v: row 10 not in view", fx)
+		}
+		s.ScrollBy(-1000)
+		h.frame()
+		if !shown(0) {
+			t.Errorf("fixed %v: ScrollBy did not reach the top", fx)
+		}
 	}
 }

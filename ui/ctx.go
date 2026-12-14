@@ -332,9 +332,31 @@ func (cx *Ctx) FocusWithin() bool { return cx.w.focus != nil && cx.contains(cx.w
 // keyboard (Tab), when widgets show a focus ring; a click hides it.
 func (cx *Ctx) FocusVisible() bool { return cx.w.focus == cx && cx.w.keyFocus }
 
+// ToWindow converts a point from the element's coordinates to the
+// window's (logical pixels), as of the last frame.
+func (cx *Ctx) ToWindow(p paint.Point) paint.Point {
+	q := cx.xf.Apply(p)
+	return paint.Pt(q.X/cx.w.scale, q.Y/cx.w.scale)
+}
+
+// FromWindow converts a point from the window's coordinates to the
+// element's, as of the last frame.
+func (cx *Ctx) FromWindow(p paint.Point) paint.Point {
+	return cx.local(paint.Pt(p.X*cx.w.scale, p.Y*cx.w.scale))
+}
+
 // WindowSize returns the size of the window in logical pixels. A resize
 // builds the window again, so Update sees the new size.
 func (cx *Ctx) WindowSize() Size { return cx.w.size }
+
+// CapturePointer makes the element take the rest of the pointer events
+// of the press being held, from the element that took the press: a row
+// hands a drag to its list, which outlives it as it scrolls.
+func (cx *Ctx) CapturePointer() {
+	if cx.w.capture != nil {
+		cx.w.capture = cx
+	}
+}
 
 // ReleasePointer stops sending the element the pointer events of the
 // press it took, when the rest of the drag goes elsewhere: to the system

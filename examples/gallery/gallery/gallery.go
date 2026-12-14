@@ -39,6 +39,7 @@ type Components struct {
 
 	showLib, showProps bool
 	libWidth           float32
+	lib                *library
 }
 
 // init gives the controls their first values, which show every state.
@@ -56,6 +57,7 @@ func (g *Components) init() {
 	g.filters = [3]bool{true, false, false}
 	g.tags = []string{"прод", "база данных", "москва"}
 	g.showLib, g.libWidth = true, 200
+	g.lib = newLibrary()
 }
 
 // Build implements ui.Component.
@@ -296,6 +298,7 @@ func (g *Components) Build() ui.Node {
 		section("Чипы", m3.ChipSet{Label: "Действия и фильтры", Chips: chips},
 			m3.ChipSet{Label: "Метки", Chips: tagChips}),
 		section("Панели окна", panes),
+		section("Дерево", treeSection(g.lib)),
 	)
 	col.Gap = 28
 	return col

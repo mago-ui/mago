@@ -30,6 +30,36 @@ type List struct {
 	// BarColor is the color of the scroll position indicator; zero picks
 	// a translucent gray.
 	BarColor paint.Color
+	// Scroller, if set, scrolls the list from outside: give the same one
+	// in every build.
+	Scroller *ListScroller
+}
+
+// ListScroller scrolls a List from outside it: to keep the row the
+// keyboard moved to in view, to scroll while dragging near an edge.
+// Requests take effect at the next layout.
+type ListScroller struct {
+	cx     *Ctx
+	reveal int // the row to bring into view, or -1
+	by     float32
+}
+
+// Reveal scrolls as little as needed to show row i whole.
+func (s *ListScroller) Reveal(i int) {
+	s.reveal = i + 1 // 0 is no request
+	s.relayout()
+}
+
+// ScrollBy scrolls by dy logical pixels; positive shows what is below.
+func (s *ListScroller) ScrollBy(dy float32) {
+	s.by += dy
+	s.relayout()
+}
+
+func (s *ListScroller) relayout() {
+	if s.cx != nil && s.cx.mounted {
+		s.cx.Relayout()
+	}
 }
 
 // NewElement implements Node.
@@ -76,8 +106,11 @@ func (s *listSrc) count() int           { return s.n.Count }
 func (s *listSrc) extent() float32      { return s.n.ItemHeight }
 func (s *listSrc) gap() float32         { return s.n.Gap }
 func (s *listSrc) bar() paint.Color     { return s.n.BarColor }
-func (s *listSrc) node(i int) Node      { return s.n.Item(i) }
-func (s *listSrc) key(i int) any        { return itemKey(s.n.Key, i) }
+func (s *listSrc) scroller() *ListScroller {
+	return s.n.Scroller
+}
+func (s *listSrc) node(i int) Node { return s.n.Item(i) }
+func (s *listSrc) key(i int) any   { return itemKey(s.n.Key, i) }
 func itemKey(f func(int) any, i int) any {
 	if f != nil {
 		return f(i)
@@ -171,6 +204,9 @@ func (*virtElem) Semantics(*Ctx) Semantics { return Semantics{Role: RoleList} }
 
 func (v *virtElem) Update(cx *Ctx, n Node) {
 	v.src.set(n)
+	if s, ok := v.src.(*listSrc); ok && s.n.Scroller != nil {
+		s.n.Scroller.cx = cx
+	}
 	cx.SetClip(true)
 	// Build the rows in view again; layout finds the rest.
 	v.begin(cx)
@@ -290,6 +326,9 @@ func (v *virtElem) Layout(cx *Ctx, c Constraints) Size {
 		return v.get(cx, i).Layout(rowC).H
 	}
 
+	if s, ok := v.src.(*listSrc); ok && s.n.Scroller != nil {
+		v.scrollRequests(s.n.Scroller, n, gap, view, height)
+	}
 	var kids []*Ctx
 	var idx []int
 	var bottom float32
@@ -365,6 +404,32 @@ func (v *virtElem) Layout(cx *Ctx, c Constraints) Size {
 		view = max(bottom, 0)
 	}
 	return c.Constrain(Size{width, view})
+}
+
+// scrollRequests applies what a ListScroller asked for to the anchor.
+func (v *virtElem) scrollRequests(s *ListScroller, n int, gap, view float32, height func(int) float32) {
+	v.off += s.by
+	s.by = 0
+	i := s.reveal - 1
+	s.reveal = 0
+	if i < 0 || i >= n || view >= Inf {
+		return
+	}
+	switch {
+	case i <= v.first:
+		v.first, v.off = i, 0
+	case i-v.first > 1000:
+		v.first, v.off = i, height(i)-view
+	default:
+		// The row's bottom in the view, from the anchor.
+		y := -v.off
+		for j := v.first; j < i; j++ {
+			y += height(j) + gap
+		}
+		if bottom := y + height(i); bottom > view {
+			v.off += bottom - view
+		}
+	}
 }
 
 func (v *virtElem) Paint(cx *Ctx, l *paint.List) {
