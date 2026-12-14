@@ -29,6 +29,12 @@ type Components struct {
 	sessions, sshPort   float64
 	hostName            string
 	autoConnect         bool
+
+	opened       int
+	pinned       bool
+	selectedHost int
+	filters      [3]bool
+	tags         []string
 }
 
 // init gives the controls their first values, which show every state.
@@ -43,6 +49,8 @@ func (g *Components) init() {
 	g.volume, g.quality = 0.4, 6
 	g.query, g.view, g.sortBy, g.theme = "srv", "list", "name", "system"
 	g.sessions, g.sshPort, g.hostName, g.autoConnect = 2, 22, "srv-01", true
+	g.filters = [3]bool{true, false, false}
+	g.tags = []string{"прод", "база данных", "москва"}
 }
 
 // Build implements ui.Component.
@@ -184,6 +192,50 @@ func (g *Components) Build() ui.Node {
 		m3.SwitchRow{Headline: "Недоступно", Leading: icons.Lock, Checked: true, Disabled: true},
 	)}
 
+	card := func(kind m3.CardKind, title, body string, onClick func()) ui.Node {
+		col := ui.Column(m3.Text{Text: title, Style: m3.TitleMedium}, m3.Text{Text: body, Style: m3.BodyMedium})
+		col.Gap = 4
+		return ui.Box{Width: 210, Child: m3.Card{Kind: kind, Padding: ui.All(16), OnClick: onClick, Child: col}}
+	}
+	cards := row(
+		card(m3.ElevatedCard, "srv-01", "Приподнятая карточка, нажимается", func() { g.opened++ }),
+		card(m3.FilledCard, "db-02", "Залитая карточка", nil),
+		card(m3.OutlinedCard, "web-03", "Карточка с рамкой", nil),
+	)
+	hosts := []string{"srv-01", "db-02", "web-03"}
+	var hostItems []ui.Node
+	for i, h := range hosts {
+		hostItems = append(hostItems, m3.ListItem{Headline: h, Supporting: "SSH · root", Leading: icons.Dns,
+			Selected: g.selectedHost == i, OnClick: func() { g.selectedHost = i }})
+	}
+	lists := []ui.Node{
+		ui.Box{Width: 560, Child: m3.List{Label: "Подключения", Dividers: true, Items: append(hostItems,
+			m3.ListItem{Overline: "Последний сеанс", Headline: "Вчера, 18:40",
+				Supporting: "Сеанс длился два часа и закрылся без ошибок; журнал хранится неделю", Leading: icons.History},
+			m3.ListItem{Headline: "Закреплено в боковой панели", LeadingContent: m3.Checkbox{Checked: g.pinned,
+				OnChange: func(v bool) { g.pinned = v }}, Trailing: m3.Text{Text: "3", Style: m3.LabelSmall}},
+		)}},
+		row(m3.Text{Text: "Слева"}, ui.Box{Height: 24, Child: m3.Divider{Vertical: true}}, m3.Text{Text: "Справа"}),
+	}
+
+	filterNames := []string{"SSH", "RDP", "VNC"}
+	var chips []ui.Node
+	chips = append(chips,
+		m3.AssistChip{Label: "Открыть терминал", Icon: icons.Terminal, OnClick: click},
+		m3.AssistChip{Label: "Поделиться", Icon: icons.Share, Elevated: true, OnClick: click},
+		m3.SuggestionChip{Label: "srv-*", OnClick: func() { g.query = "srv-" }},
+	)
+	for i, f := range filterNames {
+		chips = append(chips, m3.FilterChip{Label: f, Selected: g.filters[i], OnChange: func(v bool) { g.filters[i] = v }})
+	}
+	chips = append(chips, m3.FilterChip{Label: "Telnet", Disabled: true})
+	var tagChips []ui.Node
+	for i, tag := range g.tags {
+		tagChips = append(tagChips, ui.Key(tag, m3.InputChip{Label: tag, Icon: icons.Sell, Selected: i == 0,
+			OnRemove: func() { g.tags = append(g.tags[:i:i], g.tags[i+1:]...) }}))
+	}
+	tagChips = append(tagChips, m3.InputChip{Label: "архив", Disabled: true, OnRemove: func() {}})
+
 	col := ui.Column(
 		section("Кнопки", buttons...),
 		section("Кнопки-значки", iconRows...),
@@ -194,6 +246,10 @@ func (g *Components) Build() ui.Node {
 		section("Ползунки", sliders...),
 		section("Поиск, сегменты, выбор и счётчики", pickers...),
 		section("Строки списка", rows),
+		section("Карточки", cards),
+		section("Списки и разделители", lists...),
+		section("Чипы", m3.ChipSet{Label: "Действия и фильтры", Chips: chips},
+			m3.ChipSet{Label: "Метки", Chips: tagChips}),
 	)
 	col.Gap = 28
 	return col

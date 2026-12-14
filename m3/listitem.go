@@ -8,48 +8,72 @@ import (
 	"github.com/mago-ui/mago/ui/key"
 )
 
+// rowSpec is what a list row shows.
+type rowSpec struct {
+	lead                     icons.Icon
+	leadNode                 ui.Node // in place of lead: an avatar, a checkbox
+	overline, head, sup      string
+	trailing                 ui.Node
+	clickable, disabled, sel bool
+}
+
 // listRow lays out an M3 list item: the leading icon, the headline with
-// supporting text under it, and trailing content at the end; 56 dp tall
-// with one line, 72 with two. A clickable row gets the state layer.
-func listRow(t *theme.Theme, s ui.Interaction, clickable, disabled, selected bool, lead icons.Icon, head, sup string, trailing ui.Node) ui.Node {
+// an overline over it and supporting text under it, and trailing content
+// at the end; 56 dp tall with one line, 72 with two, 88 with three. A
+// clickable row gets the state layer.
+func listRow(t *theme.Theme, s ui.Interaction, r rowSpec) ui.Node {
 	c := &t.Colors
 	var kids []ui.Node
-	if !lead.IsZero() {
-		kids = append(kids, Icon{Icon: lead, Color: enabledColor(t, c.OnSurfaceVariant, disabled)})
+	switch {
+	case r.leadNode != nil:
+		kids = append(kids, r.leadNode)
+	case !r.lead.IsZero():
+		kids = append(kids, Icon{Icon: r.lead, Color: enabledColor(t, c.OnSurfaceVariant, r.disabled)})
 	}
-	texts := []ui.Node{Text{Text: head, Style: BodyLarge, Color: enabledColor(t, c.OnSurface, disabled), MaxLines: 1}}
-	if sup != "" {
-		texts = append(texts, Text{Text: sup, Style: BodyMedium, Color: enabledColor(t, c.OnSurfaceVariant, disabled), MaxLines: 2})
+	var texts []ui.Node
+	if r.overline != "" {
+		texts = append(texts, Text{Text: r.overline, Style: LabelSmall, Color: enabledColor(t, c.OnSurfaceVariant, r.disabled), MaxLines: 1})
+	}
+	texts = append(texts, Text{Text: r.head, Style: BodyLarge, Color: enabledColor(t, c.OnSurface, r.disabled), MaxLines: 1})
+	if r.sup != "" {
+		texts = append(texts, Text{Text: r.sup, Style: BodyMedium, Color: enabledColor(t, c.OnSurfaceVariant, r.disabled), MaxLines: 2})
 	}
 	kids = append(kids, ui.Expanded(ui.Column(texts...)))
-	if trailing != nil {
-		kids = append(kids, trailing)
+	if r.trailing != nil {
+		kids = append(kids, r.trailing)
 	}
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 16, ui.CrossCenter
 	h := float32(56)
-	if sup != "" {
+	switch {
+	case r.overline != "" && r.sup != "":
+		h = 88
+	case r.overline != "" || r.sup != "":
 		h = 72
 	}
 	box := ui.Box{Width: ui.Inf, MinHeight: h, Padding: ui.Insets{Left: 16, Right: 24, Top: 8, Bottom: 8},
 		Align: ui.CenterStart, Child: row}
-	if !clickable {
+	if !r.clickable {
 		return box
 	}
 	var bg paint.Color
-	if selected {
+	if r.sel {
 		bg = c.SecondaryContainer
 	}
 	return surface{color: bg, content: c.OnSurface, state: s, opacity: t.State, focus: c.Secondary,
-		disabled: disabled, child: box}
+		disabled: r.disabled, child: box}
 }
 
 // ListItem is a row of an M3 list: a headline, optional supporting text
-// under it, a leading icon and trailing content such as a button or a
-// short text. With OnClick the whole row is a button; Selected tints it.
+// under it (up to two lines) and an overline over it, a leading icon or
+// other leading content (an avatar, a checkbox), and trailing content
+// such as a button or a short text. With OnClick the whole row is a
+// button; Selected tints it.
 type ListItem struct {
+	Overline             string
 	Headline, Supporting string
 	Leading              icons.Icon
+	LeadingContent       ui.Node
 	Trailing             ui.Node
 	OnClick              func()
 	Selected             bool
@@ -60,13 +84,16 @@ type ListItem struct {
 func (ListItem) NewElement() ui.Element { return newComposite() }
 
 func (it ListItem) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
+	r := rowSpec{lead: it.Leading, leadNode: it.LeadingContent, overline: it.Overline, head: it.Headline,
+		sup: it.Supporting, trailing: it.Trailing, disabled: it.Disabled, sel: it.Selected}
 	if it.OnClick == nil {
 		return ui.Describe(ui.Semantics{Role: ui.RoleListItem, Selected: it.Selected, Disabled: it.Disabled},
-			listRow(t, ui.Interaction{}, false, it.Disabled, it.Selected, it.Leading, it.Headline, it.Supporting, it.Trailing))
+			listRow(t, ui.Interaction{}, r))
 	}
+	r.clickable = true
 	return ui.Describe(ui.Semantics{Label: it.Headline, Description: it.Supporting, Selected: it.Selected},
 		ui.Clickable{OnClick: it.OnClick, Disabled: it.Disabled, Content: func(s ui.Interaction) ui.Node {
-			return listRow(t, s, true, it.Disabled, it.Selected, it.Leading, it.Headline, it.Supporting, it.Trailing)
+			return listRow(t, s, r)
 		}})
 }
 
@@ -96,8 +123,8 @@ func (r SwitchRow) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		// The row shows the state layer; the switch shows only its own
 		// pressed handle.
 		ts := ui.Interaction{Pressed: s.Pressed, Disabled: s.Disabled}
-		return listRow(t, s, true, r.Disabled, false, r.Leading, r.Headline, r.Supporting,
-			switchTrack{on: r.Checked, state: ts, t: t})
+		return listRow(t, s, rowSpec{lead: r.Leading, head: r.Headline, sup: r.Supporting, clickable: true,
+			disabled: r.Disabled, trailing: switchTrack{on: r.Checked, state: ts, t: t}})
 	}})
 }
 
@@ -188,8 +215,8 @@ func (e *editRowElem) Update(cx *ui.Ctx, n ui.Node) {
 		}
 		cx.SetChildren(ui.Describe(ui.Semantics{Label: e.n.Headline, Value: e.n.Value},
 			ui.Clickable{OnClick: e.start, Disabled: e.n.Disabled, Content: func(s ui.Interaction) ui.Node {
-				return listRow(t, s, true, e.n.Disabled, false, e.n.Leading, e.n.Headline, value,
-					ui.Describe(ui.Semantics{Hidden: true}, Icon{Icon: icons.Edit, Color: enabledColor(t, t.Colors.OnSurfaceVariant, e.n.Disabled)}))
+				return listRow(t, s, rowSpec{lead: e.n.Leading, head: e.n.Headline, sup: value, clickable: true, disabled: e.n.Disabled,
+					trailing: ui.Describe(ui.Semantics{Hidden: true}, Icon{Icon: icons.Edit, Color: enabledColor(t, t.Colors.OnSurfaceVariant, e.n.Disabled)})})
 			}}))
 	} else {
 		done := e.n.DoneLabel

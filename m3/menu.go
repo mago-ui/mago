@@ -251,7 +251,8 @@ func (e *selectElem[T]) Update(cx *ui.Ctx, n ui.Node) {
 			Icon{Icon: arrow, Color: enabledColor(t, t.Colors.OnSurfaceVariant, d.Disabled)})
 		trail.Cross, trail.Gap = ui.CrossCenter, 4
 		anchor = ui.Clickable{OnClick: toggle, Disabled: d.Disabled, Content: func(s ui.Interaction) ui.Node {
-			return listRow(t, s, true, d.Disabled, false, d.Leading, d.Headline, d.Supporting, trail)
+			return listRow(t, s, rowSpec{lead: d.Leading, head: d.Headline, sup: d.Supporting, trailing: trail,
+				clickable: true, disabled: d.Disabled})
 		}}
 		popup.AlignEnd = true
 	}
