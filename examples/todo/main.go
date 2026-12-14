@@ -102,21 +102,22 @@ func (s *TodoScreen) clearDone() {
 
 // Build implements ui.Component.
 func (s *TodoScreen) Build() ui.Node {
-	var rows []ui.Node
+	var shown []*model.Todo
 	for i := range s.items {
-		it := &s.items[i]
-		if !s.filter.Match(*it) {
-			continue
+		if it := &s.items[i]; s.filter.Match(*it) {
+			shown = append(shown, it)
 		}
+	}
+	// A virtual list: only the rows in view are built.
+	list := ui.List{Count: len(shown), Key: func(i int) any { return shown[i].ID }, Item: func(i int) ui.Node {
+		it := shown[i]
 		row := ui.Row(
 			ui.Expanded(kit.Checkbox(it.Title, &it.Done)),
 			kit.IconButton("✕", "Удалить «"+it.Title+"»", func() { s.remove(it.ID) }),
 		)
 		row.Cross = ui.CrossCenter
-		rows = append(rows, ui.Key(it.ID, ui.Describe(ui.Semantics{Role: ui.RoleListItem}, row)))
-	}
-	list := ui.Column(rows...)
-	list.Cross = ui.Stretch
+		return ui.Describe(ui.Semantics{Role: ui.RoleListItem}, row)
+	}}
 
 	add := ui.Row(
 		ui.Expanded(kit.TextField("Новая задача", &s.draft, kit.OnSubmit(s.add))),
@@ -130,7 +131,7 @@ func (s *TodoScreen) Build() ui.Node {
 	)
 	footer.Cross = ui.CrossCenter
 
-	col := ui.Column(add, kit.Segmented(&s.filter, filters), ui.Expanded(ui.Scroll{Child: ui.Describe(ui.Semantics{Role: ui.RoleList}, list)}), footer)
+	col := ui.Column(add, kit.Segmented(&s.filter, filters), ui.Expanded(list), footer)
 	col.Gap, col.Cross = 12, ui.Stretch
 	return col
 }
