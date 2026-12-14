@@ -557,8 +557,9 @@ func allSpace(s string) bool {
 	return s != ""
 }
 
-// ellipsize ends the last line in "…": as much of its text as fits with
-// it, trailing spaces dropped.
+// ellipsize ends the last line in "…": as much of the paragraph's text
+// as fits with it, cut between graphemes rather than at a line break
+// (as Android and CSS do), trailing spaces dropped.
 func (b *builder) ellipsize() {
 	l, p := b.l, b.p
 	ln := &l.lines[len(l.lines)-1]
@@ -575,9 +576,9 @@ func (b *builder) ellipsize() {
 	}
 	if p.Width > 0 {
 		maxW := fixed.Int26_6(p.Width*64) - fixed.Int26_6(b.ellW*64)
-		le = b.runeAt(ln.End)
+		le = len(b.runes) // the words that went to the next line too
+		k := len(b.graphs) - 1
 		for le > ls && b.width(ls, b.trim(ls, le)) > maxW {
-			k := len(b.graphs) - 1
 			for k > 0 && b.graphs[k] >= le {
 				k--
 			}

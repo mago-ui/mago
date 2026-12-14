@@ -59,6 +59,11 @@ type Env struct {
 	Clipboard Clipboard
 	// Dark is set when the system prefers a dark color scheme.
 	Dark bool
+	// Accent is the system accent color, zero if there is none: a seed
+	// for the theme.
+	Accent paint.Color
+	// ReduceMotion asks for no animations but the essential.
+	ReduceMotion bool
 	// Locale is the system's; Provide another for a part of the tree.
 	Locale Locale
 	// TextStyle and TextColor are the defaults of Text and TextInput

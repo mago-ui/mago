@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mago-ui/mago/examples/todo/kit"
 	"github.com/mago-ui/mago/examples/todo/model"
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/text"
+	"github.com/mago-ui/mago/theme"
 	"github.com/mago-ui/mago/ui"
 	"github.com/mago-ui/mago/ui/key"
 )
@@ -75,7 +75,8 @@ func TestScenario(t *testing.T) {
 	if a.settings.edit.Name != "Гофе" {
 		t.Errorf("name %q", a.settings.edit.Name)
 	}
-	click(76, 344) // "Сохранить"
+	save := w.Semantics().Find(ui.RoleButton, "Сохранить").Bounds
+	click((save.X0+save.X1)/2, (save.Y0+save.Y1)/2)
 	if a.settings.saved.Name != "Гофе" {
 		t.Errorf("saved name %q", a.settings.saved.Name)
 	}
@@ -85,17 +86,22 @@ func TestScenario(t *testing.T) {
 	}
 }
 
-// TestTheme checks that the palette follows the saved theme, and the
-// system's when the saved one is "system".
+// TestTheme checks that the colors follow the theme setting, and the
+// system's when it is "system", with a transition.
 func TestTheme(t *testing.T) {
-	fs := text.NewFonts()
 	a := NewApp()
-	env := &ui.Env{Fonts: fs, Dark: true}
+	env := &ui.Env{Fonts: text.NewFonts(), Dark: true}
 	w := ui.NewWindow(a, env)
 	w.Resize(ui.Size{W: 400, H: 300}, 1)
+	now := time.Duration(0)
+	// surface draws frames until the transition ends and returns the
+	// color of the root box: the first fill after the window background.
 	surface := func() paint.Color {
-		l, _ := w.Frame(time.Millisecond)
-		// The first fill after the window background is the root box.
+		var l *paint.List
+		for i := 0; i == 0 || w.NeedsFrame() && i < 100; i++ {
+			now += 16 * time.Millisecond
+			l, _ = w.Frame(now)
+		}
 		var fills []paint.Color
 		for i := range l.Len() {
 			if op := l.Op(i); op.Kind == paint.OpRRect {
@@ -104,13 +110,18 @@ func TestTheme(t *testing.T) {
 		}
 		return fills[1]
 	}
-	if got := surface(); got != kit.Dark.Surface {
-		t.Errorf("system dark: surface %v, want %v", got, kit.Dark.Surface)
+	if got := surface(); got != theme.Default(true).Colors.Surface {
+		t.Errorf("system dark: surface %v", got)
 	}
-	a.settings.saved.Theme = model.ThemeLight
+	a.settings.edit.Theme = model.ThemeLight
 	w.Invalidate()
-	if got := surface(); got != kit.Light.Surface {
-		t.Errorf("saved light: surface %v, want %v", got, kit.Light.Surface)
+	if got := surface(); got != theme.Default(false).Colors.Surface {
+		t.Errorf("light: surface %v", got)
+	}
+	a.settings.edit.Seed = model.SeedGreen
+	w.Invalidate()
+	if got, want := surface(), theme.New(theme.Options{Seed: seeds[model.SeedGreen]}).Colors.Surface; got != want {
+		t.Errorf("green: surface %v, want %v", got, want)
 	}
 }
 

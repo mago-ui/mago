@@ -79,11 +79,24 @@ const (
 	ThemeDark
 )
 
+// Seed is the color the theme is made from.
+type Seed int
+
+// Seeds.
+const (
+	SeedSystem Seed = iota // the system accent color, purple without one
+	SeedPurple
+	SeedBlue
+	SeedGreen
+	SeedPink
+)
+
 // Settings is the user profile edited by the settings form.
 type Settings struct {
 	Name     string
 	Email    string
 	Theme    Theme
+	Seed     Seed
 	Notify   bool
 	FontSize float64
 }

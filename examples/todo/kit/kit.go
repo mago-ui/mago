@@ -1,8 +1,8 @@
 // Package kit is a small widget set for the todo example, built on the ui
 // core alone: buttons, a text field, a checkbox, a switch, segmented
-// buttons and a slider in Material 3 colors. The real components are the
-// m3 package of step 7; this one shows that widgets outside ui are made
-// the same way as the core's own.
+// buttons and a slider in the colors of the theme. The real components
+// are the m3 package of step 7; this one shows that widgets outside ui
+// are made the same way as the core's own.
 package kit
 
 import (
@@ -10,53 +10,16 @@ import (
 
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/text"
+	"github.com/mago-ui/mago/theme"
 	"github.com/mago-ui/mago/ui"
 	"github.com/mago-ui/mago/ui/key"
 )
 
-// Palette is a set of M3 color roles.
-type Palette struct {
-	Primary, OnPrimary, PrimaryContainer, OnPrimaryContainer paint.Color
-	SecondaryContainer, OnSecondaryContainer                 paint.Color
-	Surface, OnSurface, OnSurfaceVariant                     paint.Color
-	SurfaceContainer, SurfaceContainerHigh                   paint.Color
-	Outline, OutlineVariant, Error                           paint.Color
-}
+// Palette is the color roles widgets use: the theme's.
+type Palette = theme.ColorScheme
 
-// Light and Dark are the M3 baseline schemes.
-var (
-	Light = Palette{
-		Primary: paint.Hex(0x6750A4), OnPrimary: paint.Hex(0xFFFFFF),
-		PrimaryContainer: paint.Hex(0xEADDFF), OnPrimaryContainer: paint.Hex(0x4F378B),
-		SecondaryContainer: paint.Hex(0xE8DEF8), OnSecondaryContainer: paint.Hex(0x4A4458),
-		Surface: paint.Hex(0xFEF7FF), OnSurface: paint.Hex(0x1D1B20), OnSurfaceVariant: paint.Hex(0x49454F),
-		SurfaceContainer: paint.Hex(0xF3EDF7), SurfaceContainerHigh: paint.Hex(0xECE6F0),
-		Outline: paint.Hex(0x79747E), OutlineVariant: paint.Hex(0xCAC4D0), Error: paint.Hex(0xB3261E),
-	}
-	Dark = Palette{
-		Primary: paint.Hex(0xD0BCFF), OnPrimary: paint.Hex(0x381E72),
-		PrimaryContainer: paint.Hex(0x4F378B), OnPrimaryContainer: paint.Hex(0xEADDFF),
-		SecondaryContainer: paint.Hex(0x4A4458), OnSecondaryContainer: paint.Hex(0xE8DEF8),
-		Surface: paint.Hex(0x141218), OnSurface: paint.Hex(0xE6E0E9), OnSurfaceVariant: paint.Hex(0xCAC4D0),
-		SurfaceContainer: paint.Hex(0x211F26), SurfaceContainerHigh: paint.Hex(0x2B2930),
-		Outline: paint.Hex(0x938F99), OutlineVariant: paint.Hex(0x49454F), Error: paint.Hex(0xF2B8B5),
-	}
-)
-
-// Theme provides the palette p to the widgets under child, and body
-// text of fontSize pixels in p.OnSurface as the default text style.
-func Theme(p Palette, fontSize float32, child ui.Node) ui.Node {
-	st := text.Style{Size: fontSize, LineHeight: float32(int(fontSize*10/7 + 0.5))}
-	return ui.Provide(p, ui.Provide(ui.DefaultText{Style: st, Color: p.OnSurface}, child))
-}
-
-// PaletteOf returns the palette provided above cx, Light if none.
-func PaletteOf(cx *ui.Ctx) Palette {
-	if p, ok := ui.Lookup[Palette](cx); ok {
-		return p
-	}
-	return Light
-}
+// PaletteOf returns the colors of the theme above cx.
+func PaletteOf(cx *ui.Ctx) Palette { return theme.Of(cx).Colors }
 
 // themed builds a widget with the palette at its place in the tree.
 func themed(f func(p Palette) ui.Node) ui.Node {
@@ -109,24 +72,22 @@ func hidden(n ui.Node) ui.Node { return ui.Describe(ui.Semantics{Hidden: true}, 
 
 // stateLayer returns the M3 state layer opacity for an interaction.
 func stateLayer(s ui.Interaction) float32 {
+	l := theme.DefaultStateLayers
 	switch {
 	case s.Disabled:
 		return 0
 	case s.Pressed:
-		return 0.10
+		return l.Pressed
 	case s.Focused:
-		return 0.10
+		return l.Focus
 	case s.Hovered:
-		return 0.08
+		return l.Hover
 	}
 	return 0
 }
 
 // over blends c over base with opacity a.
-func over(base, c paint.Color, a float32) paint.Color {
-	mix := func(x, y uint8) uint8 { return uint8(float32(x)*(1-a) + float32(y)*a + 0.5) }
-	return paint.RGBA(mix(base.R(), c.R()), mix(base.G(), c.G()), mix(base.B(), c.B()), base.A())
-}
+func over(base, c paint.Color, a float32) paint.Color { return theme.Over(base, c, a) }
 
 func button(caption string, onClick func(), filled bool, o []Opt) ui.Node {
 	v := apply(o)
@@ -294,9 +255,10 @@ func segmented[T comparable](p Palette, v *T, options []Option[T]) ui.Node {
 			if selected {
 				t = "✓ " + t
 			}
-			// Square segments: the clip of the outline rounds the ends.
+			// Square segments: the clip of the outline rounds the ends. The
+			// label keeps to one line, cut with "…" if the segment is narrow.
 			return ui.Box{Height: 38, Color: bg, Align: ui.Center,
-				Child: ui.Text{Text: t, Style: label, Color: fg}}
+				Child: ui.Text{Text: t, Style: label, Color: fg, MaxLines: 1}}
 		}})))
 	}
 	row := ui.Row(segs...)

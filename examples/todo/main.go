@@ -14,6 +14,9 @@ import (
 	"github.com/mago-ui/mago/app"
 	"github.com/mago-ui/mago/examples/todo/kit"
 	"github.com/mago-ui/mago/examples/todo/model"
+	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/text"
+	"github.com/mago-ui/mago/theme"
 	"github.com/mago-ui/mago/ui"
 )
 
@@ -61,17 +64,42 @@ func (a *App) Build() ui.Node {
 	}
 	col := ui.Column(kit.Segmented(&a.tab, tabs), ui.Expanded(screen))
 	col.Gap, col.Cross = 16, ui.Stretch
-	saved := a.settings.saved
-	// The palette follows the saved theme, or the system's: Builder
-	// reads the Env at its place in the tree.
+	// The look follows the settings being edited, as a preview: the
+	// theme and color change with a transition. Builder reads the system
+	// theme and accent color from the Env.
+	look := a.settings.edit
 	return ui.Builder(func(cx *ui.Ctx) ui.Node {
-		p := kit.Light
-		if saved.Theme == model.ThemeDark || saved.Theme == model.ThemeSystem && cx.Env().Dark {
-			p = kit.Dark
+		env := cx.Env()
+		dark := look.Theme == model.ThemeDark || look.Theme == model.ThemeSystem && env.Dark
+		seed := seeds[look.Seed]
+		if look.Seed == model.SeedSystem {
+			seed = env.Accent // zero without one: the baseline
 		}
-		return kit.Theme(p, float32(saved.FontSize),
-			ui.Box{Width: ui.Inf, Height: ui.Inf, Color: p.Surface, Padding: ui.All(16), Child: col})
+		t := theme.New(theme.Options{Seed: seed, Dark: dark})
+		size := float32(look.FontSize)
+		body := text.Style{Size: size, LineHeight: float32(int(size*10/7 + 0.5))}
+		// The body text size from the settings; Builder reads the color
+		// of the theme as it changes.
+		content := ui.Builder(func(cx *ui.Ctx) ui.Node {
+			c := theme.Of(cx).Colors
+			return ui.Provide(ui.DefaultText{Style: body, Color: c.OnSurface},
+				ui.Box{Width: ui.Inf, Height: ui.Inf, Color: c.Surface, Padding: ui.All(16), Child: col})
+		})
+		return theme.Animated(t, content)
 	})
+}
+
+// seeds are the colors of model.Seed.
+var seeds = map[model.Seed]paint.Color{
+	model.SeedPurple: theme.Baseline,
+	model.SeedBlue:   paint.Hex(0x0061A4),
+	model.SeedGreen:  paint.Hex(0x386A20),
+	model.SeedPink:   paint.Hex(0x984061),
+}
+
+var seedChoices = []kit.Option[model.Seed]{
+	kit.Choice(model.SeedSystem, "Системный"), kit.Choice(model.SeedPurple, "Фиолетовый"),
+	kit.Choice(model.SeedBlue, "Синий"), kit.Choice(model.SeedGreen, "Зелёный"), kit.Choice(model.SeedPink, "Розовый"),
 }
 
 // TodoScreen is the task list. Its zero value is ready to use.
@@ -161,6 +189,7 @@ func (f *SettingsForm) Build() ui.Node {
 	col := ui.Column(
 		kit.TextField("Имя", &e.Name, kit.Error(model.ValidateName(e.Name))),
 		kit.Segmented(&e.Theme, themes),
+		kit.Segmented(&e.Seed, seedChoices),
 		kit.Switch("Уведомления на почту", &e.Notify),
 		ui.If(e.Notify, kit.TextField("Email", &e.Email, kit.Error(model.ValidateEmail(e.Email)))),
 		kit.Slider("Размер шрифта", &e.FontSize, 12, 20),

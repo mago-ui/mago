@@ -21,6 +21,7 @@ import (
 	"github.com/mago-ui/mago/internal/platform/native"
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/text"
+	"github.com/mago-ui/mago/theme"
 	"github.com/mago-ui/mago/ui"
 )
 
@@ -78,12 +79,15 @@ func applySettings(env *ui.Env, s platform.Settings) {
 	}
 	b.CaretBlink = s.CaretBlink
 	env.Behavior = b
-	// Until the theme (step 6): the M3 baseline surface and text colors.
 	env.Dark = s.ColorScheme == platform.SchemeDark
-	env.Background, env.TextColor = paint.Hex(0xFEF7FF), paint.Hex(0x1D1B20)
-	if env.Dark {
-		env.Background, env.TextColor = paint.Hex(0x141218), paint.Hex(0xE6E0E9)
+	env.Accent = 0
+	if s.HasAccent {
+		env.Accent = paint.RGBA(s.Accent.R, s.Accent.G, s.Accent.B, 255)
 	}
+	env.ReduceMotion = s.ReduceMotion
+	// The baseline theme's colors under an application without a theme.
+	c := theme.Default(env.Dark).Colors
+	env.Background, env.TextColor = c.Surface, c.OnSurface
 }
 
 type loop struct {

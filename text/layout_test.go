@@ -2,6 +2,7 @@ package text
 
 import (
 	"image"
+	"strings"
 	"testing"
 
 	"github.com/mago-ui/mago/internal/gpu/soft"
@@ -133,6 +134,12 @@ func TestEllipsis(t *testing.T) {
 	}
 	if !ln.ellipsis {
 		t.Error("no ellipsis")
+	}
+	// The last line takes as much as fits, cut inside a word: not just
+	// the first word of a label too narrow for two.
+	l = fs.Layout("a Фиолетовый", Params{Style: Style{Size: 16}, Width: 70, MaxLines: 1, Ellipsis: true})
+	if got := lineTexts(l)[0]; !strings.HasPrefix(got, "a Ф") {
+		t.Errorf("narrow label cut to %q", got)
 	}
 	// Short text is not truncated.
 	l = fs.Layout("Short", Params{Style: Style{Size: 16}, Width: 150, MaxLines: 1, Ellipsis: true})
@@ -273,5 +280,13 @@ func BenchmarkDrawParagraph(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		r.Render(tg, &list, all)
+	}
+}
+
+func BenchmarkEllipsisLong(b *testing.B) {
+	fs := testFonts(b)
+	s := strings.Repeat("Длинный абзац текста, ", 500)
+	for range b.N {
+		fs.Layout(s, Params{Style: Style{Size: 14}, Width: 200, MaxLines: 1, Ellipsis: true})
 	}
 }
