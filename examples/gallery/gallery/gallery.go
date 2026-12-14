@@ -43,6 +43,7 @@ type Components struct {
 
 	dialog, sheet, snack, menu bool
 	lastAction                 string
+	upload                     float64
 }
 
 // init gives the controls their first values, which show every state.
@@ -61,6 +62,7 @@ func (g *Components) init() {
 	g.tags = []string{"прод", "база данных", "москва"}
 	g.showLib, g.libWidth = true, 200
 	g.lib = newLibrary()
+	g.upload = 0.4
 }
 
 // Build implements ui.Component.
@@ -303,6 +305,7 @@ func (g *Components) Build() ui.Node {
 		section("Панели окна", panes),
 		section("Дерево", treeSection(g.lib)),
 		section("Диалоги, листы, меню и подсказки", g.overlays()...),
+		section("Индикаторы и бейджи", g.progress()...),
 	)
 	col.Gap = 28
 	return col

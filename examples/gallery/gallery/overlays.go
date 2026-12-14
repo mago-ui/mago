@@ -31,23 +31,24 @@ func (g *Components) overlays() []ui.Node {
 					OnClick: func() { g.menu = !g.menu }}}},
 			m3.Tooltip{Text: "Синхронизировать библиотеку", Child: m3.IconButton{Icon: icons.Sync, Label: "Синхронизировать",
 				OnClick: act("синхронизировать")}},
+			// They take no room; in the row their gaps do not show.
+			m3.Dialog{Open: g.dialog, Icon: icons.Delete, Headline: "Удалить подключение?",
+				Text:      "web-01 и его настройки будут удалены. Пароли останутся в связке ключей.",
+				OnDismiss: func() { g.dialog = false },
+				Actions: []ui.Node{
+					m3.Button{Kind: m3.TextButton, Label: "Отмена", OnClick: func() { g.dialog = false }},
+					m3.Button{Kind: m3.TextButton, Label: "Удалить", OnClick: func() { g.dialog, g.lastAction = false, "удалить" }},
+				}},
+			m3.BottomSheet{Open: g.sheet, Label: "Поделиться", OnDismiss: func() { g.sheet = false },
+				Content: m3.List{Items: []ui.Node{
+					m3.ListItem{Headline: "Копировать ссылку", Leading: icons.Link, OnClick: func() { g.sheet = false }},
+					m3.ListItem{Headline: "Отправить по почте", Leading: icons.Mail, OnClick: func() { g.sheet = false }},
+				}}},
+			m3.Snackbar{Open: g.snack, Text: "Подключение удалено", Action: "Отменить", ShowClose: true,
+				OnAction: act("отменить"), OnClose: func() { g.snack = false }},
 		),
 		m3.ContextMenu{Items: menuItems, Child: m3.Card{Kind: m3.OutlinedCard, Padding: ui.All(16),
 			Child: m3.Text{Text: "Щёлкните правой кнопкой или нажмите клавишу меню: " + orDash(g.lastAction)}}},
-		m3.Dialog{Open: g.dialog, Icon: icons.Delete, Headline: "Удалить подключение?",
-			Text:      "web-01 и его настройки будут удалены. Пароли останутся в связке ключей.",
-			OnDismiss: func() { g.dialog = false },
-			Actions: []ui.Node{
-				m3.Button{Kind: m3.TextButton, Label: "Отмена", OnClick: func() { g.dialog = false }},
-				m3.Button{Kind: m3.TextButton, Label: "Удалить", OnClick: func() { g.dialog, g.lastAction = false, "удалить" }},
-			}},
-		m3.BottomSheet{Open: g.sheet, Label: "Поделиться", OnDismiss: func() { g.sheet = false },
-			Content: m3.List{Items: []ui.Node{
-				m3.ListItem{Headline: "Копировать ссылку", Leading: icons.Link, OnClick: func() { g.sheet = false }},
-				m3.ListItem{Headline: "Отправить по почте", Leading: icons.Mail, OnClick: func() { g.sheet = false }},
-			}}},
-		m3.Snackbar{Open: g.snack, Text: "Подключение удалено", Action: "Отменить", ShowClose: true,
-			OnAction: act("отменить"), OnClose: func() { g.snack = false }},
 	}
 }
 

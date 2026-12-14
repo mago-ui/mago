@@ -29,6 +29,9 @@ type IconButton struct {
 	Selected bool
 	OnClick  func()
 	Disabled bool
+	// Badge marks the icon: a dot, or a count that screen readers hear
+	// after the label.
+	Badge Badge
 }
 
 // NewElement implements ui.Node.
@@ -70,6 +73,13 @@ func (b IconButton) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		}
 	}
 	sem := ui.Semantics{Label: b.Label}
+	if b.Badge.shows() {
+		sem.Description = b.Badge.label()
+	}
+	var glyph ui.Node = Icon{Icon: b.Icon, Color: icon, Filled: sel}
+	if b.Badge.shows() {
+		glyph = Badged{Child: glyph, Badge: b.Badge} // the button says it as the description
+	}
 	if b.Toggle {
 		sem.Checked = ui.Unchecked
 		if sel {
@@ -79,7 +89,7 @@ func (b IconButton) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	return ui.Describe(sem, ui.Clickable{OnClick: b.OnClick, Disabled: b.Disabled, Content: func(s ui.Interaction) ui.Node {
 		return surface{radius: 20, color: container, outline: outline, width: 1, level: -1,
 			content: icon, state: s, opacity: t.State, focus: c.Secondary, disabled: b.Disabled,
-			child: ui.Box{Width: 40, Height: 40, Align: ui.Center, Child: Icon{Icon: b.Icon, Color: icon, Filled: sel}}}
+			child: ui.Box{Width: 40, Height: 40, Align: ui.Center, Child: glyph}}
 	}})
 }
 
