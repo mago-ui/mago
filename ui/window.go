@@ -244,6 +244,14 @@ func (w *Window) Event(e Event) {
 				from = m.kids[1]
 			}
 		}
+		if from == nil && len(w.top.kids) > 0 {
+			// Window-wide shortcuts: from the end of the chain of only
+			// children at the root (themes, providers) up.
+			from = w.top
+			for len(from.kids) == 1 {
+				from = from.kids[0]
+			}
+		}
 		if from != nil && w.bubble(from, func(*Ctx) Event { return e }) != nil {
 			w.needBuild = true
 			return

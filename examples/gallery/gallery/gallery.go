@@ -45,6 +45,7 @@ type Components struct {
 	lastAction                 string
 	upload                     float64
 	prefs                      *settingsState
+	palette                    bool
 }
 
 // init gives the controls their first values, which show every state.
@@ -309,6 +310,7 @@ func (g *Components) Build() ui.Node {
 		section("Диалоги, листы, меню и подсказки", g.overlays()...),
 		section("Индикаторы и бейджи", g.progress()...),
 		section("Параметры, выбор, баннер, пустое состояние", g.prefs.section()...),
+		section("Палитра команд", g.paletteSection()...),
 	)
 	col.Gap = 28
 	return col

@@ -59,6 +59,6 @@ func (g *Gallery) Build() ui.Node {
 			col.Cross = ui.Stretch
 			return ui.Box{Width: ui.Inf, Height: ui.Inf, Color: c.Surface, Child: col}
 		})
-		return m3.ResizeEdges{Child: theme.Animated(t, body)}
+		return ui.Shortcuts{Keys: g.page.Shortcuts(), Child: m3.ResizeEdges{Child: theme.Animated(t, body)}}
 	})
 }

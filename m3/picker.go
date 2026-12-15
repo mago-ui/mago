@@ -42,6 +42,9 @@ type searchList struct {
 	scroller *ui.ListScroller
 	label    string
 	t        *theme.Theme
+	// flat draws M3 list rows, the active one tinted across the full
+	// width; otherwise rows are inset with rounded corners.
+	flat bool
 }
 
 const searchRowHeight = 56
@@ -120,7 +123,11 @@ func (e *searchRowElem) Update(cx *ui.Ctx, n ui.Node) {
 	}
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 16, ui.CrossCenter
-	cx.SetChildren(ui.Box{Width: ui.Inf, Height: searchRowHeight, Padding: ui.Symmetric(24, 0), Align: ui.CenterStart, Child: row})
+	pad := ui.Symmetric(24, 0)
+	if e.n.l.flat {
+		pad = ui.Insets{Left: 16, Right: 24}
+	}
+	cx.SetChildren(ui.Box{Width: ui.Inf, Height: searchRowHeight, Padding: pad, Align: ui.CenterStart, Child: row})
 	cx.Redraw()
 }
 
@@ -128,6 +135,9 @@ func (e *searchRowElem) Paint(cx *ui.Ctx, l *paint.List) {
 	c := &e.n.l.t.Colors
 	sz := cx.Size()
 	bg := paint.RoundRect(paint.XYWH(8, 2, sz.W-16, sz.H-4), 12)
+	if e.n.l.flat {
+		bg = paint.RoundRect(paint.XYWH(0, 0, sz.W, sz.H), 0)
+	}
 	if e.n.i == e.n.l.active {
 		l.FillRRect(bg, paint.Solid(c.SecondaryContainer))
 	}
