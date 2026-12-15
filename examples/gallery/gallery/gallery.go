@@ -47,6 +47,7 @@ type Components struct {
 	prefs                      *settingsState
 	palette                    bool
 	remote                     *remote
+	nav                        navState
 }
 
 // init gives the controls their first values, which show every state.
@@ -314,6 +315,7 @@ func (g *Components) Build() ui.Node {
 		section("Параметры, выбор, баннер, пустое состояние", g.prefs.section()...),
 		section("Палитра команд", g.paletteSection()...),
 		section("Удалённый экран и терминал", g.remote.section()...),
+		section("Навигация, вкладки и верхние панели", g.nav.section()...),
 	)
 	col.Gap = 28
 	return col
