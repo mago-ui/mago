@@ -164,10 +164,11 @@ type panesApp struct {
 	resized    int
 	closed     []any
 	rtl        bool
+	spacer     bool // M3's 24 dp spacer, not the flush 1 dp line
 }
 
 func (a *panesApp) Build() ui.Node {
-	return ui.Provide(ui.Locale{RTL: a.rtl}, m3.Panes{
+	return ui.Provide(ui.Locale{RTL: a.rtl}, m3.Panes{Flush: !a.spacer,
 		OnResize: func(_ any, w float32) { a.libW = w; a.resized++ },
 		OnClose: func(k any) {
 			a.closed = append(a.closed, k)
@@ -289,4 +290,27 @@ func TestPanesFloating(t *testing.T) {
 	w := newWin(t, root, 520, 240, false)
 	w.frame()
 	snapshot(t, "panes-floating", render(w.settle(), 520, 240))
+}
+
+func TestPanesSpacer(t *testing.T) {
+	a := &panesApp{lib: true, props: true, libW: 200, spacer: true}
+	w := newWin(t, a, 1000, 500, false)
+	w.frame()
+	lib, main, props := paneBounds(w, "Библиотека"), paneBounds(w, "Содержимое"), paneBounds(w, "Свойства")
+	if lib != paint.XYWH(0, 0, 200, 500) || main != paint.XYWH(224, 0, 502, 500) || props != paint.XYWH(750, 0, 250, 500) {
+		t.Fatalf("panes 24 dp apart: %v %v %v", lib, main, props)
+	}
+	// The handle fills the spacer and drags.
+	d := w.find(ui.RoleSlider, "Библиотека")
+	if d == nil || d.Bounds.X0 != 200 || d.Bounds.W() != 24 {
+		t.Fatalf("handle %v", d)
+	}
+	x, y := center(d)
+	w.press(x, y)
+	w.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: paint.Pt(x+40, y), Buttons: ui.ButtonLeft, Time: w.now})
+	w.frame()
+	if b := paneBounds(w, "Библиотека"); b.W() != 240 {
+		t.Errorf("dragged library %v", b)
+	}
+	w.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: paint.Pt(x+40, y), Button: ui.ButtonLeft, Time: w.now})
 }

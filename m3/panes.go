@@ -41,11 +41,29 @@ type Pane struct {
 // container color of an M3 side sheet. In a compact window (below 600 dp) every
 // open side pane floats. OnResize reports the width a drag left a side
 // pane, to keep for the next start.
+//
+// As M3's adaptive layouts have them, docked panes are separate
+// containers with rounded corners, 24 dp apart, and the space between
+// two holds a drag handle; put them on a background of their own (the
+// window's margins are the owner's). Flush instead puts panes edge to
+// edge with a 1 dp line between, for dense desktop layouts.
 type Panes struct {
 	Panes    []Pane
 	OnResize func(key any, width float32)
 	OnClose  func(key any)
+	Flush    bool
 }
+
+// gap returns the space between docked panes.
+func (e *panesElem) gap() float32 {
+	if e.n.Flush {
+		return 1
+	}
+	return paneSpacer
+}
+
+// paneSpacer is M3's space between panes.
+const paneSpacer = 24
 
 // NewElement implements ui.Node.
 func (Panes) NewElement() ui.Element { return &panesElem{} }
@@ -111,13 +129,13 @@ func (e *panesElem) fit(w float32) []bool {
 	for i, p := range e.n.Panes {
 		if i != e.flex && p.Open {
 			f[i] = compact
-			need += e.width(i) + 1
+			need += e.width(i) + e.gap()
 		}
 	}
 	for i := len(f) - 1; i >= 0 && need > w && !compact; i-- {
 		if i != e.flex && e.n.Panes[i].Open {
 			f[i] = true
-			need -= e.width(i) + 1
+			need -= e.width(i) + e.gap()
 		}
 	}
 	return f
@@ -155,8 +173,12 @@ func (e *panesElem) Update(cx *ui.Ctx, n ui.Node) {
 		if floating && col == 0 {
 			col = c.SurfaceContainerLow // a floating pane hides what is under it
 		}
+		var r float32
+		if !e.n.Flush || floating {
+			r = e.t.Shape.Large
+		}
 		return ui.Key(p.Key, group{sem: ui.Semantics{Role: ui.RoleGroup, Label: p.Label},
-			child: ui.Box{Clip: true, Color: col, Child: p.Child}})
+			child: ui.Box{Clip: true, Color: col, Radius: r, Child: p.Child}})
 	}
 	prev := -1
 	for i, p := range e.n.Panes {
@@ -221,7 +243,7 @@ func (e *panesElem) divider(cx *ui.Ctx, i int, sign float32) paneDivider {
 		max = 4096
 	}
 	return paneDivider{
-		label: p.Label, width: e.width(i), min: p.MinWidth, max: max, sign: sign, t: e.t,
+		label: p.Label, width: e.width(i), min: p.MinWidth, max: max, sign: sign, t: e.t, handle: !e.n.Flush,
 		set: func(w float32) {
 			e.widths[p.Key] = w
 			cx.Relayout()
@@ -259,7 +281,8 @@ func (e *panesElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 			}
 		}
 	}
-	flexW := max(W-used-float32(max(docked-1, 0)), 0)
+	gap := e.gap()
+	flexW := max(W-used-gap*float32(max(docked-1, 0)), 0)
 	mirror := func(x, w float32) float32 {
 		if e.rtl {
 			return W - x - w
@@ -277,11 +300,13 @@ func (e *panesElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 			}
 			kc.Layout(ui.Tight(ui.Size{W: w, H: H}))
 			kc.Place(paint.Pt(mirror(x, w), 0))
-			x += w + 1
+			x += w + gap
 		case kidDivider:
 			// x is just past the 1 dp gap; the handle centers on it.
-			kc.Layout(ui.Tight(ui.Size{W: dividerGrip, H: H}))
-			kc.Place(paint.Pt(mirror(x-1-(dividerGrip-1)/2, dividerGrip), 0))
+			// x is just past the gap; the handle centers on it.
+			grip := max(gap, dividerGrip)
+			kc.Layout(ui.Tight(ui.Size{W: grip, H: H}))
+			kc.Place(paint.Pt(mirror(x-gap/2-grip/2, grip), 0))
 		case kidScrim:
 			kc.Layout(ui.Tight(ui.Size{W: W, H: H}))
 			kc.Place(paint.Point{})
@@ -333,6 +358,7 @@ type paneDivider struct {
 	min, max float32
 	sign     float32 // +1 when dragging right widens the pane
 	t        *theme.Theme
+	handle   bool // M3's drag handle in a spacer, not a line
 	set      func(float32)
 	done     func()
 }
@@ -359,6 +385,19 @@ func (e *paneDividerElem) Layout(_ *ui.Ctx, c ui.Constraints) ui.Size { return c
 func (e *paneDividerElem) Paint(cx *ui.Ctx, l *paint.List) {
 	c := &e.d.t.Colors
 	sz := cx.Size()
+	if e.d.handle {
+		// The M3 pane drag handle: 4×48 dp, 12×52 while held or hovered.
+		w, h, col := float32(4), float32(48), c.Outline
+		if e.dragging || cx.Hovered() {
+			w, h, col = 12, 52, c.OnSurface
+		}
+		r := paint.RoundRect(paint.XYWH((sz.W-w)/2, (sz.H-h)/2, w, h), w/2)
+		l.FillRRect(r, paint.Solid(col))
+		if cx.FocusVisible() {
+			l.StrokeRRect(paint.RoundRect(r.Rect.Inset(-3.5), w/2+3.5), paint.Stroke{Width: 3}, paint.Solid(c.Secondary))
+		}
+		return
+	}
 	w, col := float32(1), c.OutlineVariant
 	switch {
 	case cx.FocusVisible():
