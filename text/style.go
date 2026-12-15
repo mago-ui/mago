@@ -30,6 +30,11 @@ type Style struct {
 	LineHeight float32
 	// Language is a BCP 47 tag for shaping (language-specific forms).
 	Language string
+	// Tracking is extra space after each character, in pixels (letter
+	// spacing): M3's type scale gives every style its own. Cursive
+	// scripts (Arabic, Syriac, Mongolian, N'Ko) keep theirs joined and
+	// get none.
+	Tracking float32
 }
 
 func (s *Style) weight() Weight {

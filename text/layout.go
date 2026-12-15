@@ -255,8 +255,12 @@ func (b *builder) shape() {
 			if f == nil {
 				continue
 			}
+			out := fs.shaper.Shape(r)
+			if p.Tracking != 0 && !cursive(r.Script) {
+				track(out.Glyphs, fixed.Int26_6(p.Tracking*64))
+			}
 			b.items = append(b.items, item{start: r.RunStart, end: r.RunEnd, level: b.levels[r.RunStart], face: f,
-				out: fs.shaper.Shape(r)})
+				out: out})
 		}
 		s = e
 	}
@@ -275,6 +279,26 @@ func (b *builder) shape() {
 	for i := 1; i <= n; i++ {
 		b.adv[i] += b.adv[i-1]
 	}
+}
+
+// track adds t to the advance of the last glyph of each cluster:
+// letter spacing that keeps glyphs of one cluster together.
+func track(gs []shaping.Glyph, t fixed.Int26_6) {
+	for i := range gs {
+		if i+1 == len(gs) || gs[i+1].TextIndex() != gs[i].TextIndex() {
+			gs[i].Advance += t
+		}
+	}
+}
+
+// cursive reports whether a script joins its letters, which letter
+// spacing would break apart.
+func cursive(s language.Script) bool {
+	switch s {
+	case language.Arabic, language.Syriac, language.Mongolian, language.Nko:
+		return true
+	}
+	return false
 }
 
 // spacesToPrimary moves whitespace inside color-font runs to the primary

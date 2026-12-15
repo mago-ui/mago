@@ -102,18 +102,19 @@ type Typography struct {
 }
 
 // NewTypography returns the M3 type scale in a font family ("" for the
-// system UI font). Letter spacing is not applied yet.
+// system UI font): size, line height, weight and letter spacing of
+// every style, as M3's type tokens give them.
 func NewTypography(family string) Typography {
-	st := func(size, line float32, w text.Weight) text.Style {
-		return text.Style{Family: family, Size: size, LineHeight: line, Weight: w}
+	st := func(size, line float32, w text.Weight, tracking float32) text.Style {
+		return text.Style{Family: family, Size: size, LineHeight: line, Weight: w, Tracking: tracking}
 	}
 	const regular, medium = text.Regular, text.Medium
 	return Typography{
-		DisplayLarge: st(57, 64, regular), DisplayMedium: st(45, 52, regular), DisplaySmall: st(36, 44, regular),
-		HeadlineLarge: st(32, 40, regular), HeadlineMedium: st(28, 36, regular), HeadlineSmall: st(24, 32, regular),
-		TitleLarge: st(22, 28, regular), TitleMedium: st(16, 24, medium), TitleSmall: st(14, 20, medium),
-		BodyLarge: st(16, 24, regular), BodyMedium: st(14, 20, regular), BodySmall: st(12, 16, regular),
-		LabelLarge: st(14, 20, medium), LabelMedium: st(12, 16, medium), LabelSmall: st(11, 16, medium),
+		DisplayLarge: st(57, 64, regular, -0.25), DisplayMedium: st(45, 52, regular, 0), DisplaySmall: st(36, 44, regular, 0),
+		HeadlineLarge: st(32, 40, regular, 0), HeadlineMedium: st(28, 36, regular, 0), HeadlineSmall: st(24, 32, regular, 0),
+		TitleLarge: st(22, 28, regular, 0), TitleMedium: st(16, 24, medium, 0.15), TitleSmall: st(14, 20, medium, 0.1),
+		BodyLarge: st(16, 24, regular, 0.5), BodyMedium: st(14, 20, regular, 0.25), BodySmall: st(12, 16, regular, 0.4),
+		LabelLarge: st(14, 20, medium, 0.1), LabelMedium: st(12, 16, medium, 0.5), LabelSmall: st(11, 16, medium, 0.5),
 	}
 }
 
