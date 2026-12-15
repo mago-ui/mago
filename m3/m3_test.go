@@ -167,7 +167,7 @@ func TestGallery(t *testing.T) {
 			return theme.Provide(th, ui.Box{Width: ui.Inf, Height: ui.Inf, Color: th.Colors.Surface,
 				Padding: ui.All(24), Child: page.Build()})
 		})
-		const W, H = 720, 4560
+		const W, H = 720, 5200
 		w := newWin(t, root, W, H, dark)
 		name := "gallery-light"
 		if dark {
@@ -286,7 +286,7 @@ func TestRipple(t *testing.T) {
 
 func TestGallerySemantics(t *testing.T) {
 	page := &gallery.Components{}
-	w := newWin(t, fn(func() ui.Node { return page.Build() }), 720, 4560, false)
+	w := newWin(t, fn(func() ui.Node { return page.Build() }), 720, 5200, false)
 	s := w.Semantics().String()
 	for _, want := range []string{
 		`heading "Кнопки"`, `button "Основная"`, `button "Со значком"`, `button "Недоступна" disabled`,
@@ -316,6 +316,8 @@ func TestGallerySemantics(t *testing.T) {
 		`button "Диалог"`, `button "Нижний лист"`, `button "Ещё"`, `button "Синхронизировать"`,
 		`progressbar "Загрузка" value="40%" 0.4/0..1`, `progressbar "Подключение"`, `progressbar "Синхронизация" value="65%"`,
 		`text "Есть новые"`, `text "3"`, `text "999+"`, `button "Уведомления" (7 новых)`, `text "Новое"`,
+		`button "Параметры"`, `button "Переместить в папку"`, `group "Системное хранилище секретов недоступно.`,
+		`heading "Ничего не найдено"`, `button "Дополнительно" (Прокси, кодировка, keepalive) collapsed`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %s in\n%s", want, s)

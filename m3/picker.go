@@ -1,0 +1,313 @@
+package m3
+
+import (
+	"strings"
+	"time"
+
+	"github.com/mago-ui/mago/m3/icons"
+	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/theme"
+	"github.com/mago-ui/mago/ui"
+	"github.com/mago-ui/mago/ui/key"
+)
+
+// matches reports whether every word of query is in one of the texts,
+// ignoring case.
+func matches(query string, texts ...string) bool {
+	all := strings.ToLower(strings.Join(texts, " "))
+	for _, w := range strings.Fields(strings.ToLower(query)) {
+		if !strings.Contains(all, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// searchRow is a row of a search list.
+type searchRow struct {
+	title, detail, trailing string
+	icon                    icons.Icon
+	iconColor               paint.Color
+	disabled                bool
+}
+
+// searchList shows the rows that match a search, one of them active.
+// The rows take no focus: the search field keeps it, and its arrows move
+// the active row (searchKeys). Pickers and the command palette use it.
+type searchList struct {
+	rows     []searchRow
+	active   int
+	onActive func(i int) // a click
+	onChoose func(i int) // a double click
+	scroller *ui.ListScroller
+	label    string
+	t        *theme.Theme
+}
+
+const searchRowHeight = 56
+
+func (l searchList) node() ui.Node {
+	return ui.Describe(ui.Semantics{Label: l.label}, ui.List{Count: len(l.rows), ItemHeight: searchRowHeight,
+		Scroller: l.scroller, BarColor: l.t.Colors.OnSurfaceVariant.WithAlpha(0.4),
+		Item: func(i int) ui.Node { return searchRowNode{l: l, i: i} }})
+}
+
+// searchKeys moves the active row of n rows with the arrows, Page Up and
+// Page Down, skipping disabled ones, and reports whether the key was
+// one of those.
+func searchKeys(e ui.KeyEvent, rows []searchRow, active int, set func(int)) bool {
+	if !e.Has(0) || len(rows) == 0 {
+		return false
+	}
+	step := 0
+	switch e.Key {
+	case key.Down:
+		step = 1
+	case key.Up:
+		step = -1
+	case key.PageDown:
+		step = 7
+	case key.PageUp:
+		step = -7
+	default:
+		return false
+	}
+	i := min(max(active+step, 0), len(rows)-1)
+	dir := 1
+	if step < 0 {
+		dir = -1
+	}
+	for j := i; j >= 0 && j < len(rows); j += dir {
+		if !rows[j].disabled {
+			set(j)
+			return true
+		}
+	}
+	return true
+}
+
+type searchRowNode struct {
+	l searchList
+	i int
+}
+
+func (searchRowNode) NewElement() ui.Element { return &searchRowElem{} }
+
+type searchRowElem struct {
+	ui.PassThrough
+	n searchRowNode
+}
+
+func (e *searchRowElem) Update(cx *ui.Ctx, n ui.Node) {
+	e.n = n.(searchRowNode)
+	r, t := e.n.l.rows[e.n.i], e.n.l.t
+	c := &t.Colors
+	var kids []ui.Node
+	if !r.icon.IsZero() {
+		col := r.iconColor
+		if col == 0 || r.disabled {
+			col = enabledColor(t, c.OnSurfaceVariant, r.disabled)
+		}
+		kids = append(kids, Icon{Icon: r.icon, Size: 20, Color: col})
+	}
+	texts := []ui.Node{Text{Text: r.title, Style: BodyLarge, Color: enabledColor(t, c.OnSurface, r.disabled), MaxLines: 1}}
+	if r.detail != "" {
+		texts = append(texts, Text{Text: r.detail, Style: BodySmall, Color: enabledColor(t, c.OnSurfaceVariant, r.disabled), MaxLines: 1})
+	}
+	kids = append(kids, ui.Expanded(ui.Column(texts...)))
+	if r.trailing != "" {
+		kids = append(kids, Text{Text: r.trailing, Style: LabelLarge, Color: c.OnSurfaceVariant})
+	}
+	row := ui.Row(kids...)
+	row.Gap, row.Cross = 16, ui.CrossCenter
+	cx.SetChildren(ui.Box{Width: ui.Inf, Height: searchRowHeight, Padding: ui.Symmetric(24, 0), Align: ui.CenterStart, Child: row})
+	cx.Redraw()
+}
+
+func (e *searchRowElem) Paint(cx *ui.Ctx, l *paint.List) {
+	c := &e.n.l.t.Colors
+	sz := cx.Size()
+	bg := paint.RoundRect(paint.XYWH(8, 2, sz.W-16, sz.H-4), 12)
+	if e.n.i == e.n.l.active {
+		l.FillRRect(bg, paint.Solid(c.SecondaryContainer))
+	}
+	if cx.Hovered() && !e.n.l.rows[e.n.i].disabled {
+		l.FillRRect(bg, paint.Solid(c.OnSurface.WithAlpha(e.n.l.t.State.Hover)))
+	}
+	cx.PaintChildren(l)
+}
+
+func (e *searchRowElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	p, ok := ev.(ui.PointerEvent)
+	if !ok {
+		return false
+	}
+	switch p.Kind {
+	case ui.PointerEnter, ui.PointerLeave:
+		cx.Redraw()
+	case ui.PointerPress:
+		if p.Button != ui.ButtonLeft || e.n.l.rows[e.n.i].disabled {
+			return false
+		}
+		if e.n.l.onActive != nil {
+			e.n.l.onActive(e.n.i)
+		}
+		if p.Clicks == 2 && e.n.l.onChoose != nil {
+			e.n.l.onChoose(e.n.i)
+		}
+		return true
+	}
+	return false
+}
+
+// Semantics implements ui.Semanticer.
+func (e *searchRowElem) Semantics(*ui.Ctx) ui.Semantics {
+	r := e.n.l.rows[e.n.i]
+	return ui.Semantics{Role: ui.RoleListItem, Label: r.title, Description: r.detail, Merge: true,
+		Selected: e.n.i == e.n.l.active, Disabled: r.disabled,
+		OnActivate: func() {
+			if e.n.l.onChoose != nil {
+				e.n.l.onChoose(e.n.i)
+			}
+		}}
+}
+
+// PickItem is a choice of a PickerDialog.
+type PickItem[K comparable] struct {
+	Key       K
+	Title     string
+	Detail    string // a second line: a path, an address
+	Icon      icons.Icon
+	IconColor paint.Color
+	Disabled  bool
+}
+
+// PickerDialog picks one of many items, as moving a connection to a
+// folder does: a modal dialog with a search field that filters the
+// items by title and detail as one types, every word counting. The
+// arrows move through the items with the focus in the search field;
+// Enter, a double click or the confirm button calls OnPick with the
+// active item; Escape (after it clears the search), the cancel button or
+// a press outside calls OnDismiss. It opens with Selected active. Labels
+// of the buttons and the empty list default to Russian.
+type PickerDialog[K comparable] struct {
+	Open         bool
+	Title        string
+	Items        []PickItem[K]
+	Selected     K
+	Placeholder  string
+	ConfirmLabel string // «Выбрать» by default
+	CancelLabel  string // «Отмена» by default
+	EmptyText    string // «Ничего не найдено» by default
+	Note         string // a hint at the bottom
+	OnPick       func(K)
+	OnDismiss    func()
+}
+
+// NewElement implements ui.Node.
+func (PickerDialog[K]) NewElement() ui.Element { return &pickerElem[K]{} }
+
+type pickerElem[K comparable] struct {
+	ui.PassThrough
+	query    string
+	active   K
+	has      bool // active is set
+	wasOpen  bool
+	scroller ui.ListScroller
+}
+
+func orText(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
+	p := n.(PickerDialog[K])
+	t := theme.Of(cx)
+	c := &t.Colors
+	if p.Open && !e.wasOpen {
+		e.query, e.active, e.has = "", p.Selected, true
+	}
+	e.wasOpen = p.Open
+	// The items that match, and the active one among them.
+	var keys []K
+	var rows []searchRow
+	active := -1
+	for _, it := range p.Items {
+		if !matches(e.query, it.Title, it.Detail) {
+			continue
+		}
+		if e.has && it.Key == e.active && !it.Disabled {
+			active = len(rows)
+		}
+		keys = append(keys, it.Key)
+		rows = append(rows, searchRow{title: it.Title, detail: it.Detail, icon: it.Icon, iconColor: it.IconColor, disabled: it.Disabled})
+	}
+	if active < 0 {
+		for i, r := range rows {
+			if !r.disabled {
+				active = i
+				break
+			}
+		}
+	}
+	e.has = active >= 0
+	if e.has {
+		e.active = keys[active]
+	}
+	setActive := func(i int) {
+		e.active, e.has = keys[i], true
+		e.scroller.Reveal(i)
+		cx.Rebuild()
+	}
+	pick := func() {
+		if e.has && p.OnPick != nil {
+			p.OnPick(e.active)
+			cx.Changed()
+		}
+	}
+	list := searchList{rows: rows, active: active, onActive: setActive, scroller: &e.scroller, label: p.Title, t: t,
+		onChoose: func(i int) { setActive(i); pick() }}
+
+	header := ui.Row(
+		Button{Kind: Tonal, Label: orText(p.CancelLabel, "Отмена"), OnClick: p.OnDismiss},
+		ui.Expanded(ui.Box{Align: ui.Center, Child: Text{Text: p.Title, Style: TitleSmall, MaxLines: 1}}),
+		Button{Label: orText(p.ConfirmLabel, "Выбрать"), OnClick: pick, Disabled: !e.has},
+	)
+	header.Cross, header.Gap = ui.CrossCenter, 8
+	search := autofocus{child: SearchField{Value: &e.query, Placeholder: p.Placeholder, Width: ui.Inf,
+		OnChange: func(string) { e.scroller.Reveal(0) },
+		OnKey: func(k ui.KeyEvent) bool {
+			if k.Has(0) && (k.Key == key.Enter || k.Key == key.NumpadEnter) {
+				pick()
+				return true
+			}
+			return searchKeys(k, rows, active, setActive)
+		}}}
+	h := min(float32(max(len(rows), 1))*searchRowHeight, 6.5*searchRowHeight)
+	var body ui.Node = ui.Box{Height: h, Child: list.node()}
+	if len(rows) == 0 {
+		body = ui.Box{Width: ui.Inf, Height: h, Align: ui.Center,
+			Child: Text{Text: orText(p.EmptyText, "Ничего не найдено"), Style: BodyMedium, Color: c.OnSurfaceVariant}}
+	}
+	kids := []ui.Node{
+		ui.Pad(ui.Insets{Left: 8, Right: 8, Top: 8}, header),
+		ui.Pad(ui.Symmetric(12, 8), search),
+		body,
+	}
+	if p.Note != "" {
+		kids = append(kids, Divider{}, ui.Pad(ui.Symmetric(24, 12),
+			Text{Text: p.Note, Style: BodySmall, Color: c.OnSurfaceVariant}))
+	}
+	col := ui.Column(kids...)
+	col.Cross = ui.Stretch
+	content := appear{dur: 150 * time.Millisecond, child: widthLimit{max: 480, margin: 48,
+		child: group{sem: ui.Semantics{Role: ui.RoleDialog, Label: p.Title},
+			// Lighter than the search field on it.
+			child: surface{radius: t.Shape.Large, color: c.SurfaceContainerLow, level: 3, shadow: c.Shadow,
+				child: ui.Box{Width: 480, Padding: ui.Insets{Bottom: 8}, Child: col}}}}}
+	cx.SetChildren(ui.Popup{Open: p.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center,
+		OnDismiss: p.OnDismiss, Content: content})
+}

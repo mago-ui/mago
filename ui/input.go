@@ -24,6 +24,10 @@ type TextInput struct {
 	OnSubmit func()
 	// Disabled shows the text but takes no focus or input.
 	Disabled bool
+	// OnKey, if set, sees each key press first; returning true keeps it
+	// from the input. A search field uses it to move through results
+	// with the arrows.
+	OnKey func(KeyEvent) bool
 }
 
 // NewElement implements Node.
@@ -182,6 +186,10 @@ func (t *inputElem) event(cx *Ctx, e Event) bool {
 			return true
 		}
 	case KeyEvent:
+		if e.Pressed && t.n.OnKey != nil && t.n.OnKey(e) {
+			cx.Changed()
+			return true
+		}
 		if e.Pressed {
 			return t.key(cx, e)
 		}

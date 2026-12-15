@@ -55,6 +55,7 @@ type popupElem struct {
 func (e *popupElem) Update(cx *Ctx, n Node) {
 	np := n.(Popup)
 	hadFocus := e.open && len(cx.kids) > 1 && cx.kids[1].FocusWithin()
+	before := cx.w.focus // the content may move the focus as it mounts
 	e.n = np
 	var anchor Node = np.Child
 	if anchor == nil {
@@ -69,8 +70,9 @@ func (e *popupElem) Update(cx *Ctx, n Node) {
 	e.open = len(cx.kids) > 1
 	switch {
 	case e.open && !was && np.Modal:
-		e.restore = cx.w.focus
-		if !cx.kids[1].FocusFirst() {
+		e.restore = before
+		// The content may have put the focus where it wants it.
+		if !cx.kids[1].FocusWithin() && !cx.kids[1].FocusFirst() {
 			cx.w.setFocus(nil)
 		}
 	case !e.open && was && np.Modal:

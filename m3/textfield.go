@@ -49,7 +49,9 @@ type TextField struct {
 	Width     float32
 	OnChange  func(string)
 	OnSubmit  func()
-	Disabled  bool
+	// OnKey sees key presses before the input (ui.TextInput.OnKey).
+	OnKey    func(ui.KeyEvent) bool
+	Disabled bool
 
 	// A display field shows shown as plain text in place of the input,
 	// and looks focused when active: the anchor of a Dropdown.
@@ -132,7 +134,7 @@ func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
 				f.OnChange(s)
 			}
 		},
-		OnSubmit: f.OnSubmit, Disabled: f.Disabled,
+		OnSubmit: f.OnSubmit, OnKey: f.OnKey, Disabled: f.Disabled,
 	})
 	if f.display {
 		input = ui.Describe(ui.Semantics{Hidden: true}, Text{Text: f.shown, Style: BodyLarge, Color: dis(c.OnSurface), MaxLines: 1})
@@ -397,6 +399,7 @@ type SearchField struct {
 	Placeholder string
 	OnChange    func(string)
 	OnSubmit    func()
+	OnKey       func(ui.KeyEvent) bool
 	Leading     icons.Icon
 	ClearLabel  string
 	Width       float32
@@ -408,7 +411,7 @@ func (SearchField) NewElement() ui.Element { return newComposite() }
 
 func (s SearchField) build(*ui.Ctx, *theme.Theme) ui.Node {
 	f := TextField{Kind: searchBar, Placeholder: s.Placeholder, Value: s.Value, Leading: s.Leading,
-		OnChange: s.OnChange, OnSubmit: s.OnSubmit, Width: s.Width, Disabled: s.Disabled}
+		OnChange: s.OnChange, OnSubmit: s.OnSubmit, OnKey: s.OnKey, Width: s.Width, Disabled: s.Disabled}
 	if f.Leading.IsZero() {
 		f.Leading = icons.Search
 	}

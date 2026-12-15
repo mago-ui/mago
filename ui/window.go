@@ -237,7 +237,12 @@ func (w *Window) Event(e Event) {
 		w.now = e.Time
 		from := w.focus
 		if m := w.topModal(); m != nil && (from == nil || !m.contains(from)) {
-			from = m // Escape reaches a modal popup with nothing focused in it
+			// Keys reach a modal popup with nothing focused in it, from
+			// the root of its content down to the popup.
+			from = m
+			if len(m.kids) > 1 {
+				from = m.kids[1]
+			}
 		}
 		if from != nil && w.bubble(from, func(*Ctx) Event { return e }) != nil {
 			w.needBuild = true
