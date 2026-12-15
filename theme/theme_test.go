@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -92,4 +93,38 @@ func BenchmarkNewScheme(b *testing.B) {
 	for i := range b.N {
 		NewColorScheme(paint.Color(0xFF000000|uint32(i*7919)&0xFFFFFF), i%2 == 0, TonalSpot, 0)
 	}
+}
+
+func TestCustom(t *testing.T) {
+	orange := paint.Hex(0xB26A00)
+	for _, dark := range []bool{false, true} {
+		th := New(Options{Dark: dark})
+		cc := Custom(th, orange)
+		bg := th.Colors.Surface
+		if r := contrastRatio(cc.Color, bg); r < 4.5 {
+			t.Errorf("dark %v: the color on the surface has contrast %.2f", dark, r)
+		}
+		if r := contrastRatio(cc.OnContainer, cc.Container); r < 4.5 {
+			t.Errorf("dark %v: on container contrast %.2f", dark, r)
+		}
+	}
+}
+
+// contrastRatio is the WCAG contrast of two colors.
+func contrastRatio(a, b paint.Color) float64 {
+	l := func(c paint.Color) float64 {
+		ch := func(v uint8) float64 {
+			x := float64(v) / 255
+			if x <= 0.04045 {
+				return x / 12.92
+			}
+			return math.Pow((x+0.055)/1.055, 2.4)
+		}
+		return 0.2126*ch(c.R()) + 0.7152*ch(c.G()) + 0.0722*ch(c.B())
+	}
+	la, lb := l(a), l(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
 }
