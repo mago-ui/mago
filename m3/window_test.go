@@ -64,7 +64,7 @@ func TestTitleBar(t *testing.T) {
 	w.Invalidate()
 	w.frame()
 	bar := w.find(ui.RoleGroup, "Atlas")
-	if bar == nil || bar.Bounds.H() != 48 {
+	if bar == nil || bar.Bounds.H() != 64 {
 		t.Fatalf("bar: %v\n%s", bar, w.Semantics())
 	}
 	// A drag on empty space moves the window, once, and leaves the

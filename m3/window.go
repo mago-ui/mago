@@ -42,7 +42,8 @@ func ClassOf(width float32) WindowClass {
 // width.
 func WindowClassOf(cx *ui.Ctx) WindowClass { return ClassOf(cx.WindowSize().W) }
 
-// TitleBar is the bar at the top of a window or of a pane, 48 dp tall:
+// TitleBar is the bar at the top of a window or of a pane, 64 dp tall as
+// M3's top app bars are:
 // Start items, then Center (or Title, centered), then End items. When the
 // application draws the window's title bar (ui.Env.Frame is set), a drag
 // on the bar's empty space moves the window and a double click maximizes
@@ -76,7 +77,7 @@ func (e *titleBarElem) Update(cx *ui.Ctx, n ui.Node) {
 	e.frame, e.max = env.Frame, env.Maximized
 	center := b.Center
 	if center == nil && b.Title != "" {
-		center = Text{Text: b.Title, Style: TitleSmall, MaxLines: 1}
+		center = Text{Text: b.Title, Style: TitleLarge, MaxLines: 1}
 	}
 	kids := append([]ui.Node{}, b.Start...)
 	kids = append(kids, ui.Expanded(ui.Box{Align: ui.Center, Child: center}))
@@ -87,7 +88,7 @@ func (e *titleBarElem) Update(cx *ui.Ctx, n ui.Node) {
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 4, ui.CrossCenter
 	cx.SetChildren(ui.Describe(ui.Semantics{Role: ui.RoleGroup, Label: b.Title},
-		ui.Box{Width: ui.Inf, Height: 48, Color: b.Color, Padding: ui.Symmetric(8, 0), Align: ui.CenterStart, Child: row}))
+		ui.Box{Width: ui.Inf, Height: 64, Color: b.Color, Padding: ui.Symmetric(8, 0), Align: ui.CenterStart, Child: row}))
 }
 
 // Event moves the window when a press on the bar's empty space drags,
