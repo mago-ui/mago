@@ -167,7 +167,7 @@ func TestGallery(t *testing.T) {
 			return theme.Provide(th, ui.Box{Width: ui.Inf, Height: ui.Inf, Color: th.Colors.Surface,
 				Padding: ui.All(24), Child: page.Build()})
 		})
-		const W, H = 720, 5280
+		const W, H = 720, 5900
 		w := newWin(t, root, W, H, dark)
 		name := "gallery-light"
 		if dark {
@@ -286,7 +286,7 @@ func TestRipple(t *testing.T) {
 
 func TestGallerySemantics(t *testing.T) {
 	page := &gallery.Components{}
-	w := newWin(t, fn(func() ui.Node { return page.Build() }), 720, 5280, false)
+	w := newWin(t, fn(func() ui.Node { return page.Build() }), 720, 5900, false)
 	s := w.Semantics().String()
 	for _, want := range []string{
 		`heading "Кнопки"`, `button "Основная"`, `button "Со значком"`, `button "Недоступна" disabled`,
@@ -319,6 +319,7 @@ func TestGallerySemantics(t *testing.T) {
 		`button "Параметры"`, `button "Переместить в папку"`, `group "Системное хранилище секретов недоступно.`,
 		`heading "Ничего не найдено"`, `button "Дополнительно" (Прокси, кодировка, keepalive) collapsed`,
 		`heading "Палитра команд"`, `button "Палитра команд"`,
+		`image "Удалённый экран"`, `textfield "Терминал" value="Mago — терминал x/terminal.`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %s in\n%s", want, s)

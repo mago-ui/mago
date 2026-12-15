@@ -46,6 +46,7 @@ type Components struct {
 	upload                     float64
 	prefs                      *settingsState
 	palette                    bool
+	remote                     *remote
 }
 
 // init gives the controls their first values, which show every state.
@@ -66,6 +67,7 @@ func (g *Components) init() {
 	g.lib = newLibrary()
 	g.upload = 0.4
 	g.prefs = newSettingsState()
+	g.remote = newRemote()
 }
 
 // Build implements ui.Component.
@@ -311,6 +313,7 @@ func (g *Components) Build() ui.Node {
 		section("Индикаторы и бейджи", g.progress()...),
 		section("Параметры, выбор, баннер, пустое состояние", g.prefs.section()...),
 		section("Палитра команд", g.paletteSection()...),
+		section("Удалённый экран и терминал", g.remote.section()...),
 	)
 	col.Gap = 28
 	return col

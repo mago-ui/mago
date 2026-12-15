@@ -74,6 +74,27 @@ func NewWindow(root Component, env *Env) *Window {
 	return w
 }
 
+// rootShortcuts gives a key pressed with nothing focused to the
+// Shortcuts along the chain of only children at the root (themes,
+// providers, boxes), and only to them: other elements get keys only
+// with the focus in them.
+func (w *Window) rootShortcuts(e KeyEvent) bool {
+	c := w.top
+	for len(c.kids) == 1 {
+		c = c.kids[0]
+	}
+	for ; c != nil && c != w.top; c = c.parent {
+		if s, ok := c.el.(*shortcutsElem); ok && s.Event(c, e) {
+			return true
+		}
+	}
+	return false
+}
+
+// Root returns the place of the window's root, for tests and tools that
+// walk the tree of elements.
+func (w *Window) Root() *Ctx { return w.top }
+
 // Env returns the environment. Changes take effect at the next frame;
 // call Invalidate after them.
 func (w *Window) Env() *Env { return w.env }
@@ -244,13 +265,9 @@ func (w *Window) Event(e Event) {
 				from = m.kids[1]
 			}
 		}
-		if from == nil && len(w.top.kids) > 0 {
-			// Window-wide shortcuts: from the end of the chain of only
-			// children at the root (themes, providers) up.
-			from = w.top
-			for len(from.kids) == 1 {
-				from = from.kids[0]
-			}
+		if from == nil && w.rootShortcuts(e) {
+			w.needBuild = true
+			return
 		}
 		if from != nil && w.bubble(from, func(*Ctx) Event { return e }) != nil {
 			w.needBuild = true

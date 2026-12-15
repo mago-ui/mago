@@ -17,11 +17,11 @@ type Shortcut struct {
 }
 
 // Shortcuts runs Do of a shortcut whose keys are pressed while the focus
-// is in Child. With nothing focused, keys go up from the end of the
-// chain of only children at the window's root (themes, providers,
-// boxes), so a Shortcuts there works anywhere in the window: the place
-// for application-wide shortcuts. Keys an element inside takes (typing
-// into a field) do not reach it.
+// is in Child. With nothing focused, a key goes to the Shortcuts along
+// the chain of only children at the window's root (themes, providers,
+// boxes) and to no other element, so a Shortcuts there works anywhere in
+// the window: the place for application-wide shortcuts. Keys an element
+// inside takes (typing into a field) do not reach it.
 type Shortcuts struct {
 	Keys  []Shortcut
 	Child Node

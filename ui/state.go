@@ -7,6 +7,7 @@ var updates struct {
 	mu      sync.Mutex
 	fns     []func()
 	pending bool
+	frame   bool // a frame without a build (Redraw)
 	wake    chan struct{}
 }
 
@@ -28,14 +29,28 @@ func Update(f func()) {
 	}
 }
 
-// Updates delivers a value after Update was called; the app's event loop
+// Redraw asks every window for a frame, laid out and painted but not
+// built: for content that changes outside the tree of nodes, such as a
+// Framebuffer a remote session draws into. It is safe to call from any
+// goroutine.
+func Redraw() {
+	updates.mu.Lock()
+	updates.frame = true
+	updates.mu.Unlock()
+	select {
+	case updates.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Updates delivers a value after Update or Redraw was called; the app's event loop
 // waits on it to start a frame.
 func Updates() <-chan struct{} { return updates.wake }
 
 func pendingUpdates() bool {
 	updates.mu.Lock()
 	defer updates.mu.Unlock()
-	return updates.pending
+	return updates.pending || updates.frame
 }
 
 // runUpdates runs the queued functions and reports whether there were
@@ -43,7 +58,7 @@ func pendingUpdates() bool {
 func runUpdates() bool {
 	updates.mu.Lock()
 	fns, pending := updates.fns, updates.pending
-	updates.fns, updates.pending = nil, false
+	updates.fns, updates.pending, updates.frame = nil, false, false
 	updates.mu.Unlock()
 	for _, f := range fns {
 		f()
