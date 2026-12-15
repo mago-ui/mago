@@ -47,10 +47,11 @@ type searchList struct {
 	flat bool
 }
 
-const searchRowHeight = 56
+// searchRowHeight is the height of a search list's rows.
+func searchRowHeight(t *theme.Theme) float32 { return dense(t, 56) }
 
 func (l searchList) node() ui.Node {
-	return ui.Describe(ui.Semantics{Label: l.label}, ui.List{Count: len(l.rows), ItemHeight: searchRowHeight,
+	return ui.Describe(ui.Semantics{Label: l.label}, ui.List{Count: len(l.rows), ItemHeight: searchRowHeight(l.t),
 		Scroller: l.scroller, BarColor: l.t.Colors.OnSurfaceVariant.WithAlpha(0.4),
 		Item: func(i int) ui.Node { return searchRowNode{l: l, i: i} }})
 }
@@ -127,7 +128,7 @@ func (e *searchRowElem) Update(cx *ui.Ctx, n ui.Node) {
 	if e.n.l.flat {
 		pad = ui.Insets{Left: 16, Right: 24}
 	}
-	cx.SetChildren(ui.Box{Width: ui.Inf, Height: searchRowHeight, Padding: pad, Align: ui.CenterStart, Child: row})
+	cx.SetChildren(ui.Box{Width: ui.Inf, Height: searchRowHeight(t), Padding: pad, Align: ui.CenterStart, Child: row})
 	cx.Redraw()
 }
 
@@ -308,7 +309,8 @@ func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 	if p.Note == "" {
 		rest -= 44
 	}
-	h := min(float32(max(len(rows), 1))*searchRowHeight, 6.5*searchRowHeight, max(cx.WindowSize().H-48-rest, 2*searchRowHeight))
+	rh := searchRowHeight(t)
+	h := min(float32(max(len(rows), 1))*rh, 6.5*rh, max(cx.WindowSize().H-48-rest, 2*rh))
 	var body ui.Node = ui.Box{Height: h, Child: list.node()}
 	if len(rows) == 0 {
 		body = ui.Box{Width: ui.Inf, Height: h, Align: ui.Center,

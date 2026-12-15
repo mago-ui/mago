@@ -191,7 +191,7 @@ func TestButtonClicks(t *testing.T) {
 	if b == nil {
 		t.Fatalf("no button in\n%s", tree)
 	}
-	if b.Bounds.H() != 40 {
+	if b.Bounds.H() != 48 { // a 40 dp button in its 48 dp touch target
 		t.Errorf("button height %g", b.Bounds.H())
 	}
 	w.click(center(b))

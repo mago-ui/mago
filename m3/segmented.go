@@ -36,6 +36,7 @@ func (SegmentedButton[T]) NewElement() ui.Element { return &segmentedElem[T]{} }
 type segmentedElem[T comparable] struct {
 	n   SegmentedButton[T]
 	rtl bool
+	h   float32 // the segments' height at the theme's density
 }
 
 func (e *segmentedElem[T]) Update(cx *ui.Ctx, n ui.Node) {
@@ -43,6 +44,7 @@ func (e *segmentedElem[T]) Update(cx *ui.Ctx, n ui.Node) {
 	e.rtl = ui.LocaleOf(cx).RTL
 	t := theme.Of(cx)
 	c := &t.Colors
+	e.h = dense(t, 40)
 	last := len(e.n.Segments) - 1
 	kids := make([]ui.Node, len(e.n.Segments))
 	for i, sg := range e.n.Segments {
@@ -94,7 +96,7 @@ func (e *segmentedElem[T]) Update(cx *ui.Ctx, n ui.Node) {
 		kids[i] = ui.Describe(sem, ui.Clickable{OnClick: click, Disabled: dis, Content: func(s ui.Interaction) ui.Node {
 			return surface{corners: corners, color: bg, outline: outline, width: 1, content: fg, state: s,
 				opacity: t.State, focus: c.Secondary, disabled: dis, level: -1,
-				child: ui.Box{Height: 40, MinWidth: 48, Padding: ui.Symmetric(12, 0), Align: ui.Center, Child: r}}
+				child: ui.Box{Height: dense(t, 40), MinWidth: 48, Padding: ui.Symmetric(12, 0), Align: ui.Center, Child: r}}
 		}})
 	}
 	cx.SetChildren(kids...)
@@ -108,22 +110,23 @@ func (e *segmentedElem[T]) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 		return c.Min
 	}
 	var w float32
+	h := e.h
 	for i := range n {
-		w = max(w, cx.Child(i).Layout(ui.Loose(ui.Size{W: ui.Inf, H: 40})).W)
+		w = max(w, cx.Child(i).Layout(ui.Loose(ui.Size{W: ui.Inf, H: h})).W)
 	}
 	if c.Max.W < ui.Inf {
 		w = min(w, (c.Max.W+float32(n-1))/float32(n))
 	}
 	for i := range n {
 		k := cx.Child(i)
-		k.Layout(ui.Tight(ui.Size{W: w, H: 40}))
+		k.Layout(ui.Tight(ui.Size{W: w, H: h}))
 		j := i
 		if e.rtl {
 			j = n - 1 - i
 		}
 		k.Place(paint.Pt(float32(j)*(w-1), 0))
 	}
-	return c.Constrain(ui.Size{W: float32(n)*(w-1) + 1, H: 40})
+	return c.Constrain(ui.Size{W: float32(n)*(w-1) + 1, H: h})
 }
 
 func (e *segmentedElem[T]) Paint(cx *ui.Ctx, l *paint.List) { cx.PaintChildren(l) }
@@ -199,7 +202,7 @@ func (e *stepperElem) Update(cx *ui.Ctx, n ui.Node) {
 		sem.Range = ui.Range{Min: e.n.Min, Max: e.n.Max, Now: e.n.Value}
 	}
 	hadFocus := cx.FocusWithin()
-	cx.SetChildren(ui.Describe(sem, ui.Box{Height: 40, Radius: 20, BorderWidth: 1, BorderColor: border, Child: row}))
+	cx.SetChildren(ui.Describe(sem, ui.Box{Height: dense(t, 40), Radius: dense(t, 40) / 2, BorderWidth: 1, BorderColor: border, Child: row}))
 	// A button disabled at a bound loses the focus: pass it to the other.
 	if hadFocus && !cx.FocusWithin() {
 		cx.FocusFirst()

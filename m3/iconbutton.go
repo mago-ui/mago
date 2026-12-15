@@ -87,9 +87,9 @@ func (b IconButton) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		}
 	}
 	return ui.Describe(sem, ui.Clickable{OnClick: b.OnClick, Disabled: b.Disabled, Content: func(s ui.Interaction) ui.Node {
-		return surface{radius: 20, color: container, outline: outline, width: 1, level: -1,
+		return withTarget(t, true, surface{radius: dense(t, 40) / 2, color: container, outline: outline, width: 1, level: -1,
 			content: icon, state: s, opacity: t.State, focus: c.Secondary, disabled: b.Disabled,
-			child: ui.Box{Width: 40, Height: 40, Align: ui.Center, Child: glyph}}
+			child: ui.Box{Width: dense(t, 40), Height: dense(t, 40), Align: ui.Center, Child: glyph}})
 	}})
 }
 

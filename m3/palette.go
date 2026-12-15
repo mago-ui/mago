@@ -198,14 +198,15 @@ func (e *paletteElem) Update(cx *ui.Ctx, n ui.Node) {
 		t: t, flat: true, onChoose: func(i int) { run(i, false) }}
 	// The header is 56 dp docked, 72 full screen.
 	headH := float32(56)
-	listH := min(float32(max(len(rows), 1))*searchRowHeight, 8*searchRowHeight)
+	rh := searchRowHeight(t)
+	listH := min(float32(max(len(rows), 1))*rh, 8*rh)
 	if compact {
 		headH = 72
 		listH = max(ws.H-headH-1, 0)
 	}
 	var results ui.Node = ui.Box{Height: listH, Child: list.node()}
 	if len(rows) == 0 {
-		results = ui.Box{Width: ui.Inf, Height: min(listH, 2*searchRowHeight), Align: ui.Center,
+		results = ui.Box{Width: ui.Inf, Height: min(listH, 2*rh), Align: ui.Center,
 			Child: Text{Text: orText(p.EmptyText, "Ничего не найдено"), Style: BodyMedium, Color: c.OnSurfaceVariant}}
 	}
 	col := ui.Column(ui.Box{Height: headH, Padding: ui.Insets{Left: 4, Right: 4}, Align: ui.CenterStart, Child: header},

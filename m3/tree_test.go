@@ -85,7 +85,7 @@ func TestTree(t *testing.T) {
 		}
 	}
 	a2 := tree.Find(ui.RoleTreeItem, "A2")
-	if a2.Bounds.H() != 40 || a2.Bounds.Y0 != 80 {
+	if a2.Bounds.H() != 48 || a2.Bounds.Y0 != 96 { // 48 dp rows at density 0
 		t.Errorf("row A2 at %v", a2.Bounds)
 	}
 	// A click on the arrow opens; on the row it selects.

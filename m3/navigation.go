@@ -336,7 +336,7 @@ func (d NavigationDrawer) body(t *theme.Theme, bg paint.Color, w float32, also f
 		sem := ui.Semantics{Role: ui.RoleTab, Label: it.Label, Selected: sel, Disabled: it.Disabled, Description: it.Badge.label()}
 		kids = append(kids, ui.Describe(sem, ui.Clickable{OnClick: click, Disabled: it.Disabled, Content: func(s ui.Interaction) ui.Node {
 			return surface{radius: 28, color: bgc, content: c.OnSurface, state: s, opacity: t.State, focus: c.Secondary,
-				disabled: it.Disabled, child: ui.Box{Width: ui.Inf, Height: 56, Padding: ui.Insets{Left: 16, Right: 24},
+				disabled: it.Disabled, child: ui.Box{Width: ui.Inf, Height: dense(t, 56), Padding: ui.Insets{Left: 16, Right: 24},
 					Align: ui.CenterStart, Child: r}}
 		}}))
 	}

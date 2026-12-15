@@ -51,7 +51,7 @@ func listRow(t *theme.Theme, s ui.Interaction, r rowSpec) ui.Node {
 	case r.overline != "" || r.sup != "":
 		h = 72
 	}
-	box := ui.Box{Width: ui.Inf, MinHeight: h, Padding: ui.Insets{Left: 16, Right: 24, Top: 8, Bottom: 8},
+	box := ui.Box{Width: ui.Inf, MinHeight: dense(t, h), Padding: ui.Insets{Left: 16, Right: 24, Top: 8, Bottom: 8},
 		Align: ui.CenterStart, Child: row}
 	if !r.clickable {
 		return box

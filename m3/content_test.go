@@ -117,7 +117,7 @@ func TestChips(t *testing.T) {
 	}), 400, 300, false)
 	tree := w.Semantics()
 	a := tree.Find(ui.RoleButton, "Терминал")
-	if a == nil || a.Bounds.H() != 32 {
+	if a == nil || a.Bounds.H() != 48 { // a 32 dp chip in its 48 dp touch target
 		t.Fatalf("assist chip in\n%s", tree)
 	}
 	// The set wraps in its 200 px.

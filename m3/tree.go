@@ -83,10 +83,9 @@ type Tree[K comparable] struct {
 func (Tree[K]) NewElement() ui.Element { return &treeElem[K]{} }
 
 const (
-	treeRowHeight = 40
-	treeIndent    = 20
-	treePad       = 8 // before the first level
-	treeArrow     = 24
+	treeIndent = 20
+	treePad    = 8 // before the first level
+	treeArrow  = 24
 )
 
 type treeRow[K comparable] struct {
@@ -98,6 +97,7 @@ type treeRow[K comparable] struct {
 }
 
 type treeElem[K comparable] struct {
+	rowH     float32 // the row height at the theme's density: 48 dp at 0
 	n        Tree[K]
 	cx       *ui.Ctx
 	t        *theme.Theme
@@ -126,6 +126,7 @@ type treeElem[K comparable] struct {
 func (e *treeElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 	e.n, e.cx = n.(Tree[K]), cx
 	e.t = theme.Of(cx)
+	e.rowH = dense(e.t, 48)
 	e.rtl = ui.LocaleOf(cx).RTL
 	if e.painted == nil {
 		e.painted = map[int]*ui.Ctx{}
@@ -133,7 +134,7 @@ func (e *treeElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 	}
 	e.flatten()
 	ring := cx.FocusVisible()
-	cx.SetChildren(ui.List{Count: len(e.rows), ItemHeight: treeRowHeight, Scroller: &e.scroller,
+	cx.SetChildren(ui.List{Count: len(e.rows), ItemHeight: e.rowH, Scroller: &e.scroller,
 		BarColor: e.t.Colors.OnSurfaceVariant.WithAlpha(0.4),
 		Key:      func(i int) any { return e.rows[i].key },
 		Item: func(i int) ui.Node {
@@ -283,7 +284,7 @@ func (e *treeElem[K]) key(ev ui.KeyEvent) bool {
 	case key.End:
 		e.selectRow(len(e.rows) - 1)
 	case key.PageDown, key.PageUp:
-		page := max(int(e.cx.Size().H/treeRowHeight)-1, 1)
+		page := max(int(e.cx.Size().H/e.rowH)-1, 1)
 		if ev.Key == key.PageUp {
 			page = -page
 		}
@@ -519,7 +520,7 @@ func (e *treeRowElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 8, ui.CrossCenter
 	lead := e.lead() + treeArrow + 4
-	cx.SetChildren(ui.Box{Width: ui.Inf, Height: treeRowHeight, Align: ui.CenterStart,
+	cx.SetChildren(ui.Box{Width: ui.Inf, Height: tr.rowH, Align: ui.CenterStart,
 		Padding: ui.Insets{Left: lead, Right: 12}, Child: row})
 	cx.Redraw()
 }

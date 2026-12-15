@@ -16,13 +16,13 @@ import (
 // is the Clickable, so a click on the label toggles too.
 func control(t *theme.Theme, s ui.Interaction, layer paint.Color, disabled bool, mark ui.Node, label string) ui.Node {
 	s.PressPos = paint.Pt(20, 20) // selection controls ripple from the center
-	target := ui.Box{Width: 48, Height: 48, Align: ui.Center, Child: surface{radius: 20, content: layer, state: s,
+	box := ui.Box{Width: target(t), Height: target(t), Align: ui.Center, Child: surface{radius: 20, content: layer, state: s,
 		opacity: t.State, focus: t.Colors.Secondary, disabled: disabled,
 		child: ui.Box{Width: 40, Height: 40, Align: ui.Center, Child: mark}}}
 	if label == "" {
-		return target
+		return box
 	}
-	row := ui.Row(target, Text{Text: label, Style: BodyLarge, Color: enabledColor(t, t.Colors.OnSurface, disabled)})
+	row := ui.Row(box, Text{Text: label, Style: BodyLarge, Color: enabledColor(t, t.Colors.OnSurface, disabled)})
 	row.Cross = ui.CrossCenter
 	return row
 }

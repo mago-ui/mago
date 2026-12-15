@@ -29,6 +29,8 @@ type Theme struct {
 	State     StateLayers
 	Motion    Motion
 	Dark      bool
+	// Density is the density scale, 0 to -3 (Options.Density).
+	Density int
 }
 
 // Options choose a theme.
@@ -42,6 +44,10 @@ type Options struct {
 	Contrast float64
 	// Font is the family of all text; empty uses the system UI font.
 	Font string
+	// Density is M3's density scale, 0 to -3: each step takes 4 dp off
+	// the height of controls and of their touch targets, for desktops
+	// used with a mouse. 0 keeps the 48 dp targets touch needs.
+	Density int
 }
 
 // Baseline is the seed of the M3 baseline scheme.
@@ -64,6 +70,7 @@ func newTheme(o Options) *Theme {
 		State:     DefaultStateLayers,
 		Motion:    DefaultMotion,
 		Dark:      o.Dark,
+		Density:   min(max(o.Density, -3), 0),
 	}
 }
 

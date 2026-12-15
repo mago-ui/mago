@@ -57,7 +57,7 @@ func menu(t *theme.Theme, items []menuItem) ui.Node {
 				r := ui.Row(row...)
 				r.Gap, r.Cross = 12, ui.CrossCenter
 				return surface{color: bg, content: c.OnSurface, state: s, opacity: t.State, disabled: it.disable,
-					child: ui.Box{Width: ui.Inf, Height: 48, Padding: ui.Symmetric(12, 0), Align: ui.CenterStart, Child: r}}
+					child: ui.Box{Width: ui.Inf, Height: dense(t, 48), Padding: ui.Symmetric(12, 0), Align: ui.CenterStart, Child: r}}
 			}}))
 	}
 	return menuList{items: kids, focus: focus, t: t}

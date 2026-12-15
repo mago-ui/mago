@@ -43,9 +43,9 @@ func (b Tabs) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	for _, tab := range b.Tabs {
 		withIcons = withIcons || !tab.Icon.IsZero() && !b.Secondary
 	}
-	h := float32(48)
+	h := dense(t, 48)
 	if withIcons {
-		h = 64
+		h = dense(t, 64)
 	}
 	fonts := cx.Env().Fonts
 	kids := make([]ui.Node, len(b.Tabs))

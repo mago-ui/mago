@@ -75,8 +75,9 @@ func (b Button) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 8, ui.CrossCenter
 	return ui.Clickable{OnClick: b.OnClick, Disabled: b.Disabled, Content: func(s ui.Interaction) ui.Node {
-		return surface{radius: 20, color: container, outline: outline, width: 1, level: level,
+		h := dense(t, 40)
+		return withTarget(t, false, surface{radius: h / 2, color: container, outline: outline, width: 1, level: level,
 			content: label, state: s, opacity: t.State, shadow: c.Shadow, focus: c.Secondary, disabled: b.Disabled,
-			child: ui.Box{Height: 40, MinWidth: 48, Padding: ui.Insets{Left: left, Right: right}, Align: ui.Center, Child: row}}
+			child: ui.Box{Height: h, MinWidth: 48, Padding: ui.Insets{Left: left, Right: right}, Align: ui.Center, Child: row}})
 	}}
 }

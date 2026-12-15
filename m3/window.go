@@ -88,7 +88,7 @@ func (e *titleBarElem) Update(cx *ui.Ctx, n ui.Node) {
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 4, ui.CrossCenter
 	cx.SetChildren(ui.Describe(ui.Semantics{Role: ui.RoleGroup, Label: b.Title},
-		ui.Box{Width: ui.Inf, Height: 64, Color: b.Color, Padding: ui.Symmetric(8, 0), Align: ui.CenterStart, Child: row}))
+		ui.Box{Width: ui.Inf, Height: dense(t, 64), Color: b.Color, Padding: ui.Symmetric(8, 0), Align: ui.CenterStart, Child: row}))
 }
 
 // Event moves the window when a press on the bar's empty space drags,
@@ -132,7 +132,7 @@ func windowButtons(t *theme.Theme, f ui.WindowFrame, maximized bool) ui.Node {
 	c := &t.Colors
 	button := func(ic icons.Icon, label string, click func()) ui.Node {
 		return ui.Describe(ui.Semantics{Label: label}, ui.Clickable{OnClick: click, Content: func(s ui.Interaction) ui.Node {
-			return ui.Box{Width: 32, Height: 32, Align: ui.Center, Child: surface{radius: 12, color: c.SurfaceContainerHighest,
+			return ui.Box{Width: target(t), Height: target(t), Align: ui.Center, Child: surface{radius: 12, color: c.SurfaceContainerHighest,
 				content: c.OnSurface, state: s, opacity: t.State, focus: c.Secondary,
 				child: ui.Box{Width: 24, Height: 24, Align: ui.Center, Child: Icon{Icon: ic, Size: 16, Color: c.OnSurfaceVariant}}}}
 		}})

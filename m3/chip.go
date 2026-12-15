@@ -69,7 +69,7 @@ func chipBody(t *theme.Theme, s ui.Interaction, sp chipSpec) ui.Node {
 	row.Gap, row.Cross = 8, ui.CrossCenter
 	return surface{radius: t.Shape.Small, corners: sp.corners, color: sp.container, outline: sp.outline, width: 1,
 		level: sp.level, shadow: t.Colors.Shadow, content: sp.fg, state: s, opacity: t.State, focus: t.Colors.Secondary,
-		disabled: sp.disabled, child: ui.Box{Height: 32, MinWidth: sp.minWide, Padding: ui.Insets{Left: left, Right: right}, Align: ui.Center, Child: row}}
+		disabled: sp.disabled, child: ui.Box{Height: dense(t, 32), MinWidth: sp.minWide, Padding: ui.Insets{Left: left, Right: right}, Align: ui.Center, Child: row}}
 }
 
 // AssistChip is the M3 assist chip: a smart shortcut to an action about
@@ -91,7 +91,7 @@ func (a AssistChip) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	sp := chipColors(t, a.Elevated, a.Disabled, t.Colors.OnSurface, t.Colors.Primary)
 	sp.label, sp.lead = a.Label, a.Icon
 	return ui.Clickable{OnClick: a.OnClick, Disabled: a.Disabled, Content: func(s ui.Interaction) ui.Node {
-		return chipBody(t, s, sp)
+		return withTarget(t, false, chipBody(t, s, sp))
 	}}
 }
 
@@ -112,7 +112,7 @@ func (a SuggestionChip) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	sp := chipColors(t, a.Elevated, a.Disabled, t.Colors.OnSurfaceVariant, t.Colors.Primary)
 	sp.label, sp.lead = a.Label, a.Icon
 	return ui.Clickable{OnClick: a.OnClick, Disabled: a.Disabled, Content: func(s ui.Interaction) ui.Node {
-		return chipBody(t, s, sp)
+		return withTarget(t, false, chipBody(t, s, sp))
 	}}
 }
 
@@ -154,7 +154,7 @@ func (f FilterChip) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		click = func() { f.OnChange(!f.Selected) }
 	}
 	return ui.Describe(sem, ui.Clickable{OnClick: click, Disabled: f.Disabled, Content: func(s ui.Interaction) ui.Node {
-		return chipBody(t, s, sp)
+		return withTarget(t, false, chipBody(t, s, sp))
 	}})
 }
 

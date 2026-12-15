@@ -42,7 +42,6 @@ type sliderElem struct {
 }
 
 const (
-	sliderHeight = 44
 	sliderHandle = 20
 	sliderTrack  = 4
 	// The track ends this far in, so the handle stays inside at the
@@ -71,7 +70,7 @@ func (e *sliderElem) Layout(_ *ui.Ctx, c ui.Constraints) ui.Size {
 	if w >= ui.Inf {
 		w = 240
 	}
-	return c.Constrain(ui.Size{W: w, H: sliderHeight})
+	return c.Constrain(ui.Size{W: w, H: target(e.t)})
 }
 
 // bounds returns the range, 0..1 when Max is not above Min.
