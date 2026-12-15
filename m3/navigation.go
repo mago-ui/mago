@@ -275,6 +275,7 @@ type DrawerItem struct {
 // over the window. The arrows move between the destinations.
 type NavigationDrawer struct {
 	Title    string
+	Label    string // names it for screen readers; Title by default
 	Items    []DrawerItem
 	Selected int
 	OnSelect func(int)
@@ -284,12 +285,12 @@ type NavigationDrawer struct {
 func (NavigationDrawer) NewElement() ui.Element { return newComposite() }
 
 func (d NavigationDrawer) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
-	return d.body(t, 0, nil)
+	return d.body(t, 0, 360, nil)
 }
 
-// body builds the drawer on bg (zero for none), calling also after a
-// selection (to close a modal drawer).
-func (d NavigationDrawer) body(t *theme.Theme, bg paint.Color, also func()) ui.Node {
+// body builds the drawer w wide on bg (zero for none), calling also
+// after a selection (to close a modal drawer).
+func (d NavigationDrawer) body(t *theme.Theme, bg paint.Color, w float32, also func()) ui.Node {
 	c := &t.Colors
 	var kids []ui.Node
 	if d.Title != "" {
@@ -341,8 +342,8 @@ func (d NavigationDrawer) body(t *theme.Theme, bg paint.Color, also func()) ui.N
 	}
 	col := ui.Column(kids...)
 	col.Cross = ui.Stretch
-	return group{sem: ui.Semantics{Role: ui.RoleTabList, Label: d.Title},
-		child: ui.Box{Width: 360, Color: bg, Padding: ui.All(12), Child: roving{child: col, vertical: true}}}
+	return group{sem: ui.Semantics{Role: ui.RoleTabList, Label: orText(d.Label, d.Title)},
+		child: ui.Box{Width: w, Color: bg, Padding: ui.All(12), Child: roving{child: col, vertical: true}}}
 }
 
 // ModalDrawer puts a NavigationDrawer over the window from its start
@@ -366,7 +367,7 @@ func (m ModalDrawer) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	}
 	ws := cx.WindowSize()
 	body := surface{corners: radii, color: c.SurfaceContainerLow, level: 1, shadow: c.Shadow,
-		child: ui.Box{Height: ws.H, Child: m.Drawer.body(t, 0, m.OnDismiss)}}
+		child: ui.Box{Height: ws.H, Child: m.Drawer.body(t, 0, 360, m.OnDismiss)}}
 	return ui.Popup{Open: m.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), OnDismiss: m.OnDismiss,
 		Place: func(win, s ui.Size, _ paint.Rect) paint.Point {
 			if rtl {

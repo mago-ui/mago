@@ -237,7 +237,8 @@ func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 	p := n.(PickerDialog[K])
 	t := theme.Of(cx)
 	c := &t.Colors
-	if p.Open && !e.wasOpen {
+	opening := p.Open && !e.wasOpen
+	if opening {
 		e.query, e.active, e.has = "", p.Selected, true
 	}
 	e.wasOpen = p.Open
@@ -266,6 +267,9 @@ func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 	e.has = active >= 0
 	if e.has {
 		e.active = keys[active]
+		if opening {
+			e.scroller.Reveal(active) // the current choice in view
+		}
 	}
 	setActive := func(i int) {
 		e.active, e.has = keys[i], true
@@ -279,15 +283,18 @@ func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 		}
 	}
 	list := searchList{rows: rows, active: active, onActive: setActive, scroller: &e.scroller, label: p.Title, t: t,
-		onChoose: func(i int) { setActive(i); pick() }}
+		flat: true, onChoose: func(i int) { setActive(i); pick() }}
 
-	header := ui.Row(
-		Button{Kind: Tonal, Label: orText(p.CancelLabel, "Отмена"), OnClick: p.OnDismiss},
-		ui.Expanded(ui.Box{Align: ui.Center, Child: Text{Text: p.Title, Style: TitleSmall, MaxLines: 1}}),
-		Button{Label: orText(p.ConfirmLabel, "Выбрать"), OnClick: pick, Disabled: !e.has},
+	// An M3 dialog: the headline, the content between dividers when it
+	// scrolls, text buttons at the bottom end.
+	headline := ui.Describe(ui.Semantics{Role: ui.RoleHeading}, Text{Text: p.Title, Style: HeadlineSmall, Color: c.OnSurface})
+	actions := ui.Row(
+		Button{Kind: TextButton, Label: orText(p.CancelLabel, "Отмена"), OnClick: p.OnDismiss},
+		Button{Kind: TextButton, Label: orText(p.ConfirmLabel, "Выбрать"), OnClick: pick, Disabled: !e.has},
 	)
-	header.Cross, header.Gap = ui.CrossCenter, 8
-	search := autofocus{child: SearchField{Value: &e.query, Placeholder: p.Placeholder, Width: ui.Inf,
+	actions.Gap, actions.Main = 8, ui.MainEnd
+	search := autofocus{child: TextField{Kind: OutlinedField, Value: &e.query, Placeholder: p.Placeholder,
+		Leading: icons.Search, Width: ui.Inf,
 		OnChange: func(string) { e.scroller.Reveal(0) },
 		OnKey: func(k ui.KeyEvent) bool {
 			if k.Has(0) && (k.Key == key.Enter || k.Key == key.NumpadEnter) {
@@ -296,28 +303,35 @@ func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 			}
 			return searchKeys(k, rows, active, setActive)
 		}}}
-	h := min(float32(max(len(rows), 1))*searchRowHeight, 6.5*searchRowHeight)
+	// The list takes what the window leaves: up to six and a half rows.
+	rest := float32(300) // the headline, the field, the note and the actions
+	if p.Note == "" {
+		rest -= 44
+	}
+	h := min(float32(max(len(rows), 1))*searchRowHeight, 6.5*searchRowHeight, max(cx.WindowSize().H-48-rest, 2*searchRowHeight))
 	var body ui.Node = ui.Box{Height: h, Child: list.node()}
 	if len(rows) == 0 {
 		body = ui.Box{Width: ui.Inf, Height: h, Align: ui.Center,
 			Child: Text{Text: orText(p.EmptyText, "Ничего не найдено"), Style: BodyMedium, Color: c.OnSurfaceVariant}}
 	}
 	kids := []ui.Node{
-		ui.Pad(ui.Insets{Left: 8, Right: 8, Top: 8}, header),
-		ui.Pad(ui.Symmetric(12, 8), search),
+		ui.Pad(ui.Insets{Left: 24, Right: 24, Top: 24, Bottom: 16}, headline),
+		ui.Pad(ui.Insets{Left: 24, Right: 24, Bottom: 16}, search),
+		Divider{},
 		body,
+		Divider{},
 	}
 	if p.Note != "" {
-		kids = append(kids, Divider{}, ui.Pad(ui.Symmetric(24, 12),
-			Text{Text: p.Note, Style: BodySmall, Color: c.OnSurfaceVariant}))
+		kids = append(kids, ui.Pad(ui.Insets{Left: 24, Right: 24, Top: 16},
+			Text{Text: p.Note, Style: BodyMedium, Color: c.OnSurfaceVariant}))
 	}
+	kids = append(kids, ui.Box{Width: ui.Inf, Padding: ui.Insets{Left: 24, Right: 24, Top: 24, Bottom: 24}, Child: actions})
 	col := ui.Column(kids...)
 	col.Cross = ui.Stretch
-	content := appear{dur: 150 * time.Millisecond, child: widthLimit{max: 480, margin: 48,
+	content := appear{dur: 150 * time.Millisecond, child: widthLimit{max: 560, margin: 48,
 		child: group{sem: ui.Semantics{Role: ui.RoleDialog, Label: p.Title},
-			// Lighter than the search field on it.
-			child: surface{radius: t.Shape.Large, color: c.SurfaceContainerLow, level: 3, shadow: c.Shadow,
-				child: ui.Box{Width: 480, Padding: ui.Insets{Bottom: 8}, Child: col}}}}}
+			child: surface{radius: t.Shape.ExtraLarge, color: c.SurfaceContainerHigh, level: 3, shadow: c.Shadow,
+				child: ui.Box{Width: 480, Child: col}}}}}
 	cx.SetChildren(ui.Popup{Open: p.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center,
 		OnDismiss: p.OnDismiss, Content: content})
 }

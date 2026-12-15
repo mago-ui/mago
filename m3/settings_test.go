@@ -40,7 +40,7 @@ func TestSettingsDialog(t *testing.T) {
 	w := newWin(t, themed(func() ui.Node { return a.dialog() }), 900, 700, false)
 	w.frame()
 	d := w.find(ui.RoleDialog, "Параметры")
-	if d == nil || d.Bounds.W() != 680 || d.Bounds.H() != 636 {
+	if d == nil || d.Bounds.W() != 840 || d.Bounds.H() != 636 {
 		t.Fatalf("dialog %v\n%s", d, w.Semantics())
 	}
 	s := w.Semantics().String()

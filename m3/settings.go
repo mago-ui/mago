@@ -84,19 +84,25 @@ func (e *settingsElem) Update(cx *ui.Ctx, n ui.Node) {
 	searchLabel := orText(d.SearchLabel, "Найти параметр")
 	toggleSearch := func() { e.searching, e.query = !e.searching, "" }
 
-	// The header: search, the title or the search field, close.
-	var middle ui.Node = Text{Text: d.Title, Style: TitleSmall, MaxLines: 1}
+	ws := cx.WindowSize()
+	compact := ClassOf(ws.W) == Compact
+
+	// The header, as M3's full-screen dialogs have it: close at the
+	// start, the title (or the search field), search at the end.
+	var middle ui.Node = ui.Describe(ui.Semantics{Role: ui.RoleHeading},
+		Text{Text: d.Title, Style: TitleLarge, Color: c.OnSurface, MaxLines: 1})
 	if e.searching {
-		middle = autofocus{child: SearchField{Value: &e.query, Placeholder: searchLabel, Width: ui.Inf}}
+		middle = autofocus{child: TextField{Kind: OutlinedField, Value: &e.query, Placeholder: searchLabel,
+			Leading: icons.Search, Width: ui.Inf}}
 	}
 	header := ui.Row(
+		IconButton{Icon: icons.Close, Label: orText(d.CloseLabel, "Закрыть"), OnClick: d.OnDismiss},
+		ui.Expanded(ui.Pad(ui.Insets{Left: 8, Right: 8}, middle)),
 		IconButton{Icon: icons.Search, Label: searchLabel, Toggle: true, Selected: e.searching, OnClick: toggleSearch},
-		ui.Expanded(ui.Box{Align: ui.Center, Child: middle}),
-		IconButton{Kind: TonalIcon, Icon: icons.Close, Label: orText(d.CloseLabel, "Закрыть"), OnClick: d.OnDismiss},
 	)
-	header.Cross, header.Gap = ui.CrossCenter, 8
+	header.Cross, header.Gap = ui.CrossCenter, 4
 
-	// The body: the page's groups, or what the search found.
+	// The detail: the page's groups, or what the search found.
 	var groups []ui.Node
 	var scrollKey any = page
 	if e.searching && e.query != "" {
@@ -119,31 +125,48 @@ func (e *settingsElem) Update(cx *ui.Ctx, n ui.Node) {
 			groups = append(groups, settingsGroup(t, g))
 		}
 	}
-	var body ui.Node
+	var detail ui.Node
 	if len(groups) == 0 && e.searching && e.query != "" {
-		body = EmptyState{Icon: icons.Search, Title: orText(d.EmptyText, "Ничего не найдено")}
+		detail = EmptyState{Icon: icons.Search, Title: orText(d.EmptyText, "Ничего не найдено")}
 	} else {
 		col := ui.Column(groups...)
-		col.Gap, col.Cross = 24, ui.Stretch
-		body = ui.Key(scrollKey, ui.Scroll{Child: ui.Box{Width: ui.Inf, Padding: ui.Symmetric(32, 24), Child: col}})
+		col.Gap, col.Cross = 16, ui.Stretch
+		detail = ui.Key(scrollKey, ui.Scroll{Child: ui.Box{Width: ui.Inf, Padding: ui.Insets{Top: 8, Bottom: 24}, Child: col}})
 	}
 
-	kids := []ui.Node{ui.Box{Height: 56, Padding: ui.Symmetric(8, 0), Child: header}, ui.Expanded(body)}
-	if !e.searching && len(d.Pages) > 1 {
-		var tabs []ui.Node
+	// The pages: a list beside the detail (list-detail), or tabs over it
+	// in a compact window; none while searching.
+	kids := []ui.Node{ui.Box{Width: ui.Inf, Height: 64, Padding: ui.Symmetric(8, 0), Align: ui.CenterStart, Child: header}}
+	switch {
+	case e.searching || len(d.Pages) < 2:
+		kids = append(kids, ui.Expanded(detail))
+	case compact:
+		tabs := make([]Tab, len(d.Pages))
 		for i, p := range d.Pages {
-			tabs = append(tabs, settingsTab(t, p, i == page, func() { setPage(i) }))
+			tabs[i] = Tab{Label: p.Title}
 		}
-		row := ui.Row(tabs...)
-		row.Gap, row.Main = 4, ui.MainCenter
-		kids = append(kids, Divider{}, group{sem: ui.Semantics{Role: ui.RoleTabList, Label: d.Title},
-			child: ui.Box{Width: ui.Inf, Padding: ui.Symmetric(8, 4), Child: row}})
+		kids = append(kids, Tabs{Label: d.Title, Tabs: tabs, Selected: page, OnSelect: setPage, Secondary: true, Scrollable: true},
+			ui.Expanded(detail))
+	default:
+		items := make([]DrawerItem, len(d.Pages))
+		for i, p := range d.Pages {
+			items[i] = DrawerItem{NavItem: NavItem{Label: p.Title, Icon: p.Icon}}
+		}
+		nav := NavigationDrawer{Label: d.Title, Items: items, Selected: page, OnSelect: setPage}
+		row := ui.Row(nav.body(t, 0, 260, nil), ui.Expanded(detail))
+		row.Cross = ui.Stretch
+		kids = append(kids, ui.Expanded(row))
 	}
 	col := ui.Column(kids...)
 	col.Cross = ui.Stretch
 
-	ws := cx.WindowSize()
-	box := ui.Box{Width: min(680, ws.W-48), Height: max(ws.H-64, 320), Child: col}
+	// Full screen in a compact window; a large dialog otherwise.
+	radius := t.Shape.ExtraLarge
+	box := ui.Box{Width: min(840, ws.W-48), Height: max(ws.H-64, 320), Child: col}
+	if compact {
+		radius = 0
+		box = ui.Box{Width: ws.W, Height: ws.H, Child: col}
+	}
 	// The key handler is the content's root: keys reach it even with
 	// nothing focused in the dialog.
 	onKey := func(k ui.KeyEvent) bool {
@@ -154,60 +177,41 @@ func (e *settingsElem) Update(cx *ui.Ctx, n ui.Node) {
 				toggleSearch()
 			}
 			return true
+		case k.Has(0) && k.Key == key.Escape && e.searching && e.query != "":
+			e.query = "" // Escape clears the search, then closes it
+			return true
 		case k.Has(0) && k.Key == key.Escape && e.searching:
-			toggleSearch() // the field cleared the text on the Escape before
+			toggleSearch()
 			return true
 		}
 		return false
 	}
 	content := keyHandler{onKey: onKey, child: appear{dur: 150 * time.Millisecond, child: group{
 		sem:   ui.Semantics{Role: ui.RoleDialog, Label: d.Title},
-		child: surface{radius: t.Shape.ExtraLarge, color: c.SurfaceContainer, level: 3, shadow: c.Shadow, child: box}}}}
+		child: surface{radius: radius, color: c.SurfaceContainerHigh, level: 3, shadow: c.Shadow, child: box}}}}
 	cx.SetChildren(ui.Popup{Open: d.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center,
 		OnDismiss: d.OnDismiss, Content: content})
 }
 
-// settingsGroup draws a group: its title and description over a card
-// of its rows.
+// settingsGroup draws a group as an M3 list section: a subheader in
+// the primary color, an optional description, then its rows.
 func settingsGroup(t *theme.Theme, g SettingsGroup) ui.Node {
 	c := &t.Colors
 	var kids []ui.Node
 	if g.Title != "" {
-		kids = append(kids, Heading(g.Title, TitleSmall))
+		kids = append(kids, ui.Box{Height: 48, Padding: ui.Symmetric(16, 0), Align: ui.Align{X: 0, Y: 1},
+			Child: ui.Describe(ui.Semantics{Role: ui.RoleHeading}, Text{Text: g.Title, Style: TitleSmall, Color: c.Primary})})
 	}
 	if g.Description != "" {
-		kids = append(kids, Text{Text: g.Description, Style: BodyMedium, Color: c.OnSurfaceVariant})
+		kids = append(kids, ui.Pad(ui.Insets{Left: 16, Right: 16, Top: 4, Bottom: 4},
+			Text{Text: g.Description, Style: BodyMedium, Color: c.OnSurfaceVariant}))
 	}
-	var rows []ui.Node
-	for i, r := range g.Rows {
-		if i > 0 {
-			rows = append(rows, Divider{})
-		}
-		rows = append(rows, r.Row)
+	for _, r := range g.Rows {
+		kids = append(kids, r.Row)
 	}
-	card := ui.Column(rows...)
-	card.Cross = ui.Stretch
-	kids = append(kids, ui.Pad(ui.Insets{Top: 4}, surface{radius: t.Shape.Medium, color: c.SurfaceContainerLowest,
-		level: 1, shadow: c.Shadow, child: ui.Box{Width: ui.Inf, Clip: true, Radius: t.Shape.Medium, Child: card}}))
 	col := ui.Column(kids...)
-	col.Gap, col.Cross = 4, ui.Stretch
+	col.Cross = ui.Stretch
 	return col
-}
-
-// settingsTab is a page's tab: its icon over its title.
-func settingsTab(t *theme.Theme, p SettingsPage, selected bool, click func()) ui.Node {
-	c := &t.Colors
-	return ui.Describe(ui.Semantics{Role: ui.RoleTab, Selected: selected}, ui.Clickable{OnClick: click, Content: func(s ui.Interaction) ui.Node {
-		var bg = c.SurfaceContainer
-		fg := c.OnSurfaceVariant
-		if selected {
-			bg, fg = c.SecondaryContainer, c.OnSecondaryContainer
-		}
-		col := ui.Column(Icon{Icon: p.Icon, Size: 18, Color: fg}, Text{Text: p.Title, Style: LabelMedium, Color: fg, MaxLines: 1})
-		col.Gap, col.Cross = 2, ui.CrossCenter
-		return surface{radius: t.Shape.Small, color: bg, content: fg, state: s, opacity: t.State, focus: c.Secondary,
-			child: ui.Box{MinWidth: 96, Padding: ui.Symmetric(12, 6), Align: ui.Center, Child: col}}
-	}})
 }
 
 // keyHandler gives the keys that reach it to onKey.
