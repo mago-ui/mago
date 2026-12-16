@@ -309,3 +309,56 @@ func TestTokensListAndCards(t *testing.T) {
 		t.Errorf("focused outlined card strokes %v", p.strokes)
 	}
 }
+
+func TestTokensProgress(t *testing.T) {
+	rtl := false
+	w, c := tokenWin(t, func() ui.Node {
+		return ui.Provide(ui.Locale{RTL: rtl}, ui.Column(
+			ui.Row(m3.Progress{Value: 0.5}),
+			m3.Progress{Kind: m3.CircularProgress, Value: 0.3},
+		))
+	})
+	l := w.settle()
+	p := paintedOf(l)
+	// linear-progress-indicator track-color surface-container-highest,
+	// active-indicator-color primary; no 2024 secondary-container track.
+	if !has(p.fills, c.SurfaceContainerHighest) || !has(p.fills, c.Primary) || has(p.fills, c.SecondaryContainer) {
+		t.Errorf("linear fills %v", p.fills)
+	}
+	// track-shape and active-indicator-shape corner-none; no stop dot.
+	for i := range l.Len() {
+		op := l.Op(i)
+		if op.Kind == paint.OpRRect && (op.Brush.Color == c.Primary || op.Brush.Color == c.SurfaceContainerHighest) && op.RRect.Radii != (paint.Radii{}) {
+			t.Errorf("rounded linear indicator: %v", op.RRect.Radii)
+		}
+		if op.Kind == paint.OpPath && op.Brush.Color == c.Primary {
+			t.Error("a stop dot on the linear indicator")
+		}
+	}
+	// circular-progress-indicator: the primary arc alone, square ends.
+	strokes := 0
+	for i := range l.Len() {
+		if op := l.Op(i); op.Kind == paint.OpStroke {
+			strokes++
+			if op.Brush.Color != c.Primary || op.Stroke.Cap != paint.ButtCap || op.Stroke.Width != 4 {
+				t.Errorf("circular stroke %v %+v", op.Brush.Color, op.Stroke)
+			}
+		}
+	}
+	if strokes != 1 {
+		t.Errorf("%d strokes in the circular indicator, want the arc alone", strokes)
+	}
+	// Right to left, the arc still shows.
+	rtl = true
+	w.Invalidate()
+	n := 0
+	l = w.settle()
+	for i := range l.Len() {
+		if l.Op(i).Kind == paint.OpStroke {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("RTL: %d arcs", n)
+	}
+}

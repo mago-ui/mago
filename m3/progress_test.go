@@ -73,7 +73,7 @@ func TestProgressRTL(t *testing.T) {
 	if p := pixel(w, 300, 100, 30, 18); !same(p, c.Primary) {
 		t.Errorf("LTR start %v, want primary", p)
 	}
-	if p := pixel(w, 300, 100, 200, 18); !same(p, c.SecondaryContainer) {
+	if p := pixel(w, 300, 100, 200, 18); !same(p, c.SurfaceContainerHighest) {
 		t.Errorf("LTR end %v, want the track", p)
 	}
 	rtl = true

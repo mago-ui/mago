@@ -23,11 +23,12 @@ const (
 // Progress is the M3 progress indicator: how far an operation has come,
 // Value from 0 to 1, or that it is under way when Indeterminate. The
 // linear one takes the width given (240 dp in an unbounded row) and is
-// 4 dp thick; the circular one is Size across (48 dp by default). The
-// active part is drawn in the primary color, the rest of the track in
-// the secondary container color with a gap between; a linear one shows
-// a stop dot at the end. Changes of Value move smoothly. Label names it
-// for screen readers, which hear the percentage.
+// 4 dp thick; the circular one is Size across (48 dp by default). As
+// the M3 2021 tokens have them: the linear one's active part, primary,
+// lies over a track of surface-container-highest, with square ends; the
+// circular one is the primary arc alone, 4 dp thick. Changes of Value
+// move smoothly. Label names it for screen readers, which hear the
+// percentage.
 type Progress struct {
 	Kind          ProgressKind
 	Value         float64
@@ -51,7 +52,6 @@ type progressElem struct {
 
 const (
 	progressThick = 4
-	progressGap   = 4
 	progressMove  = 300 * time.Millisecond
 )
 
@@ -116,31 +116,32 @@ func (e *progressElem) Paint(cx *ui.Ctx, l *paint.List) {
 // span is a part of a track, from a to b, in fractions of it.
 type span struct{ a, b float32 }
 
-// ease runs the emphasized curve over the part of t from delay to
-// delay+length.
-func ease(t, delay, length float64) float32 {
-	return float32(motion.Emphasized.At(min(max((t-delay)/length, 0), 1)))
+// The indeterminate linear indicator of M3 2021 (as Jetpack Compose's
+// Material 3 draws it): two lines cross the track every 1.8 s, each
+// with its head and tail on their own curve and time, in milliseconds.
+var (
+	lineHead1 = lineMove{0, 750, motion.CubicBezier{X1: 0.2, Y1: 0, X2: 0.8, Y2: 1}}
+	lineTail1 = lineMove{333, 850, motion.CubicBezier{X1: 0.4, Y1: 0, X2: 1, Y2: 1}}
+	lineHead2 = lineMove{1000, 567, motion.CubicBezier{X1: 0, Y1: 0, X2: 0.65, Y2: 1}}
+	lineTail2 = lineMove{1267, 533, motion.CubicBezier{X1: 0.1, Y1: 0, X2: 0.45, Y2: 1}}
+)
+
+const lineCycle = 1800 * time.Millisecond
+
+type lineMove struct {
+	delay, length float64 // ms
+	curve         motion.Curve
+}
+
+// at returns how far the move has gone at ms into the cycle.
+func (m lineMove) at(ms float64) float32 {
+	return float32(m.curve.At(min(max((ms-m.delay)/m.length, 0), 1)))
 }
 
 func (e *progressElem) paintLinear(cx *ui.Ctx, l *paint.List, now time.Duration) {
 	c := &e.t.Colors
 	sz := cx.Size()
 	w := sz.W
-	var active []span
-	determinate := !e.n.Indeterminate
-	if determinate {
-		if v := float32(e.shown(now)); v > 0 {
-			active = []span{{0, v}}
-		}
-	} else {
-		// Two bars cross the track every 1.8 s.
-		const cycle = 1800 * time.Millisecond
-		t := float64(now%cycle) / float64(cycle)
-		active = []span{
-			{ease(t, 0.2, 0.5), ease(t, 0, 0.5)},
-			{ease(t, 0.75, 0.25), ease(t, 0.5, 0.45)},
-		}
-	}
 	x := func(f float32) float32 {
 		if e.rtl {
 			return w * (1 - f)
@@ -155,35 +156,19 @@ func (e *progressElem) paintLinear(cx *ui.Ctx, l *paint.List, now time.Duration)
 		if x1-x0 < 0.5 {
 			return
 		}
-		l.FillRRect(paint.RoundRect(paint.Rect{X0: x0, Y0: 0, X1: x1, Y1: sz.H}, sz.H/2), paint.Solid(col))
+		l.FillRect(paint.Rect{X0: x0, Y0: 0, X1: x1, Y1: sz.H}, paint.Solid(col))
 	}
-	// The track fills what the active spans leave, a gap away from them.
-	g := progressGap / max(w, 1)
-	at := float32(0)
-	for _, s := range active {
-		if s.b <= s.a {
-			continue
+	bar(0, 1, c.SurfaceContainerHighest)
+	if !e.n.Indeterminate {
+		bar(0, float32(e.shown(now)), c.Primary)
+		return
+	}
+	ms := float64(now%lineCycle) / float64(time.Millisecond)
+	for _, s := range []span{{lineTail1.at(ms), lineHead1.at(ms)}, {lineTail2.at(ms), lineHead2.at(ms)}} {
+		if s.b > s.a {
+			bar(s.a, s.b, c.Primary)
 		}
-		if s.a > 0 {
-			bar(at, s.a-g, c.SecondaryContainer)
-		}
-		bar(s.a, s.b, c.Primary)
-		at = s.b + g
 	}
-	bar(at, 1, c.SecondaryContainer)
-	if determinate && at < 1 {
-		var dot paint.Path
-		dot.Circle(e.stopX(w), sz.H/2, progressThick/2)
-		l.Fill(&dot, paint.NonZero, paint.Solid(c.Primary))
-	}
-}
-
-// stopX is where the stop dot's center is.
-func (e *progressElem) stopX(w float32) float32 {
-	if e.rtl {
-		return progressThick / 2
-	}
-	return w - progressThick/2
 }
 
 func (e *progressElem) paintCircular(cx *ui.Ctx, l *paint.List, now time.Duration) {
@@ -197,9 +182,9 @@ func (e *progressElem) paintCircular(cx *ui.Ctx, l *paint.List, now time.Duratio
 	// M3 draws a 40 dp indicator in a 48 dp box: r is the stroke's middle.
 	r := d*5/12 - thick/2
 	cxp, cyp := sz.W/2, sz.H/2
-	stroke := paint.Stroke{Width: thick, Cap: paint.RoundCap}
+	stroke := paint.Stroke{Width: thick} // square ends: M3 2021's corner-none
 	arc := func(start, sweep float32, col paint.Color) {
-		if sweep <= 0 {
+		if sweep == 0 { // negative sweeps run counterclockwise (RTL)
 			return
 		}
 		var p paint.Path
@@ -212,32 +197,24 @@ func (e *progressElem) paintCircular(cx *ui.Ctx, l *paint.List, now time.Duratio
 	}
 	const top = -math.Pi / 2
 	if e.n.Indeterminate {
-		// The arc grows and shrinks every 1.33 s, each time a quarter turn
-		// further on, while the whole turns once in 2 s.
-		const cycle = 1333 * time.Millisecond
-		k := float64(now / cycle)
-		f := float64(now%cycle) / float64(cycle)
-		head := ease(f, 0, 0.5) * 250
-		tail := ease(f, 0.5, 0.5) * 250
-		rot := float32(float64(now%(2*time.Second))/float64(2*time.Second)) * 360
-		start := float32(math.Mod(k*250, 360)) + tail + rot
-		sweep := 10 + head - tail
-		arc(top+dir*start*math.Pi/180, dir*sweep*math.Pi/180, c.Primary)
+		// M3 2021, as Jetpack Compose's Material 3 draws it: the arc's
+		// head runs 290° in the first half of each 1332 ms turn, its
+		// tail in the second; the whole turns 286° a turn and jumps
+		// 216° more after each, five turns a cycle.
+		const turn = 1332 * time.Millisecond
+		ms := float64(now%turn) / float64(time.Millisecond)
+		k := float64(int64(now/turn) % 5)
+		curve := motion.CubicBezier{X1: 0.4, Y1: 0, X2: 0.2, Y2: 1}
+		head := 290 * curve.At(min(ms/666, 1))
+		tail := 290 * curve.At(min(max((ms-666)/666, 0), 1))
+		base := 286 * ms / 1332
+		start := tail + math.Mod(k*216, 360) + base
+		sweep := head - tail
+		rad := func(deg float64) float32 { return float32(deg * math.Pi / 180) }
+		arc(top+dir*rad(start), dir*rad(sweep), c.Primary)
 		return
 	}
+	// Determinate: the arc alone, from the top, without a track.
 	v := float32(e.shown(now))
-	full := float32(2 * math.Pi)
-	gap := (progressGap + thick) / r // the track stays this far from the active arc
-	switch {
-	case v <= 0:
-		arc(top, full, c.SecondaryContainer)
-	case v >= 1:
-		arc(top, full, c.Primary)
-	default:
-		sweep := v * full
-		arc(top, dir*sweep, c.Primary)
-		if rest := full - sweep - 2*gap; rest > 0 {
-			arc(top+dir*(sweep+gap), dir*rest, c.SecondaryContainer)
-		}
-	}
+	arc(top, dir*v*2*math.Pi, c.Primary)
 }
