@@ -564,7 +564,7 @@ func (e *treeRowElem[K]) Paint(cx *ui.Ctx, l *paint.List) {
 			x = sz.W - x
 		}
 		l.PushTransform(paint.Translate(x, sz.H/2).Mul(paint.Rotate(closed * (1 - p))).Mul(paint.Translate(-12, -12)))
-		l.Fill(icons.ArrowDropDown.Path(false), paint.NonZero, paint.Solid(c.OnSurfaceVariant))
+		icons.ArrowDropDown.Draw(l, false, c.OnSurfaceVariant)
 		l.Pop()
 	}
 	cx.PaintChildren(l)

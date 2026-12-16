@@ -205,7 +205,7 @@ func (e *turnIconElem) Paint(cx *ui.Ctx, l *paint.List) {
 	}
 	sz := cx.Size()
 	l.PushTransform(paint.Translate(sz.W/2, sz.H/2).Mul(paint.Rotate(p * math.Pi)).Mul(paint.Translate(-12, -12)))
-	l.Fill(e.n.icon.Path(false), paint.NonZero, paint.Solid(e.n.color))
+	e.n.icon.Draw(l, false, e.n.color)
 	l.Pop()
 }
 

@@ -57,7 +57,7 @@ func (e *iconElem) Paint(cx *ui.Ctx, l *paint.List) {
 	s := e.size()
 	k := s / 24
 	l.PushTransform(paint.Translate((sz.W-s)/2, (sz.H-s)/2).Mul(paint.Scale(k, k)))
-	l.Fill(e.n.Icon.Path(e.n.Filled), paint.NonZero, paint.Solid(e.color))
+	e.n.Icon.Draw(l, e.n.Filled, e.color)
 	l.Pop()
 }
 

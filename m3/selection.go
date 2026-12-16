@@ -482,7 +482,7 @@ func (e *switchElem) Paint(cx *ui.Ctx, l *paint.List) {
 		}
 		const k = 16.0 / 24
 		l.PushTransform(paint.Translate(hx-8, hy-8).Mul(paint.Scale(k, k)))
-		l.Fill(ic.Path(false), paint.NonZero, paint.Solid(icon))
+		ic.Draw(l, false, icon)
 		l.Pop()
 	}
 	if s.FocusVisible {
