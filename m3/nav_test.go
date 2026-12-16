@@ -60,7 +60,7 @@ func TestNavigationRailAndDrawer(t *testing.T) {
 		return ui.Row(
 			ui.Box{Height: 500, Child: m3.NavigationRail{Label: "Полоса", Items: navItems, Selected: rail,
 				OnSelect: func(i int) { rail = i }, Header: m3.FAB{Icon: icons.Add, Label: "Новое", OnClick: func() {}}}},
-			ui.Box{Height: 500, Child: m3.NavigationDrawer{Title: "Atlas", Selected: drawer, OnSelect: func(i int) { drawer = i },
+			ui.Box{Height: 500, Child: m3.NavigationDrawer{Title: "Mago", Selected: drawer, OnSelect: func(i int) { drawer = i },
 				Items: []m3.DrawerItem{
 					{NavItem: m3.NavItem{Label: "Все", Icon: icons.Folder, Badge: m3.Badge{Count: 24}}},
 					{NavItem: m3.NavItem{Label: "Ромашка", Icon: icons.Work}, Section: "Клиенты", Divider: true},
@@ -78,7 +78,7 @@ func TestNavigationRailAndDrawer(t *testing.T) {
 	if f := w.focused(); f == nil || f.Label != "Сеансы" {
 		t.Errorf("rail Down focused %v", f)
 	}
-	d := w.find(ui.RoleTabList, "Atlas")
+	d := w.find(ui.RoleTabList, "Mago")
 	if d == nil || d.Bounds.W() != 360 || w.find(ui.RoleHeading, "Клиенты") == nil {
 		t.Fatalf("drawer:\n%s", w.Semantics())
 	}
@@ -101,12 +101,12 @@ func TestModalDrawer(t *testing.T) {
 	rtl := false
 	w := newWin(t, themed(func() ui.Node {
 		return ui.Provide(ui.Locale{RTL: rtl}, m3.ModalDrawer{Open: open, OnDismiss: func() { open = false },
-			Drawer: m3.NavigationDrawer{Title: "Atlas", Selected: sel, OnSelect: func(i int) { sel = i },
+			Drawer: m3.NavigationDrawer{Title: "Mago", Selected: sel, OnSelect: func(i int) { sel = i },
 				Items: []m3.DrawerItem{{NavItem: m3.NavItem{Label: "Все", Icon: icons.Folder}},
 					{NavItem: m3.NavItem{Label: "Избранное", Icon: icons.Star}}}}})
 	}), 700, 500, false)
 	w.animate()
-	d := w.find(ui.RoleTabList, "Atlas")
+	d := w.find(ui.RoleTabList, "Mago")
 	if d == nil || d.Bounds.X0 != 0 || d.Bounds.W() != 360 {
 		t.Fatalf("modal drawer %v\n%s", d, w.Semantics())
 	}
@@ -121,7 +121,7 @@ func TestModalDrawer(t *testing.T) {
 	open, rtl = true, true
 	w.Invalidate()
 	w.animate()
-	if d := w.find(ui.RoleTabList, "Atlas"); d.Bounds.X1 != 700 {
+	if d := w.find(ui.RoleTabList, "Mago"); d.Bounds.X1 != 700 {
 		t.Errorf("RTL drawer at %v", d.Bounds)
 	}
 	w.click(10, 250) // the scrim

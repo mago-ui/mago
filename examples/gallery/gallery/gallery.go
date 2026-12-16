@@ -213,7 +213,7 @@ func (g *Components) Build() ui.Node {
 			Action:   icons.Undo, ActionLabel: "Взять из папки", OnAction: func() { g.rowPort = "" }},
 		m3.EditRow{Headline: "Пароль", Leading: icons.Key, Value: g.rowSecret, Password: true,
 			OnChange: func(v string) { g.rowSecret = v }},
-		m3.SwitchRow{Headline: "Подключаться при запуске", Supporting: "Открывать сеанс, когда запускается Atlas",
+		m3.SwitchRow{Headline: "Подключаться при запуске", Supporting: "Открывать сеанс при запуске приложения",
 			Leading: icons.PlayArrow, Checked: g.autoConnect, OnChange: func(v bool) { g.autoConnect = v }},
 		m3.SelectRow[string]{Headline: "Сортировка", Leading: icons.Sort, Value: g.sortBy, Options: sorts,
 			OnChange: func(v string) { g.sortBy = v }},

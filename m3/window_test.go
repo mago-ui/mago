@@ -54,7 +54,7 @@ func TestWindowClass(t *testing.T) {
 func TestTitleBar(t *testing.T) {
 	f := &fakeFrame{}
 	w := newWin(t, fn(func() ui.Node {
-		return ui.Column(m3.TitleBar{Title: "Atlas", WindowButtons: true,
+		return ui.Column(m3.TitleBar{Title: "Mago", WindowButtons: true,
 			End: []ui.Node{m3.Button{Label: "Меню", OnClick: func() {}}}})
 	}), 600, 200, false)
 	if w.find(ui.RoleButton, "Закрыть") != nil {
@@ -63,7 +63,7 @@ func TestTitleBar(t *testing.T) {
 	w.Env().Frame = f
 	w.Invalidate()
 	w.frame()
-	bar := w.find(ui.RoleGroup, "Atlas")
+	bar := w.find(ui.RoleGroup, "Mago")
 	if bar == nil || bar.Bounds.H() != 64 {
 		t.Fatalf("bar: %v\n%s", bar, w.Semantics())
 	}

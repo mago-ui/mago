@@ -23,7 +23,7 @@ func TestAll(t *testing.T) {
 }
 
 func TestFromSVG(t *testing.T) {
-	ic, err := FromSVG("atlas-logo", []byte(`<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="6" fill="currentColor"/></svg>`), nil)
+	ic, err := FromSVG("app-logo", []byte(`<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="6" fill="currentColor"/></svg>`), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

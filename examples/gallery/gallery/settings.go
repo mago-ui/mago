@@ -33,7 +33,7 @@ func (s *settingsState) pages() []m3.SettingsPage {
 				Headline: "Цветовая схема", Value: s.scheme, Options: schemes, OnChange: func(v string) { s.scheme = v }}}}},
 			{Title: "Тема", Description: "Тема меняет цвета интерфейса и цвета типов папок; каждая тема проверена на контраст.",
 				Rows: []m3.SettingsRow{
-					themeRow("indigo", "Indigo", "Сдержанная, индиго-акцент"),
+					themeRow("indigo", "Индиго", "Сдержанная, индиго-акцент"),
 					themeRow("graphite", "Graphite", "Нейтральная серая, оранжевый акцент"),
 					themeRow("contrast", "Высокий контраст", "Контраст текста не ниже 7:1"),
 				}},

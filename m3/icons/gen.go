@@ -18,7 +18,7 @@ import (
 )
 
 // names are the symbols the package carries: the common ones and those
-// Atlas needs. Add a name and run go generate to get another.
+// desktop applications need. Add a name and run go generate to get another.
 var names = []string{
 	// Actions.
 	"add", "remove", "close", "check", "edit", "delete", "search", "undo", "redo", "refresh",

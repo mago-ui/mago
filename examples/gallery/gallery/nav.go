@@ -52,7 +52,7 @@ func (n *navState) section() []ui.Node {
 	rail := ui.Box{Height: 400, BorderWidth: 1, BorderColor: border, Padding: ui.All(1), Child: m3.NavigationRail{Label: "Разделы",
 		Items: destinations, Selected: n.rail, OnSelect: func(i int) { n.rail = i },
 		Header: m3.FAB{Icon: icons.Add, Label: "Новое", Size: m3.FABStandard, Color: m3.FABSecondary, Lowered: true, OnClick: func() {}}}}
-	drawer := ui.Box{Height: 400, BorderWidth: 1, BorderColor: border, Padding: ui.All(1), Child: m3.NavigationDrawer{Title: "Atlas",
+	drawer := ui.Box{Height: 400, BorderWidth: 1, BorderColor: border, Padding: ui.All(1), Child: m3.NavigationDrawer{Title: "Mago",
 		Items: n.drawerItems(), Selected: n.drawer, OnSelect: func(i int) { n.drawer = i }}}
 	sides := ui.Row(rail, drawer)
 	sides.Gap = 16
@@ -68,7 +68,7 @@ func (n *navState) section() []ui.Node {
 	bars.Gap, bars.Cross = 8, ui.Stretch
 	row := ui.Row(m3.Button{Kind: m3.Tonal, Label: "Модальная панель", Icon: icons.Menu, OnClick: func() { n.modal = true }},
 		m3.ModalDrawer{Open: n.modal, OnDismiss: func() { n.modal = false },
-			Drawer: m3.NavigationDrawer{Title: "Atlas", Items: n.drawerItems(), Selected: n.drawer, OnSelect: func(i int) { n.drawer = i }}})
+			Drawer: m3.NavigationDrawer{Title: "Mago", Items: n.drawerItems(), Selected: n.drawer, OnSelect: func(i int) { n.drawer = i }}})
 	return []ui.Node{phone, sides, ui.Box{Width: 560, BorderWidth: 1, BorderColor: border, Padding: ui.All(1), Child: bars}, row,
 		ui.Box{Width: 560, BorderWidth: 1, BorderColor: border, Padding: ui.All(1), Child: n.sessionsDemo()}}
 }

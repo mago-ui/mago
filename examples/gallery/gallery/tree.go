@@ -10,7 +10,7 @@ import (
 )
 
 // library is the tree of the gallery: folders, places and hosts, as in
-// Atlas's library.
+// a connection manager.
 type library struct {
 	kids     map[string][]string
 	items    map[string]m3.TreeItem

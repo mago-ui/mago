@@ -301,7 +301,7 @@ func TestGallerySemantics(t *testing.T) {
 		`textfield "Поиск подключений" value="srv"`, `radiogroup "Вид"`, `radio "Список" checked`,
 		`radio "Светлая" unchecked disabled`, `combobox "Сортировка" value="По имени" (Порядок в библиотеке)`,
 		`spinbutton "Порт" value="22" 22/1..65535`, `button "Имя хоста" value="srv-01"`,
-		`switch "Подключаться при запуске" (Открывать сеанс, когда запускается Atlas) checked`,
+		`switch "Подключаться при запуске" (Открывать сеанс при запуске приложения) checked`,
 		`combobox "Сортировка" value="По имени"`, `button "Удалить"`, `button "Журнал подключений"`,
 		`switch "Недоступно" checked disabled`,
 		`button "srv-01 Приподнятая карточка, нажимается"`, `list "Подключения"`,
@@ -321,7 +321,7 @@ func TestGallerySemantics(t *testing.T) {
 		`heading "Палитра команд"`, `button "Палитра команд"`,
 		`image "Удалённый экран"`, `textfield "Терминал" value="Mago — терминал x/terminal.`,
 		`group "Подключения"`, `heading "Подключения"`, `tablist "Вид"`, `tab "Все" selected`,
-		`tablist "Разделы"`, `tab "Библиотека" selected`, `tab "Сеансы" (2)`, `tablist "Atlas"`,
+		`tablist "Разделы"`, `tab "Библиотека" selected`, `tab "Сеансы" (2)`, `tablist "Mago"`,
 		`tab "Все подключения" (24) selected`, `heading "Клиенты"`, `tab "Архив" disabled`,
 		`heading "Большая, при прокрутке"`, `tablist "Подробности"`, `button "Модальная панель"`,
 	} {
