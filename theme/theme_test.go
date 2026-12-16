@@ -128,3 +128,48 @@ func contrastRatio(a, b paint.Color) float64 {
 	}
 	return (la + 0.05) / (lb + 0.05)
 }
+
+func TestFontsAndScale(t *testing.T) {
+	th := New(Options{Font: "Inter", BrandFont: "Unbounded", MonoFont: "JetBrains Mono"})
+	ty := th.Type
+	if ty.DisplayLarge.Family != "Unbounded" || ty.HeadlineSmall.Family != "Unbounded" || ty.TitleLarge.Family != "Unbounded" {
+		t.Errorf("brand typeface not on display, headline, title large: %q %q %q",
+			ty.DisplayLarge.Family, ty.HeadlineSmall.Family, ty.TitleLarge.Family)
+	}
+	if ty.TitleMedium.Family != "Inter" || ty.BodyMedium.Family != "Inter" || ty.Mono.Family != "JetBrains Mono" {
+		t.Errorf("plain and mono: %q %q %q", ty.TitleMedium.Family, ty.BodyMedium.Family, ty.Mono.Family)
+	}
+	if New(Options{}).Type.Mono.Family != "monospace" {
+		t.Error("Mono is not monospace by default")
+	}
+	s := th.Scaled(1.5)
+	if s.Type.BodyLarge.Size != 24 || s.Type.BodyLarge.LineHeight != 36 || s.Type.BodyLarge.Tracking != 0.75 {
+		t.Errorf("scaled body large %+v", s.Type.BodyLarge)
+	}
+	if th.Scaled(1) != th || th.Scaled(1.5) != s {
+		t.Error("Scaled does not reuse")
+	}
+	if th.Type.BodyLarge.Size != 16 {
+		t.Error("Scaled changed the theme")
+	}
+}
+
+// TestProvideScale lays out text in a window whose user asked for larger
+// text.
+func TestProvideScale(t *testing.T) {
+	var sizes []float32
+	for _, scale := range []float32{0, 1.5} {
+		root := fn(func() ui.Node {
+			return Provide(Default(false), ui.Builder(func(cx *ui.Ctx) ui.Node {
+				sizes = append(sizes, Of(cx).Type.BodyMedium.Size)
+				return ui.Box{}
+			}))
+		})
+		w := ui.NewWindow(root, &ui.Env{Fonts: text.NewFonts(), TextScale: scale})
+		w.Resize(ui.Size{W: 100, H: 100}, 1)
+		w.Frame(0)
+	}
+	if len(sizes) != 2 || sizes[0] != 14 || sizes[1] != 21 {
+		t.Errorf("body medium sizes %v, want 14 then 21", sizes)
+	}
+}

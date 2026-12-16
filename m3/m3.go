@@ -54,6 +54,8 @@ const (
 	LabelLarge
 	LabelMedium
 	LabelSmall
+	// Mono is for addresses, ports, keys and logs (theme.Typography.Mono).
+	Mono
 )
 
 // Style returns the text style of s in the theme.
@@ -62,7 +64,7 @@ func (s TypeStyle) Style(t *theme.Theme) text.Style {
 	return [...]text.Style{
 		ty.BodyMedium, ty.BodyLarge, ty.BodySmall, ty.DisplayLarge, ty.DisplayMedium, ty.DisplaySmall,
 		ty.HeadlineLarge, ty.HeadlineMedium, ty.HeadlineSmall, ty.TitleLarge, ty.TitleMedium, ty.TitleSmall,
-		ty.LabelLarge, ty.LabelMedium, ty.LabelSmall,
+		ty.LabelLarge, ty.LabelMedium, ty.LabelSmall, ty.Mono,
 	}[s]
 }
 

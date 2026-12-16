@@ -78,6 +78,10 @@ type Env struct {
 	Frame WindowFrame
 	// Maximized is set while the window fills the screen's work area.
 	Maximized bool
+	// TextScale is how much larger the user wants text, from the
+	// system's settings: 1.5 for 150%; 0 means 1. Themes scale their type
+	// scale by it (theme.Provide).
+	TextScale float32
 }
 
 // WindowFrame is what a title bar drawn by the application does to its

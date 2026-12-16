@@ -24,6 +24,10 @@ func readSettings() platform.Settings {
 		s.Accent = color.NRGBA{R: uint8(v), G: uint8(v >> 8), B: uint8(v >> 16), A: 0xff}
 		s.HasAccent = true
 	}
+	// Settings → Accessibility → Text size, in percent (100–225).
+	if v, ok := regDWORD(`Software\Microsoft\Accessibility`, "TextScaleFactor"); ok && v >= 100 && v <= 225 {
+		s.TextScale = float32(v) / 100
+	}
 	var ncm nonClientMetrics
 	ncm.size = uint32(unsafe.Sizeof(ncm))
 	var ok uintptr

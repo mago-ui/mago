@@ -30,6 +30,10 @@ type Options struct {
 	Title               string
 	Width, Height       float32 // 0 picks a default
 	MinWidth, MinHeight float32
+	// Fonts are font files (TrueType, OpenType, collections) the
+	// application brings, embedded with go:embed: its brand typeface, a
+	// monospace font. Themes name them by family.
+	Fonts [][]byte
 	// CustomTitleBar lets the application draw the title bar
 	// (m3.TitleBar) where the system allows: the window content then
 	// fills the whole window. ui.Env.Frame is set while it must.
@@ -54,6 +58,11 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	// The font index takes a while on the first run; open the window
 	// meanwhile.
 	fonts := text.NewFonts()
+	for i, f := range o.Fonts {
+		if err := fonts.Add(f); err != nil {
+			log.Printf("app: font %d: %v", i, err)
+		}
+	}
 	ready := make(chan error, 1)
 	go func() { ready <- fonts.AddSystem() }()
 
@@ -90,6 +99,7 @@ func applySettings(env *ui.Env, s platform.Settings) {
 		env.Accent = paint.RGBA(s.Accent.R, s.Accent.G, s.Accent.B, 255)
 	}
 	env.ReduceMotion = s.ReduceMotion
+	env.TextScale = s.TextScale
 	// The baseline theme's colors under an application without a theme.
 	c := theme.Default(env.Dark).Colors
 	env.Background, env.TextColor = c.Surface, c.OnSurface

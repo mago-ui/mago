@@ -5,6 +5,7 @@ import (
 
 	"github.com/mago-ui/mago/m3/icons"
 	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/text"
 	"github.com/mago-ui/mago/theme"
 	"github.com/mago-ui/mago/ui"
 	"github.com/mago-ui/mago/ui/key"
@@ -81,10 +82,13 @@ func (e *segmentedElem[T]) Update(cx *ui.Ctx, n ui.Node) {
 			row = append(row, Icon{Icon: ic, Size: 18, Color: fg})
 		}
 		if sg.Label != "" {
-			row = append(row, Text{Text: sg.Label, Style: LabelLarge, Color: fg, MaxLines: 1})
+			// Expanded: a segment narrower than its label (larger text, a
+			// narrow pane) cuts it with an ellipsis instead of overlapping.
+			row = append(row, ui.Expand{Flex: 1, Child: Text{Text: sg.Label, Style: LabelLarge, Color: fg, MaxLines: 1, Align: text.Center}})
 		}
 		r := ui.Row(row...)
 		r.Gap, r.Cross = 8, ui.CrossCenter
+		content := shrinkWrap{child: r} // centered as a group; the label cut when narrow
 		var click func()
 		if e.n.OnChange != nil {
 			click = func() { e.n.OnChange(sg.Value) }
@@ -96,7 +100,7 @@ func (e *segmentedElem[T]) Update(cx *ui.Ctx, n ui.Node) {
 		kids[i] = ui.Describe(sem, ui.Clickable{OnClick: click, Disabled: dis, Content: func(s ui.Interaction) ui.Node {
 			return surface{corners: corners, color: bg, outline: outline, width: 1, content: fg, state: s,
 				opacity: t.State, focus: c.Secondary, disabled: dis, level: -1,
-				child: ui.Box{Height: dense(t, 40), MinWidth: 48, Padding: ui.Symmetric(12, 0), Align: ui.Center, Child: r}}
+				child: ui.Box{Height: dense(t, 40), MinWidth: 48, Padding: ui.Symmetric(12, 0), Align: ui.Center, Child: content}}
 		}})
 	}
 	cx.SetChildren(kids...)
@@ -238,4 +242,27 @@ func (e *stepperElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 	e.set(v)
 	cx.Changed()
 	return true
+}
+
+// shrinkWrap lays its child out no wider than the child wants: a row
+// with an expanding label then keeps its natural width, centered, and
+// cuts the label only when the space given is narrower.
+type shrinkWrap struct{ child ui.Node }
+
+func (shrinkWrap) NewElement() ui.Element { return &shrinkWrapElem{} }
+
+type shrinkWrapElem struct{ ui.PassThrough }
+
+func (e *shrinkWrapElem) Update(cx *ui.Ctx, n ui.Node) { cx.SetChildren(n.(shrinkWrap).child) }
+
+func (e *shrinkWrapElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
+	k := cx.Child(0)
+	natural := k.Layout(ui.Loose(ui.Size{W: ui.Inf, H: c.Max.H}))
+	if natural.W > c.Max.W {
+		cc := c
+		cc.Min.W = 0
+		natural = k.Layout(ui.Constraints{Max: ui.Size{W: c.Max.W, H: c.Max.H}})
+	}
+	k.Place(paint.Point{})
+	return c.Constrain(natural)
 }

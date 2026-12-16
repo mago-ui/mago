@@ -33,6 +33,12 @@ func TestParseGNOME(t *testing.T) {
 		!s.ReduceMotion || s.CaretBlink != 1200*time.Millisecond || s.DoubleClick != 400*time.Millisecond {
 		t.Errorf("GNOME: %+v", s)
 	}
+	if s := Parse(map[string]map[string]any{"org.gnome.desktop.interface": {"text-scaling-factor": 1.25}}); s.TextScale != 1.25 {
+		t.Errorf("text scale %v", s.TextScale)
+	}
+	if s := Parse(map[string]map[string]any{"org.gnome.desktop.interface": {"text-scaling-factor": 9.0}}); s.TextScale != 1 {
+		t.Errorf("an absurd text scale was taken: %v", s.TextScale)
+	}
 	if s := Parse(map[string]map[string]any{"org.gnome.desktop.interface": {"cursor-blink": false}}); s.CaretBlink != 0 {
 		t.Errorf("no blink: %v", s.CaretBlink)
 	}

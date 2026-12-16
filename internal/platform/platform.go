@@ -293,6 +293,8 @@ type Settings struct {
 	// CaretBlink is the caret blink period; 0 means no blinking.
 	CaretBlink   time.Duration
 	ReduceMotion bool
+	// TextScale is how much larger the user wants text: 1.5 for 150%.
+	TextScale float32
 }
 
 // DefaultSettings are used where the system does not say.
@@ -301,6 +303,7 @@ var DefaultSettings = Settings{
 	DoubleClick:         500 * time.Millisecond,
 	DoubleClickDistance: 4,
 	CaretBlink:          time.Second,
+	TextScale:           1,
 }
 
 // ColorScheme is the light or dark preference of the system.

@@ -66,6 +66,10 @@ func Parse(all map[string]map[string]any) platform.Settings {
 		s.FontFamily, s.FontSize = kdeFont(f)
 	}
 
+	if f, ok := toFloat(gnome["text-scaling-factor"]); ok && f >= 0.5 && f <= 3 {
+		s.TextScale = float32(f)
+	}
+
 	if ms, ok := toInt(mouse["double-click"]); ok && ms > 0 {
 		s.DoubleClick = time.Duration(ms) * time.Millisecond
 	} else if ms, ok := toInt(kde["DoubleClickInterval"]); ok && ms > 0 {
