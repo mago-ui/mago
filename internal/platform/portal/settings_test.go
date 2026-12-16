@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"github.com/godbus/dbus/v5"
 	"image/color"
 	"os"
 	"testing"
@@ -62,4 +63,19 @@ func TestPortal(t *testing.T) {
 		t.Skip(err)
 	}
 	t.Logf("%+v", s)
+}
+
+func TestFileFilters(t *testing.T) {
+	fs := filters([]platform.FileFilter{{Name: "Ключи", Patterns: []string{"*.pem", "id_*"}}})
+	sig := dbus.SignatureOf(fs)
+	if sig.String() != "a(sa(us))" {
+		t.Errorf("filters are %s, want a(sa(us))", sig)
+	}
+	ps, err := paths(map[string]dbus.Variant{"uris": dbus.MakeVariant([]string{"file:///home/u/%D0%BA%D0%BB%D1%8E%D1%87.pem"})})
+	if err != nil || len(ps) != 1 || ps[0] != "/home/u/ключ.pem" {
+		t.Errorf("paths %q, %v", ps, err)
+	}
+	if _, err := paths(map[string]dbus.Variant{"uris": dbus.MakeVariant([]string{"https://example.org/"})}); err == nil {
+		t.Error("a web link taken as a file")
+	}
 }

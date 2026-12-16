@@ -295,7 +295,7 @@ func (d *Driver) Clipboard() platform.Clipboard { return clipboard{d} }
 
 // Dialogs implements platform.Driver. System dialogs are not done yet:
 // every call returns errors.ErrUnsupported.
-func (d *Driver) Dialogs() platform.Dialogs { return noDialogs{} }
+func (d *Driver) Dialogs() platform.Dialogs { return dialogs{d} }
 
 // Settings implements platform.Driver.
 func (d *Driver) Settings() platform.Settings {
@@ -349,11 +349,3 @@ func (d *Driver) windowProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	r, _, _ := procDefWindowProcW.Call(hwnd, message, wParam, lParam)
 	return r
 }
-
-type noDialogs struct{}
-
-func (noDialogs) OpenFiles(platform.OpenOptions) ([]string, error) {
-	return nil, errors.ErrUnsupported
-}
-func (noDialogs) SaveFile(platform.SaveOptions) (string, error) { return "", errors.ErrUnsupported }
-func (noDialogs) Message(platform.MessageOptions) (int, error)  { return -1, errors.ErrUnsupported }

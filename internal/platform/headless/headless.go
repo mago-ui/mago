@@ -37,6 +37,7 @@ type Driver struct {
 	settings platform.Settings
 	clip     clipboard
 	dialogs  platform.Dialogs
+	opened   []string
 	running  bool
 }
 
@@ -176,6 +177,22 @@ func (d *Driver) SetDialogs(dl platform.Dialogs) {
 	d.mu.Lock()
 	d.dialogs = dl
 	d.mu.Unlock()
+}
+
+// OpenURI implements platform.URIOpener: it records the link; Opened
+// lists them.
+func (d *Driver) OpenURI(uri string) error {
+	d.mu.Lock()
+	d.opened = append(d.opened, uri)
+	d.mu.Unlock()
+	return nil
+}
+
+// Opened returns the links OpenURI was given, in order.
+func (d *Driver) Opened() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.opened)
 }
 
 // dialogsFunc forwards to whatever SetDialogs set at call time.

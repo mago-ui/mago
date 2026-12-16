@@ -150,3 +150,52 @@ func TestTitleBar(t *testing.T) {
 		t.Skip(err)
 	}
 }
+
+// TestFullscreenIcon opens a window with an icon and an app id, makes it
+// fill the screen and brings it back.
+func TestFullscreenIcon(t *testing.T) {
+	if !Available() {
+		t.Skip("no Wayland session")
+	}
+	d := New()
+	err := d.Run(func() {
+		icon := image.NewRGBA(image.Rect(0, 0, 32, 24)) // not square: padded
+		for i := range icon.Pix {
+			icon.Pix[i] = 0xc0
+		}
+		pw, err := d.NewWindow(platform.Options{Title: "mago fullscreen test", Size: image.Pt(240, 120),
+			AppID: "org.mago.test", Icon: icon})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer pw.Close()
+		if _, ok := next[platform.FrameEvent](d, 5*time.Second, nil); !ok {
+			t.Error("no first frame")
+			return
+		}
+		if _, err := pw.Buffer(); err != nil {
+			t.Error(err)
+			return
+		}
+		_ = pw.Present(nil)
+		t.Logf("xdg-toplevel-icon: %v", d.iconMgr != 0)
+		fs, ok := pw.(platform.Fullscreener)
+		if !ok {
+			t.Fatal("the Wayland window cannot go fullscreen")
+		}
+		fs.SetFullscreen(true)
+		if c, ok := next[platform.ConfigEvent](d, 2*time.Second, func(c platform.ConfigEvent) bool { return c.Fullscreen }); ok {
+			t.Logf("fullscreen at %dx%d", c.Width, c.Height)
+			fs.SetFullscreen(false)
+			if _, ok := next[platform.ConfigEvent](d, 2*time.Second, func(c platform.ConfigEvent) bool { return !c.Fullscreen }); !ok {
+				t.Error("the window stayed fullscreen")
+			}
+		} else {
+			t.Log("the compositor did not make the window fullscreen")
+		}
+	})
+	if err != nil {
+		t.Skip(err)
+	}
+}

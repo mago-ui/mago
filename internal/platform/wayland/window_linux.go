@@ -3,8 +3,11 @@ package wayland
 import (
 	"errors"
 	"image"
+	"image/draw"
 	"math"
 	"sync"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/mago-ui/mago/internal/platform"
 )
@@ -53,6 +56,8 @@ type Window struct {
 
 	cursor platform.Cursor
 	text   *platform.TextInputState
+
+	iconBuf uint32 // the icon's wl_buffer, 0 if none
 }
 
 // acquired is the loop's answer to Buffer.
@@ -129,7 +134,17 @@ func (w *Window) create() {
 	})
 	_ = c.send(w.xdgSurface, 1, w.toplevel) // get_toplevel
 	_ = c.send(w.toplevel, 2, w.opts.Title) // set_title
-	_ = c.send(w.toplevel, 3, d.appID)      // set_app_id
+	appID := d.appID
+	if w.opts.AppID != "" {
+		appID = w.opts.AppID
+	}
+	_ = c.send(w.toplevel, 3, appID) // set_app_id
+	if w.opts.Icon != nil && d.iconMgr != 0 {
+		w.setIcon(w.opts.Icon)
+	}
+	if w.opts.Fullscreen {
+		_ = c.send(w.toplevel, 11, uint32(0)) // set_fullscreen(output: null)
+	}
 	if m := w.opts.MinSize; m.X > 0 || m.Y > 0 {
 		_ = c.send(w.toplevel, 8, m.X, m.Y) // set_min_size
 	}
@@ -454,6 +469,11 @@ func (w *Window) destroy() {
 		c.destroyPool(w.pool)
 		w.pool = nil
 	}
+	if w.iconBuf != 0 {
+		_ = c.send(w.iconBuf, 0) // wl_buffer.destroy
+		delete(c.handlers, w.iconBuf)
+		w.iconBuf = 0
+	}
 	delete(d.windows, w.surface)
 }
 
@@ -495,6 +515,67 @@ func (w *Window) SetMaximized(on bool) {
 		op = 9 // set_maximized
 	}
 	w.toplevelRequest(op, func(*Driver) []any { return nil })
+}
+
+// SetFullscreen implements platform.Fullscreener, on the output the
+// compositor picks.
+func (w *Window) SetFullscreen(on bool) {
+	if on {
+		w.toplevelRequest(11, func(*Driver) []any { return []any{uint32(0)} }) // set_fullscreen(output: null)
+		return
+	}
+	w.toplevelRequest(12, func(*Driver) []any { return nil }) // unset_fullscreen
+}
+
+// setIcon gives the toplevel an icon through xdg-toplevel-icon: one
+// square ARGB buffer (premultiplied), the picture centered in it. The
+// buffer lives as long as the window; the pool and the icon object go at
+// once, as the protocol allows.
+func (w *Window) setIcon(img image.Image) {
+	c, d := w.d.c, w.d
+	b := img.Bounds()
+	size := max(b.Dx(), b.Dy())
+	if size == 0 {
+		return
+	}
+	sq := image.NewRGBA(image.Rect(0, 0, size, size)) // premultiplied
+	off := image.Pt((size-b.Dx())/2, (size-b.Dy())/2)
+	draw.Draw(sq, b.Sub(b.Min).Add(off), img, b.Min, draw.Src)
+	stride, n := size*4, size*size*4
+	f, err := unix.MemfdCreate("mago-icon", unix.MFD_CLOEXEC)
+	if err != nil {
+		return
+	}
+	defer func() { _ = unix.Close(f) }()
+	if unix.Ftruncate(f, int64(n)) != nil {
+		return
+	}
+	mem, err := unix.Mmap(f, 0, n, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	if err != nil {
+		return
+	}
+	for i := 0; i < n; i += 4 { // RGBA → B, G, R, A in memory: ARGB8888
+		mem[i], mem[i+1], mem[i+2], mem[i+3] = sq.Pix[i+2], sq.Pix[i+1], sq.Pix[i], sq.Pix[i+3]
+	}
+	_ = unix.Munmap(mem)
+
+	poolID := c.newObject(1, nil)
+	_ = c.send(d.shm, 0, poolID, fd(f), n) // wl_shm.create_pool
+	buf := c.newObject(1, nil)
+	_ = c.send(poolID, 0, buf, 0, size, size, stride, uint32(0)) // create_buffer(…, format ARGB8888)
+	_ = c.send(poolID, 1)                                        // wl_shm_pool.destroy
+	delete(c.handlers, poolID)
+	icon := c.newObject(1, nil)
+	_ = c.send(d.iconMgr, 1, icon)             // create_icon
+	_ = c.send(icon, 2, buf, 1)                // add_buffer(buffer, scale)
+	_ = c.send(d.iconMgr, 2, w.toplevel, icon) // set_icon
+	_ = c.send(icon, 0)                        // destroy
+	delete(c.handlers, icon)
+	if w.iconBuf != 0 {
+		_ = c.send(w.iconBuf, 0) // wl_buffer.destroy
+		delete(c.handlers, w.iconBuf)
+	}
+	w.iconBuf = buf
 }
 
 // Minimize implements platform.TitleBar.

@@ -17,15 +17,16 @@ const maxStale = 8
 type Window struct {
 	d *Driver // d.mu guards every field
 
-	title     string
-	opts      platform.Options
-	w, h      int
-	scale     float32
-	cursor    platform.Cursor
-	textInput *platform.TextInputState
-	invalid   bool
-	closed    bool
-	maximized bool
+	title      string
+	opts       platform.Options
+	w, h       int
+	scale      float32
+	cursor     platform.Cursor
+	textInput  *platform.TextInputState
+	invalid    bool
+	closed     bool
+	maximized  bool
+	fullscreen bool
 
 	bufs     []buffer
 	next     int // buffer Buffer hands out next
@@ -63,7 +64,8 @@ func (w *Window) resize(pw, ph int) {
 }
 
 func (w *Window) config() platform.ConfigEvent {
-	return platform.ConfigEvent{Window: w, Width: w.w, Height: w.h, Scale: w.scale, Maximized: w.maximized}
+	return platform.ConfigEvent{Window: w, Width: w.w, Height: w.h, Scale: w.scale, Maximized: w.maximized,
+		Fullscreen: w.fullscreen}
 }
 
 func (w *Window) lock() func() {
@@ -288,6 +290,14 @@ func (w *Window) Resize(width, height int, scale float32) {
 func (w *Window) SetMaximized(m bool) {
 	defer w.lock()()
 	w.maximized = m
+	w.push(w.config())
+}
+
+// SetFullscreen implements platform.Fullscreener: the state changes, the
+// size stays (there is no screen).
+func (w *Window) SetFullscreen(on bool) {
+	defer w.lock()()
+	w.fullscreen = on
 	w.push(w.config())
 }
 

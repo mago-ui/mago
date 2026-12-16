@@ -116,6 +116,29 @@ type Options struct {
 	// application draws the title bar. Without it the OS draws the title
 	// bar where it can (on GNOME Wayland the application always draws it).
 	CustomTitleBar bool
+	// AppID names the application to the desktop: on Wayland the app_id
+	// that matches its .desktop file, from which the shell takes its
+	// name and icon. Empty uses the executable's name.
+	AppID string
+	// Icon is the window's icon where the system takes one from the
+	// application: Windows, and Wayland compositors with
+	// xdg-toplevel-icon. Elsewhere the icon comes from the .desktop file.
+	Icon image.Image
+	// Fullscreen opens the window filling the screen.
+	Fullscreen bool
+}
+
+// Fullscreener is a Window that can fill the screen, without its frame,
+// and go back. ConfigEvent.Fullscreen reports the state. Drivers that can
+// do so implement it.
+type Fullscreener interface {
+	SetFullscreen(bool)
+}
+
+// URIOpener is a Driver that opens links in the applications the user
+// chose for them: web pages, mailto:, file:// folders.
+type URIOpener interface {
+	OpenURI(string) error
 }
 
 // Buffer is a frame buffer for the software renderer. Pixels are 4 bytes,

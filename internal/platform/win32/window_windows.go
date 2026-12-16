@@ -23,17 +23,18 @@ type Window struct {
 
 	// mu guards what the window thread and the application share. Lock
 	// order: Driver.mu before Window.mu.
-	mu        sync.Mutex
-	w, h      int
-	scale     float32
-	maximized bool
-	minimized bool
-	invalid   bool
-	closed    bool
-	shown     bool
-	cursor    platform.Cursor
-	text      *platform.TextInputState
-	cfg       platform.ConfigEvent // last sent
+	mu         sync.Mutex
+	w, h       int
+	scale      float32
+	maximized  bool
+	minimized  bool
+	fullscreen bool
+	invalid    bool
+	closed     bool
+	shown      bool
+	cursor     platform.Cursor
+	text       *platform.TextInputState
+	cfg        platform.ConfigEvent // last sent
 
 	// pmu guards the frame and the presenter, used on the application's
 	// goroutine.
@@ -53,6 +54,8 @@ type Window struct {
 	chars     textChar
 	imeOn     bool
 	composing bool
+	placement windowPlacement // where the window was before fullscreen
+	icon      uintptr         // HICON, 0 if none
 }
 
 var _ platform.Window = (*Window)(nil)
@@ -103,12 +106,18 @@ func (w *Window) create() error {
 	cx, cy := w.outerSize(size, dpi)
 	procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(cx), uintptr(cy), swpNoMove|swpNoZOrder|swpNoActivate)
 	w.setDarkTitleBar(d.Settings().ColorScheme == platform.SchemeDark)
+	if w.opts.Icon != nil {
+		w.setIcon(w.opts.Icon)
+	}
 	w.applyTextInput() // no text field yet: IME off
 	procShowWindow.Call(hwnd, swShow)
 	w.mu.Lock()
 	w.shown = true
 	w.mu.Unlock()
 	w.configure()
+	if w.opts.Fullscreen {
+		w.SetFullscreen(true)
+	}
 	return nil
 }
 
@@ -145,7 +154,8 @@ func (w *Window) configure() bool {
 		return false
 	}
 	w.w, w.h = int(rc.right-rc.left), int(rc.bottom-rc.top)
-	c := platform.ConfigEvent{Window: w, Width: w.w, Height: w.h, Scale: w.scale, Maximized: w.maximized}
+	c := platform.ConfigEvent{Window: w, Width: w.w, Height: w.h, Scale: w.scale, Maximized: w.maximized,
+		Fullscreen: w.fullscreen}
 	resized := c.Width != w.cfg.Width || c.Height != w.cfg.Height
 	changed := c != w.cfg
 	if changed {
@@ -731,6 +741,10 @@ func (w *Window) destroy() {
 		w.pmu.Unlock()
 	}
 	procDestroyWindow.Call(w.hwnd)
+	if w.icon != 0 {
+		procDestroyIcon.Call(w.icon)
+		w.icon = 0
+	}
 }
 
 // setDarkTitleBar follows the system dark mode in the title bar (Windows

@@ -38,10 +38,11 @@ type Driver struct {
 
 	compositor, shm, wmBase                  uint32
 	decoMgr, fracMgr, viewporter, shapeMgr   uint32
-	tiMgr, ddMgr                             uint32
+	tiMgr, ddMgr, iconMgr                    uint32
 	seat, keyboard, pointer, touch, shapeDev uint32
 	dataDevice                               uint32
 	appID                                    string
+	desktop                                  *portal.Desktop // nil without a session bus
 
 	windows map[uint32]*Window // by wl_surface id
 
@@ -144,6 +145,10 @@ func (d *Driver) Run(main func()) error {
 			d.settings = s
 			d.mu.Unlock()
 		}
+	}
+	if dt, err := portal.NewDesktop(); err == nil {
+		d.desktop = dt
+		defer func() { _ = dt.Close() }()
 	}
 	if t, _, err := xkb.LoadCompose(xkb.ComposeEnv{}); err == nil {
 		d.compose = t.NewState()
@@ -287,6 +292,7 @@ func (d *Driver) setup(msgs <-chan message, errs <-chan error) error {
 	}
 	d.shapeMgr = d.bind(registry, "wp_cursor_shape_manager_v1", 1, 1, nil)
 	d.ddMgr = d.bind(registry, "wl_data_device_manager", 1, 3, nil)
+	d.iconMgr = d.bind(registry, "xdg_toplevel_icon_manager_v1", 1, 1, nil)
 	d.seat = d.bind(registry, "wl_seat", 1, 8, d.seatEvent)
 	if d.seat != 0 {
 		// Version 1 is enough: v2 adds actions and input panel requests.
@@ -364,7 +370,22 @@ func (d *Driver) Clipboard() platform.Clipboard { return clipboard{d} }
 
 // Dialogs implements platform.Driver. The portal's file chooser is not done
 // yet: every call returns errors.ErrUnsupported.
-func (d *Driver) Dialogs() platform.Dialogs { return noDialogs{} }
+// Dialogs implements platform.Driver: the portal's file chooser.
+func (d *Driver) Dialogs() platform.Dialogs {
+	if d.desktop != nil {
+		return d.desktop
+	}
+	return noDialogs{}
+}
+
+// OpenURI implements platform.URIOpener: through the portal, or
+// xdg-open.
+func (d *Driver) OpenURI(uri string) error {
+	if d.desktop != nil {
+		return d.desktop.OpenURI(uri)
+	}
+	return portal.XDGOpen(uri)
+}
 
 // Settings implements platform.Driver.
 func (d *Driver) Settings() platform.Settings {

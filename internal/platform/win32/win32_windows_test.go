@@ -5,9 +5,12 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"testing"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 
 	"github.com/mago-ui/mago/internal/platform"
 )
@@ -228,5 +231,20 @@ func TestSettings(t *testing.T) {
 	t.Logf("settings: %+v", s)
 	if s.FontFamily == "" || s.FontSize <= 0 || s.DoubleClick <= 0 {
 		t.Errorf("settings %+v", s)
+	}
+}
+
+func TestDialogStrings(t *testing.T) {
+	multi := windows.StringToUTF16("C:\\keys\x00a.pem\x00b.pem\x00")
+	if got := splitPaths(multi); len(got) != 2 || got[0] != `C:\keys\a.pem` || got[1] != `C:\keys\b.pem` {
+		t.Errorf("multiple: %q", got)
+	}
+	one := windows.StringToUTF16("C:\\keys\\a.pem\x00")
+	if got := splitPaths(one); len(got) != 1 || got[0] != `C:\keys\a.pem` {
+		t.Errorf("one: %q", got)
+	}
+	f := filterString([]platform.FileFilter{{Name: "Ключи", Patterns: []string{"*.pem", "*.key"}}})
+	if want := windows.StringToUTF16("Ключи\x00*.pem;*.key\x00\x00"); !slices.Equal(f, want) {
+		t.Errorf("filter %q", windows.UTF16ToString(f))
 	}
 }

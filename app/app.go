@@ -10,6 +10,7 @@
 package app
 
 import (
+	"errors"
 	"image"
 	"log"
 	"runtime"
@@ -38,6 +39,17 @@ type Options struct {
 	// (m3.TitleBar) where the system allows: the window content then
 	// fills the whole window. ui.Env.Frame is set while it must.
 	CustomTitleBar bool
+	// AppID names the application to the desktop: on Linux the name of
+	// its .desktop file (org.example.App), whose icon the shell shows.
+	// Empty uses the executable's name.
+	AppID string
+	// Icon is the window's icon on Windows, and on Wayland compositors
+	// that take one from the application. A square PNG of 256 px or so,
+	// read with paint.LoadImage or image.Decode.
+	Icon image.Image
+	// Fullscreen opens the window covering the screen; Env.SetFullscreen
+	// changes it later.
+	Fullscreen bool
 }
 
 // Run opens the window, shows root in it and returns when the window is
@@ -69,7 +81,7 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	pw, err := d.NewWindow(platform.Options{Title: o.Title,
 		Size:           image.Pt(int(o.Width), int(o.Height)),
 		MinSize:        image.Pt(int(o.MinWidth), int(o.MinHeight)),
-		CustomTitleBar: o.CustomTitleBar})
+		CustomTitleBar: o.CustomTitleBar, AppID: o.AppID, Icon: o.Icon, Fullscreen: o.Fullscreen})
 	if err != nil {
 		return err
 	}
@@ -78,6 +90,10 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	}
 	env := &ui.Env{Fonts: fonts, Clipboard: d.Clipboard(), Locale: ui.NewLocale(platform.Locale())}
 	applySettings(env, d.Settings())
+	if fs, ok := pw.(platform.Fullscreener); ok {
+		env.SetFullscreen = fs.SetFullscreen
+	}
+	ui.SetDesktop(desktop{d})
 	l := &loop{win: ui.NewWindow(root, env), pw: pw, scale: 1}
 	return l.run(d)
 }
@@ -120,6 +136,18 @@ type loop struct {
 	cursor    platform.Cursor
 	requested bool // a frame was asked for and has not come yet
 	closing   bool // the application asked to close the window
+}
+
+// desktop gives ui the driver's file chooser and link opening.
+type desktop struct{ d platform.Driver }
+
+func (d desktop) OpenFiles(o ui.OpenOptions) ([]string, error) { return d.d.Dialogs().OpenFiles(o) }
+func (d desktop) SaveFile(o ui.SaveOptions) (string, error)    { return d.d.Dialogs().SaveFile(o) }
+func (d desktop) OpenURI(uri string) error {
+	if o, ok := d.d.(platform.URIOpener); ok {
+		return o.OpenURI(uri)
+	}
+	return errors.ErrUnsupported
 }
 
 // frame lets a title bar drawn by the application drive the window.
@@ -182,8 +210,8 @@ func (l *loop) event(e platform.Event) bool {
 		if tb, ok := l.pw.(platform.TitleBar); ok && e.ClientDecorated {
 			f = frame{l, tb}
 		}
-		if (f == nil) != (env.Frame == nil) || e.Maximized != env.Maximized {
-			env.Frame, env.Maximized = f, e.Maximized
+		if (f == nil) != (env.Frame == nil) || e.Maximized != env.Maximized || e.Fullscreen != env.Fullscreen {
+			env.Frame, env.Maximized, env.Fullscreen = f, e.Maximized, e.Fullscreen
 			w.Invalidate()
 		}
 	case platform.FrameEvent:
