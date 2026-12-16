@@ -224,7 +224,11 @@ func semanticsOf(c *Ctx) (Semantics, bool) {
 func (w *Window) collectSem(c *Ctx, out *[]*SemNode) {
 	s, ok := semanticsOf(c)
 	if !ok {
-		for _, k := range c.kids {
+		kids := c.kids
+		if p, isPopup := c.el.(*popupElem); isPopup && p.closing && len(kids) > 1 {
+			kids = kids[:1] // a closing popup's content is gone for screen readers
+		}
+		for _, k := range kids {
 			w.collectSem(k, out)
 		}
 		return

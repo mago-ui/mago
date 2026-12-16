@@ -122,7 +122,12 @@ func (m ModalSideSheet) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 		child: surface{corners: radii, color: c.SurfaceContainerLow, level: 1, steady: true, shadow: c.Shadow,
 			child: ui.Box{Width: min(sheet.width(), max(ws.W-2*margin-56, 0)), Height: max(ws.H-2*margin, 0),
 				Child: sheet.body(t)}}}
+	exitTo := paint.Pt(sheet.width()+margin, 0) // slides back out at the end edge
+	if rtl {
+		exitTo.X = -exitTo.X
+	}
 	return ui.Popup{Open: m.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), OnDismiss: m.OnDismiss,
+		Exit: sheetExit, ExitTo: exitTo,
 		Place: func(win, s ui.Size, _ paint.Rect) paint.Point {
 			if rtl {
 				return paint.Pt(margin, margin)

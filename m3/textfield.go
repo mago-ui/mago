@@ -222,11 +222,15 @@ func (e *fieldElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 	inW := max(w-left-right, 1)
 	loose := func(mw float32) ui.Constraints { return ui.Constraints{Max: ui.Size{W: mw, H: ui.Inf}} }
 	ih := cx.Child(fieldInput).Layout(ui.Constraints{Min: ui.Size{W: inW}, Max: ui.Size{W: inW, H: ui.Inf}}).H
-	top, bottom := float32(16), float32(16)
+	// M3 density takes 4 dp a step off the 56 dp container, 2 at the
+	// top and 2 at the bottom.
+	base := dense(e.t, 56)
+	d := (56 - base) / 2
+	top, bottom := 16-d, 16-d
 	if f.Kind == FilledField && f.Label != "" {
-		top, bottom = 24, 8
+		top, bottom = 24-d, 8-d
 	}
-	h := max(56, top+ih+bottom)
+	h := max(base, top+ih+bottom)
 	e.w, e.h, e.left, e.top = w, h, left, top
 
 	place := func(i int, x, y, cw float32) {
@@ -241,9 +245,9 @@ func (e *fieldElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 	cx.Child(fieldLabel).Place(paint.Point{}) // Paint moves it
 	place(fieldPlaceholder, left, top, cx.Child(fieldPlaceholder).Layout(loose(inW)).W)
 	ls := cx.Child(fieldLeading).Layout(loose(24))
-	place(fieldLeading, lead-ls.W/2, 28-ls.H/2, ls.W)
+	place(fieldLeading, lead-ls.W/2, base/2-ls.H/2, ls.W)
 	ts := cx.Child(fieldTrailing).Layout(loose(48))
-	place(fieldTrailing, trail-ts.W/2, 28-ts.H/2, ts.W)
+	place(fieldTrailing, trail-ts.W/2, base/2-ts.H/2, ts.W)
 	total := h
 	if ss := cx.Child(fieldSupporting).Layout(loose(max(w-32, 1))); ss.H > 0 {
 		place(fieldSupporting, 16, h+4, ss.W)
@@ -295,8 +299,9 @@ func (e *fieldElem) Paint(cx *ui.Ctx, l *paint.List) {
 	// size.
 	const small = 0.75
 	lh := t.Type.BodyLarge.LineHeight
-	x0, y0 := e.left, float32(16)
-	x1, y1 := e.left, float32(8)
+	d := (56 - dense(t, 56)) / 2 // density
+	x0, y0 := e.left, 16-d
+	x1, y1 := e.left, 8-d
 	if f.Kind == OutlinedField {
 		x1, y1 = 16, -lh*small/2
 	}
@@ -309,7 +314,7 @@ func (e *fieldElem) Paint(cx *ui.Ctx, l *paint.List) {
 
 	switch f.Kind {
 	case searchBar:
-		rr := paint.RoundRect(paint.XYWH(0, 0, e.w, e.h), 28)
+		rr := paint.RoundRect(paint.XYWH(0, 0, e.w, e.h), e.h/2)
 		bg := c.SurfaceContainerHigh
 		if f.Disabled {
 			bg = c.OnSurface.WithAlpha(0.04)

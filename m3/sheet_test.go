@@ -64,6 +64,8 @@ func TestRichTooltip(t *testing.T) {
 	}
 	w.hover(500, 10)
 	w.frame()
+	w.now += 100 * time.Millisecond // past its 75 ms fade
+	w.frame()
 	if p := paintedOf(w.settle()); has(p.fills, c.SurfaceContainer) {
 		t.Error("the plain rich tooltip stays")
 	}

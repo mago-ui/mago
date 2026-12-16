@@ -368,7 +368,12 @@ func (m ModalDrawer) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	ws := cx.WindowSize()
 	body := surface{corners: radii, color: c.SurfaceContainerLow, level: 1, shadow: c.Shadow,
 		child: ui.Box{Height: ws.H, Child: m.Drawer.body(t, 0, 360, m.OnDismiss)}}
+	exitTo := paint.Pt(-360, 0) // slides back out at the start edge
+	if rtl {
+		exitTo.X = 360
+	}
 	return ui.Popup{Open: m.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), OnDismiss: m.OnDismiss,
+		Exit: sheetExit, ExitTo: exitTo,
 		Place: func(win, s ui.Size, _ paint.Rect) paint.Point {
 			if rtl {
 				return paint.Pt(win.W-s.W, 0)

@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"time"
+
+	"github.com/mago-ui/mago/motion"
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/ui/key"
 )
@@ -25,6 +28,14 @@ import (
 // among the content's elements, Escape reaches it even with nothing
 // focused, the focus moves into the content when it opens and goes back
 // to where it was when it closes.
+//
+// Exit keeps the content on screen that long after Open turns false,
+// fading out with the scrim (or, with ExitTo, sliding that far: sheets
+// and drawers); it takes no input and holds no focus meanwhile.
+// Transform runs M3's container transform: the content grows out of the
+// anchor's box when it opens and shrinks back into it as it closes, for
+// that long each way. Both are skipped when the system asks for reduced
+// motion.
 type Popup struct {
 	Child, Content Node
 	Open           bool
@@ -41,6 +52,10 @@ type Popup struct {
 	// size, the content size and the anchor's box in window
 	// coordinates, and returns the content's top left corner.
 	Place func(window, content Size, anchor paint.Rect) paint.Point
+
+	Exit      time.Duration
+	ExitTo    paint.Point
+	Transform time.Duration
 }
 
 // NewElement implements Node.
@@ -50,6 +65,20 @@ type popupElem struct {
 	n       Popup
 	open    bool
 	restore *Ctx // where the focus was when a modal popup opened
+	// The exit: the content stays (last is its node) from closeAt while
+	// closing.
+	closing bool
+	closeAt time.Duration
+	last    Node
+	openAt  time.Duration
+}
+
+// exitFor returns how long the content stays after closing.
+func (e *popupElem) exitFor(cx *Ctx) time.Duration {
+	if cx.Env().ReduceMotion {
+		return 0
+	}
+	return max(e.n.Exit, e.n.Transform)
 }
 
 func (e *popupElem) Update(cx *Ctx, n Node) {
@@ -61,13 +90,25 @@ func (e *popupElem) Update(cx *Ctx, n Node) {
 	if anchor == nil {
 		anchor = Box{}
 	}
-	if np.Open && np.Content != nil {
+	was := e.open
+	switch {
+	case np.Open && np.Content != nil:
 		cx.SetChildren(anchor, np.Content)
-	} else {
+		e.last, e.closing = np.Content, false
+		if !was {
+			e.openAt = cx.Now()
+		}
+	case was && e.last != nil && e.exitFor(cx) > 0:
+		// Closing: the content stays to fade or slide out.
+		e.closing, e.closeAt = true, cx.Now()
+		cx.SetChildren(anchor, e.last)
+	case e.closing && cx.Now() < e.closeAt+e.exitFor(cx):
+		cx.SetChildren(anchor, e.last)
+	default:
+		e.closing, e.last = false, nil
 		cx.SetChildren(anchor)
 	}
-	was := e.open
-	e.open = len(cx.kids) > 1
+	e.open = np.Open && np.Content != nil
 	switch {
 	case e.open && !was && np.Modal:
 		e.restore = before
@@ -82,6 +123,9 @@ func (e *popupElem) Update(cx *Ctx, n Node) {
 		e.restore = nil
 	case hadFocus && !e.open:
 		cx.kids[0].FocusFirst()
+	}
+	if e.closing && len(cx.kids) > 1 && cx.kids[1].FocusWithin() {
+		cx.w.setFocus(nil) // a closing popup holds no focus
 	}
 }
 
@@ -99,7 +143,7 @@ func (w *Window) topModal() *Ctx {
 func (e *popupElem) Layout(cx *Ctx, c Constraints) Size {
 	s := cx.kids[0].Layout(c)
 	cx.kids[0].Place(paint.Point{})
-	if e.open {
+	if len(cx.kids) > 1 {
 		ws := cx.w.size
 		var mw float32
 		if e.n.MatchWidth {
@@ -113,7 +157,7 @@ func (e *popupElem) Layout(cx *Ctx, c Constraints) Size {
 // Paint paints the anchor; the window paints the content last.
 func (e *popupElem) Paint(cx *Ctx, l *paint.List) {
 	cx.kids[0].Paint(l)
-	if e.open {
+	if len(cx.kids) > 1 {
 		cx.w.popups = append(cx.w.popups, cx)
 	}
 }
@@ -144,27 +188,76 @@ func (w *Window) paintPopups(l *paint.List) {
 		a := toLogical.Mul(p.xf).TransformRect(paint.XYWH(0, 0, p.size.W, p.size.H))
 		k := p.kids[1]
 		s := k.size
-		if e.n.Modal && e.n.Scrim != 0 {
-			l.FillRect(paint.XYWH(0, 0, w.size.W, w.size.H), paint.Solid(e.n.Scrim))
-		}
+		var at paint.Point
 		if e.n.Place != nil {
-			k.Place(e.n.Place(w.size, s, a))
+			at = e.n.Place(w.size, s, a)
+		} else {
+			end := e.n.AlignEnd != LocaleOf(p).RTL
+			x := a.X0
+			if end {
+				x = a.X1 - s.W
+			}
+			y := a.Y1 + e.n.Gap
+			if y+s.H > w.size.H && a.Y0-e.n.Gap-s.H >= 0 {
+				y = a.Y0 - e.n.Gap - s.H
+			}
+			at = paint.Pt(max(min(x, w.size.W-s.W), 0), max(min(y, w.size.H-s.H), 0))
+		}
+		k.Place(at)
+		// How far in it is: 1 when open, down to 0 as it exits; the
+		// transform's grow from the anchor.
+		in, grow := float32(1), float32(1)
+		reduce := p.Env().ReduceMotion
+		if e.closing {
+			d := e.exitFor(p)
+			f := float32(1)
+			if d > 0 {
+				f = min(float32(w.now-e.closeAt)/float32(d), 1)
+			}
+			in = 1 - float32(motion.EmphasizedAccelerate.At(float64(f)))
+			if e.n.Transform > 0 {
+				grow = in
+			}
+			if f >= 1 {
+				p.Rebuild() // the exit is over: unmount the content
+			} else {
+				p.RedrawAt(w.now + 16*time.Millisecond)
+			}
+		} else if e.n.Transform > 0 && !reduce {
+			f := min(float32(w.now-e.openAt)/float32(e.n.Transform), 1)
+			grow = float32(motion.EmphasizedDecelerate.At(float64(f)))
+			if f < 1 {
+				p.RedrawAt(w.now + 16*time.Millisecond)
+			}
+		}
+		if e.n.Modal && e.n.Scrim != 0 {
+			l.FillRect(paint.XYWH(0, 0, w.size.W, w.size.H), paint.Solid(e.n.Scrim.WithAlpha(min(in, grow))))
+		}
+		switch {
+		case grow < 1:
+			// The container transform: the content's box runs between
+			// the anchor's and its own, clipped to it.
+			cur := paint.Rect{
+				X0: a.X0 + (at.X-a.X0)*grow, Y0: a.Y0 + (at.Y-a.Y0)*grow,
+				X1: a.X1 + (at.X+s.W-a.X1)*grow, Y1: a.Y1 + (at.Y+s.H-a.Y1)*grow,
+			}
+			sx, sy := cur.W()/max(s.W, 1), cur.H()/max(s.H, 1)
+			l.PushTransform(paint.Translate(cur.X0, cur.Y0).Mul(paint.Scale(sx, sy)).Mul(paint.Translate(-at.X, -at.Y)))
+			l.PushLayer(min(grow*2, 1)) // the content shows over the first half
 			k.Paint(l)
-			continue
+			l.Pop()
+			l.Pop()
+		case in < 1 && e.n.ExitTo != (paint.Point{}):
+			l.PushTransform(paint.Translate(e.n.ExitTo.X*(1-in), e.n.ExitTo.Y*(1-in)))
+			k.Paint(l)
+			l.Pop()
+		case in < 1:
+			l.PushLayer(in)
+			k.Paint(l)
+			l.Pop()
+		default:
+			k.Paint(l)
 		}
-		end := e.n.AlignEnd != LocaleOf(p).RTL
-		x := a.X0
-		if end {
-			x = a.X1 - s.W
-		}
-		y := a.Y1 + e.n.Gap
-		if y+s.H > w.size.H && a.Y0-e.n.Gap-s.H >= 0 {
-			y = a.Y0 - e.n.Gap - s.H
-		}
-		x = max(min(x, w.size.W-s.W), 0)
-		y = max(min(y, w.size.H-s.H), 0)
-		k.Place(paint.Pt(x, y))
-		k.Paint(l)
 	}
 }
 
@@ -175,8 +268,8 @@ func (w *Window) hitAll(p paint.Point) *Ctx {
 	for i := len(w.popups) - 1; i >= 0; i-- {
 		c := w.popups[i]
 		e, ok := c.el.(*popupElem)
-		if !ok || !c.mounted || len(c.kids) < 2 {
-			continue
+		if !ok || !c.mounted || len(c.kids) < 2 || !e.open {
+			continue // a closing popup takes no input
 		}
 		if h := w.hit(c.kids[1], p); h != nil {
 			return h

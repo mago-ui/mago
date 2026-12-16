@@ -48,6 +48,10 @@ type CommandPalette struct {
 	OnDismiss     func()
 	EmptyText     string // «Ничего не найдено» by default
 	BackLabel     string // names the back arrow; «Назад» by default
+	// Anchor, if set, is shown in place (a SearchBar that opens the
+	// palette), and the palette grows out of it and shrinks back into
+	// it: M3's container transform from search bar to search view.
+	Anchor ui.Node
 }
 
 // NewElement implements ui.Node.
@@ -231,6 +235,11 @@ func (e *paletteElem) Update(cx *ui.Ctx, n ui.Node) {
 				Radius: t.Shape.ExtraLarge, Child: col}}
 	}
 	content := appear{dur: 150 * time.Millisecond, child: group{sem: ui.Semantics{Role: ui.RoleDialog, Label: p.Placeholder}, child: view}}
+	var transform time.Duration
+	if p.Anchor != nil {
+		transform = containerTransform
+	}
 	cx.SetChildren(ui.Popup{Open: p.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: place,
+		Child: p.Anchor, Exit: dialogExit, Transform: transform,
 		OnDismiss: p.OnDismiss, Content: content})
 }

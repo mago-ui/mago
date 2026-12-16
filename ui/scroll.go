@@ -11,15 +11,28 @@ type Scroll struct {
 	// BarColor is the color of the scroll position indicator; zero picks
 	// a translucent gray.
 	BarColor paint.Color
+	// OnScroll, if set, gets the offset (how far the child is scrolled,
+	// 0 at the start) whenever it changes: an app bar that reacts to the
+	// content scrolled under it.
+	OnScroll func(offset float32)
 }
 
 // NewElement implements Node.
 func (Scroll) NewElement() Element { return &scrollElem{} }
 
 type scrollElem struct {
-	n      Scroll
-	offset float32
-	extent float32 // the child's length
+	n        Scroll
+	offset   float32
+	extent   float32 // the child's length
+	reported float32 // the offset last given to OnScroll
+}
+
+// report tells OnScroll about a new offset.
+func (s *scrollElem) report() {
+	if s.n.OnScroll != nil && s.offset != s.reported {
+		s.reported = s.offset
+		s.n.OnScroll(s.offset)
+	}
 }
 
 func (*scrollElem) preciseLayout() {}
@@ -80,6 +93,7 @@ func (s *scrollElem) Layout(cx *Ctx, c Constraints) Size {
 	size = c.Constrain(size)
 	cx.size = size
 	s.clamp(cx)
+	s.report()
 	if s.n.Horizontal {
 		k.Place(paint.Pt(-s.offset, 0))
 	} else {
@@ -131,6 +145,7 @@ func (s *scrollElem) Event(cx *Ctx, e Event) bool {
 	old := s.offset
 	s.offset += d
 	s.clamp(cx)
+	s.report()
 	if s.offset == old {
 		return false // let an outer scroll take it
 	}

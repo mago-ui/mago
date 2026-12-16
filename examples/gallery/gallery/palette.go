@@ -34,11 +34,13 @@ func (g *Components) paletteSection() []ui.Node {
 		cmd("Тёмная тема", "", icons.DarkMode, func() { g.lastAction = "тёмная тема" }),
 		{Title: "Экспорт библиотеки", Icon: icons.Download, Disabled: true},
 	}
+	// The search bar opens the palette, which grows out of it: M3's
+	// container transform from search bar to search view.
 	row := ui.Row(
-		m3.Button{Kind: m3.Tonal, Label: "Палитра команд", Icon: icons.Search, OnClick: func() { g.palette = true }},
-		m3.Text{Text: "Ctrl+Shift+K в любом месте; «>» — команды. Последнее: " + orDash(g.lastAction)},
 		m3.CommandPalette{Open: g.palette, Placeholder: "Подключиться или выполнить…", Items: items, Commands: commands,
-			OnDismiss: func() { g.palette = false }},
+			OnDismiss: func() { g.palette = false },
+			Anchor:    ui.Sized(320, 0, m3.SearchBar{Placeholder: "Палитра команд", OnOpen: func() { g.palette = true }})},
+		m3.Text{Text: "Ctrl+Shift+K в любом месте; «>» — команды. Последнее: " + orDash(g.lastAction)},
 	)
 	row.Gap, row.Cross = 12, ui.CrossCenter
 	return []ui.Node{row}

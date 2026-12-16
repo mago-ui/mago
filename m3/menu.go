@@ -243,7 +243,7 @@ func (e *selectElem[T]) Update(cx *ui.Ctx, n ui.Node) {
 	}
 	sem := ui.Semantics{Role: ui.RoleComboBox, Label: label, Value: shown, Disabled: e.disabled}
 	var anchor, below ui.Node
-	popup := ui.Popup{Open: e.open, Content: menu(t, items), OnDismiss: func() { e.open = false }}
+	popup := ui.Popup{Open: e.open, Content: menu(t, items), Exit: menuExit, OnDismiss: func() { e.open = false }}
 	switch d := n.(type) {
 	case Dropdown[T]:
 		support, color := d.Supporting, t.Colors.OnSurfaceVariant

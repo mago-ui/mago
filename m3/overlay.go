@@ -141,7 +141,7 @@ func (d Dialog) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	content := appear{dur: 150 * time.Millisecond, child: widthLimit{max: 560, margin: 48,
 		child: group{sem: ui.Semantics{Role: ui.RoleDialog, Label: d.Headline, Description: d.Text},
 			child: surface{radius: t.Shape.ExtraLarge, color: c.SurfaceContainerHigh, level: 3, shadow: c.Shadow, child: box}}}}
-	return ui.Popup{Open: d.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center,
+	return ui.Popup{Open: d.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center, Exit: dialogExit,
 		OnDismiss: d.OnDismiss, Content: content}
 }
 
@@ -161,10 +161,11 @@ type BottomSheet struct {
 // NewElement implements ui.Node.
 func (BottomSheet) NewElement() ui.Element { return newComposite() }
 
-func (b BottomSheet) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
+func (b BottomSheet) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	sheet := group{sem: ui.Semantics{Role: ui.RoleDialog, Label: b.Label},
 		child: sheetBody{t: t, child: b.Content, onDismiss: b.OnDismiss}}
 	return ui.Popup{Open: b.Open, Modal: true, Scrim: t.Colors.Scrim.WithAlpha(0.32), OnDismiss: b.OnDismiss,
+		Exit: sheetExit, ExitTo: paint.Pt(0, cx.WindowSize().H), // slides back down
 		Place:   func(win, s ui.Size, _ paint.Rect) paint.Point { return paint.Pt((win.W-s.W)/2, win.H-s.H) },
 		Content: sheet}
 }
@@ -351,7 +352,7 @@ func (s Snackbar) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 			Align: ui.CenterStart, Child: row}}
 	content := snackTimer{text: s.Text, dur: d, onTimeout: s.OnClose,
 		child: appear{dur: 150 * time.Millisecond, child: group{sem: ui.Semantics{Role: ui.RoleGroup, Label: s.Text}, child: body}}}
-	return ui.Popup{Open: s.Open, Content: content,
+	return ui.Popup{Open: s.Open, Content: content, Exit: dialogExit,
 		Place: func(win, cs ui.Size, _ paint.Rect) paint.Point { return paint.Pt((win.W-cs.W)/2, win.H-cs.H-16) }}
 }
 
@@ -439,7 +440,7 @@ type Menu struct {
 func (Menu) NewElement() ui.Element { return newComposite() }
 
 func (m Menu) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
-	return ui.Popup{Open: m.Open, Child: m.Anchor, AlignEnd: m.AlignEnd, OnDismiss: m.OnDismiss,
+	return ui.Popup{Open: m.Open, Child: m.Anchor, AlignEnd: m.AlignEnd, OnDismiss: m.OnDismiss, Exit: menuExit,
 		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(m.Items, m.OnDismiss))}}
 }
 
@@ -465,7 +466,7 @@ func (e *contextElem) Update(cx *ui.Ctx, n ui.Node) {
 	t := theme.Of(cx)
 	close := func() { e.open = false }
 	at := e.at
-	cx.SetChildren(ui.Popup{Open: e.open, Child: m.Child, OnDismiss: close,
+	cx.SetChildren(ui.Popup{Open: e.open, Child: m.Child, OnDismiss: close, Exit: menuExit,
 		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(m.Items, close))},
 		Place: func(win, s ui.Size, _ paint.Rect) paint.Point {
 			x, y := at.X, at.Y
@@ -521,6 +522,17 @@ type tooltipElem struct {
 
 const tooltipDelay = 500 * time.Millisecond
 
+// The exits of M3's motion: popups fade out on the emphasized
+// accelerate curve, faster than they came; sheets and drawers slide
+// back out; the container transform runs both ways.
+const (
+	tooltipExit        = 75 * time.Millisecond
+	menuExit           = 100 * time.Millisecond
+	dialogExit         = 150 * time.Millisecond
+	sheetExit          = 200 * time.Millisecond
+	containerTransform = 300 * time.Millisecond
+)
+
 func (e *tooltipElem) Update(cx *ui.Ctx, n ui.Node) {
 	tt := n.(Tooltip)
 	t := theme.Of(cx)
@@ -529,7 +541,7 @@ func (e *tooltipElem) Update(cx *ui.Ctx, n ui.Node) {
 	tip := ui.Describe(ui.Semantics{Hidden: true}, appear{dur: 100 * time.Millisecond,
 		child: widthLimit{max: 240, child: ui.Box{Color: c.InverseSurface, Radius: t.Shape.ExtraSmall,
 			Padding: ui.Symmetric(8, 4), Child: Text{Text: tt.Text, Style: BodySmall, Color: c.InverseOnSurface}}}})
-	cx.SetChildren(ui.Popup{Open: e.shown, Child: tt.Child, Content: tip,
+	cx.SetChildren(ui.Popup{Open: e.shown, Child: tt.Child, Content: tip, Exit: tooltipExit,
 		Place: func(win, s ui.Size, a paint.Rect) paint.Point {
 			x := (a.X0+a.X1)/2 - s.W/2
 			y := a.Y1 + 4
@@ -650,7 +662,7 @@ func (e *richTipElem) Update(cx *ui.Ctx, n ui.Node) {
 			}
 			cx.Rebuild()
 		}, child: card}}}}
-	cx.SetChildren(ui.Popup{Open: e.shown, Child: tt.Child, Content: tip,
+	cx.SetChildren(ui.Popup{Open: e.shown, Child: tt.Child, Content: tip, Exit: tooltipExit,
 		OnDismiss: func() {
 			e.dismissed, e.shown = true, false
 			cx.Rebuild()

@@ -193,7 +193,8 @@ type inputChipElem struct {
 	// The outline, drawn over the two parts: focusOutline while one of
 	// them has keyboard focus.
 	outline, focusOutline paint.Color
-	radius                float32
+	container             paint.Color
+	radius, band          float32
 }
 
 func (e *inputChipElem) Update(cx *ui.Ctx, n ui.Node) {
@@ -234,7 +235,7 @@ func (e *inputChipElem) Update(cx *ui.Ctx, n ui.Node) {
 	}
 	kids := []ui.Node{ui.Describe(ui.Semantics{Selected: in.Selected},
 		ui.Clickable{OnClick: in.OnClick, Disabled: in.Disabled, Content: func(s ui.Interaction) ui.Node {
-			return chipBody(t, s, main)
+			return withTarget(t, false, chipBody(t, s, main)) // 48 dp to press, 32 dp drawn
 		}})}
 	if in.OnRemove != nil {
 		name := in.RemoveLabel
@@ -243,23 +244,32 @@ func (e *inputChipElem) Update(cx *ui.Ctx, n ui.Node) {
 		}
 		kids = append(kids, ui.Describe(ui.Semantics{Label: name + ": " + in.Label},
 			ui.Clickable{OnClick: in.OnRemove, Disabled: in.Disabled, Content: func(s ui.Interaction) ui.Node {
-				return surface{corners: end, content: fg, state: s, opacity: t.State, focus: c.Secondary, disabled: in.Disabled,
-					child: ui.Box{Width: 26, Height: 32, Padding: ui.Insets{Right: 8}, Align: ui.CenterStart,
-						Child: Icon{Icon: icons.Close, Size: 18, Color: fg}}}
+				return withTarget(t, false, surface{corners: end, content: fg, state: s, opacity: t.State, focus: c.Secondary, disabled: in.Disabled,
+					child: ui.Box{Width: 26, Height: dense(t, 32), Padding: ui.Insets{Right: 8}, Align: ui.CenterStart,
+						Child: Icon{Icon: icons.Close, Size: 18, Color: fg}}})
 			}}))
 	}
 	row := ui.Row(kids...)
 	row.Cross = ui.CrossCenter
 	e.outline, e.focusOutline, e.radius = outline, c.OnSurfaceVariant, r
+	e.container, e.band = container, dense(t, 32)
 	if in.Disabled {
 		e.focusOutline = outline
 	}
-	cx.SetChildren(ui.Box{Radius: r, Color: container, Child: row})
+	cx.SetChildren(row)
 }
 
 // Paint draws the parts, then the outline: on-surface-variant while a
 // part has keyboard focus, as M3 has it.
+//
+// The parts are 48 dp tall to press; the chip is drawn in the 32 dp band
+// across their middle.
 func (e *inputChipElem) Paint(cx *ui.Ctx, l *paint.List) {
+	sz := cx.Size()
+	band := paint.XYWH(0, (sz.H-e.band)/2, sz.W, e.band)
+	if e.container != 0 {
+		l.FillRRect(paint.RoundRect(band, e.radius), paint.Solid(e.container))
+	}
 	cx.PaintChildren(l)
 	o := e.outline
 	if o == 0 {
@@ -268,8 +278,7 @@ func (e *inputChipElem) Paint(cx *ui.Ctx, l *paint.List) {
 	if cx.FocusVisibleWithin() {
 		o = e.focusOutline
 	}
-	sz := cx.Size()
-	l.StrokeRRect(paint.RoundRect(paint.XYWH(0.5, 0.5, sz.W-1, sz.H-1), e.radius-0.5), paint.Stroke{Width: 1}, paint.Solid(o))
+	l.StrokeRRect(paint.RoundRect(band.Inset(0.5), e.radius-0.5), paint.Stroke{Width: 1}, paint.Solid(o))
 }
 
 // Event removes the chip on Backspace or Delete.

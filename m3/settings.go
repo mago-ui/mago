@@ -192,7 +192,7 @@ func (e *settingsElem) Update(cx *ui.Ctx, n ui.Node) {
 	content := keyHandler{onKey: onKey, child: appear{dur: 150 * time.Millisecond, child: group{
 		sem:   ui.Semantics{Role: ui.RoleDialog, Label: d.Title},
 		child: surface{radius: radius, color: c.SurfaceContainerHigh, level: 3, shadow: c.Shadow, child: box}}}}
-	cx.SetChildren(ui.Popup{Open: d.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center,
+	cx.SetChildren(ui.Popup{Open: d.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center, Exit: dialogExit,
 		OnDismiss: d.OnDismiss, Content: content})
 }
 

@@ -337,6 +337,6 @@ func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 		child: group{sem: ui.Semantics{Role: ui.RoleDialog, Label: p.Title},
 			child: surface{radius: t.Shape.ExtraLarge, color: c.SurfaceContainerHigh, level: 3, shadow: c.Shadow,
 				child: ui.Box{Width: 480, Child: col}}}}}
-	cx.SetChildren(ui.Popup{Open: p.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center,
+	cx.SetChildren(ui.Popup{Open: p.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center, Exit: dialogExit,
 		OnDismiss: p.OnDismiss, Content: content})
 }
