@@ -293,3 +293,36 @@ func TestFieldsFocused(t *testing.T) {
 	}
 	snapshot(t, "fields-focused", render(w.frame(), 320, 320))
 }
+
+func TestPasswordField(t *testing.T) {
+	pass := ""
+	w := newWin(t, fn(func() ui.Node {
+		return ui.Column(m3.TextField{Kind: m3.OutlinedField, Label: "Пароль", Value: &pass, Input: ui.InputPassword})
+	}), 400, 200, false)
+	f := w.find(ui.RoleTextField, "Пароль")
+	w.click(center(f))
+	w.Event(ui.TextEvent{Text: "s3cret"})
+	w.frame()
+	f = w.find(ui.RoleTextField, "Пароль")
+	if pass != "s3cret" || !f.Password || f.Value != "" {
+		t.Fatalf("typed %q; semantics %v", pass, f)
+	}
+	// The toggle reveals the text and hides it again.
+	show := w.find(ui.RoleButton, "Показать пароль")
+	if show == nil || show.Checked != ui.NotCheckable && show.Checked != ui.Unchecked {
+		t.Fatalf("no toggle:\n%s", w.Semantics())
+	}
+	w.click(center(show))
+	if w.find(ui.RoleButton, "Скрыть пароль") == nil {
+		t.Errorf("the toggle did not reveal:\n%s", w.Semantics())
+	}
+}
+
+// TestPasswordSnapshot draws a password hidden: dots, no text.
+func TestPasswordSnapshot(t *testing.T) {
+	pass := "s3cret"
+	w := newWin(t, themed(func() ui.Node {
+		return ui.Column(m3.TextField{Kind: m3.OutlinedField, Label: "Пароль", Value: &pass, Input: ui.InputPassword})
+	}), 360, 120, false)
+	snapshot(t, "password", render(w.settle(), 360, 120))
+}

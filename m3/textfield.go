@@ -52,6 +52,10 @@ type TextField struct {
 	// OnKey sees key presses before the input (ui.TextInput.OnKey).
 	OnKey    func(ui.KeyEvent) bool
 	Disabled bool
+	// RevealLabel and HideLabel name the visibility toggle a password
+	// field (Input ui.InputPassword) gets at its end: «Показать пароль»
+	// and «Скрыть пароль» by default.
+	RevealLabel, HideLabel string
 
 	// A display field shows shown as plain text in place of the input,
 	// and looks focused when active: the anchor of a Dropdown.
@@ -74,12 +78,13 @@ const (
 )
 
 type fieldElem struct {
-	n       TextField
-	t       *theme.Theme
-	text    string // the text, kept when Value is nil
-	focused bool
-	rtl     bool
-	float   markAnim // 1 while the label is up
+	n        TextField
+	t        *theme.Theme
+	text     string // the text, kept when Value is nil
+	focused  bool
+	revealed bool // a password shows its text
+	rtl      bool
+	float    markAnim // 1 while the label is up
 	// From layout.
 	w, h, left, top float32
 	labelW          float32
@@ -87,6 +92,15 @@ type fieldElem struct {
 
 func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
 	f := n.(TextField)
+	// A password gets M3's visibility toggle at its end, unless the
+	// field has an icon there.
+	if f.Input == ui.InputPassword && f.Trailing.IsZero() && !f.display {
+		f.Trailing, f.TrailingLabel = icons.Visibility, orText(f.RevealLabel, "Показать пароль")
+		if e.revealed {
+			f.Trailing, f.TrailingLabel = icons.VisibilityOff, orText(f.HideLabel, "Скрыть пароль")
+		}
+		f.OnTrailing = func() { e.revealed = !e.revealed }
+	}
 	e.n, e.t = f, theme.Of(cx)
 	if f.Value != nil {
 		e.text = *f.Value
@@ -134,7 +148,7 @@ func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
 				f.OnChange(s)
 			}
 		},
-		OnSubmit: f.OnSubmit, OnKey: f.OnKey, Disabled: f.Disabled,
+		OnSubmit: f.OnSubmit, OnKey: f.OnKey, Disabled: f.Disabled, Reveal: e.revealed,
 	})
 	if f.display {
 		input = ui.Describe(ui.Semantics{Hidden: true}, Text{Text: f.shown, Style: BodyLarge, Color: dis(c.OnSurface), MaxLines: 1})

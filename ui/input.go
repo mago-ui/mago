@@ -28,6 +28,9 @@ type TextInput struct {
 	// from the input. A search field uses it to move through results
 	// with the arrows.
 	OnKey func(KeyEvent) bool
+	// Reveal shows the text of a password (Kind InputPassword), which is
+	// otherwise shown as dots.
+	Reveal bool
 }
 
 // NewElement implements Node.
@@ -49,6 +52,10 @@ func (t *inputElem) Update(cx *Ctx, n Node) {
 	t.ed.Params.Style = fillStyle(t.n.Style, d.Style)
 	t.fg = orColor(t.n.Color, d.Color)
 	t.ed.SingleLine = !t.n.Multiline
+	t.ed.Mask = 0
+	if t.n.Kind == InputPassword && !t.n.Reveal {
+		t.ed.Mask = '•'
+	}
 	t.ed.WordStarts = env.Behavior.WordStarts
 	if v := t.n.Value; v != nil && *v != t.ed.Text() {
 		if p, _ := t.ed.Preedit(); p == "" {

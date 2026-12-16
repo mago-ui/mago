@@ -23,6 +23,10 @@ type Editor struct {
 	// WordStarts makes word moves forward stop at the start of the next
 	// word (Windows) instead of the end of the current one (macOS, Linux).
 	WordStarts bool
+	// Mask, if set, shows every character of the text as this one: a
+	// password field. Word and line moves then go to the ends, a double
+	// click selects everything, and no composition text is shown.
+	Mask rune
 
 	text          string
 	anchor, caret int
@@ -113,8 +117,20 @@ func (e *Editor) Selected() string {
 // boundaries.
 func (e *Editor) SetSelection(anchor, caret int) {
 	e.endPreedit()
-	l := e.Layout()
-	e.anchor, e.caret = l.Clamp(anchor), l.Clamp(caret)
+	if e.Mask != 0 {
+		// Character boundaries of the text: the layout's are the marks'.
+		clamp := func(i int) int {
+			i = min(max(i, 0), len(e.text))
+			for i > 0 && i < len(e.text) && !utf8.RuneStart(e.text[i]) {
+				i--
+			}
+			return i
+		}
+		e.anchor, e.caret = clamp(anchor), clamp(caret)
+	} else {
+		l := e.Layout()
+		e.anchor, e.caret = l.Clamp(anchor), l.Clamp(caret)
+	}
 	e.hasGoal, e.merge = false, false
 }
 
@@ -133,6 +149,9 @@ func (e *Editor) Layout() *Layout {
 }
 
 func (e *Editor) shown() string {
+	if e.Mask != 0 {
+		return strings.Repeat(string(e.Mask), utf8.RuneCountInString(e.text))
+	}
 	if e.preedit == "" {
 		return e.text
 	}
@@ -141,8 +160,26 @@ func (e *Editor) shown() string {
 
 // toShown maps a text offset to the shown text.
 func (e *Editor) toShown(i int) int {
+	if e.Mask != 0 {
+		return utf8.RuneCountInString(e.text[:i]) * utf8.RuneLen(e.Mask)
+	}
 	if e.preedit != "" && i > e.caret {
 		return i + len(e.preedit)
+	}
+	return i
+}
+
+// fromShown maps an offset in the shown text back to the text: the
+// layout's hit tests and moves give shown offsets.
+func (e *Editor) fromShown(j int) int {
+	if e.Mask == 0 {
+		return j
+	}
+	n := j / utf8.RuneLen(e.Mask) // the rune index
+	i := 0
+	for ; n > 0 && i < len(e.text); n-- {
+		_, size := utf8.DecodeRuneInString(e.text[i:])
+		i += size
 	}
 	return i
 }
@@ -248,13 +285,13 @@ func (e *Editor) Move(m Movement, extend bool) {
 	e.endPreedit()
 	if !extend && e.anchor != e.caret && (m == MoveLeft || m == MoveRight) {
 		l := e.Layout()
-		xa, _, _ := l.Caret(e.anchor)
-		xc, _, _ := l.Caret(e.caret)
+		xa, _, _ := l.Caret(e.toShown(e.anchor))
+		xc, _, _ := l.Caret(e.toShown(e.caret))
 		pick := e.caret
 		if (m == MoveLeft) == (xa < xc) {
 			pick = e.anchor
 		}
-		if l.LineOf(e.anchor) != l.LineOf(e.caret) {
+		if l.LineOf(e.toShown(e.anchor)) != l.LineOf(e.toShown(e.caret)) {
 			// Across lines: logical order.
 			a, b := e.SelectionRange()
 			pick = b
@@ -279,6 +316,9 @@ func (e *Editor) Move(m Movement, extend bool) {
 
 // target returns where movement m takes the caret.
 func (e *Editor) target(m Movement) int {
+	if e.Mask != 0 {
+		return e.maskedTarget(m)
+	}
 	l := e.Layout()
 	c := e.caret
 	switch m {
@@ -320,6 +360,33 @@ func (e *Editor) target(m Movement) int {
 		return e.wordForward(l, c)
 	}
 	return c
+}
+
+// maskedTarget is target in a password: characters step one at a time
+// (in the layout's direction for Left and Right), anything longer goes to
+// an end, which tells nothing of the text's words.
+func (e *Editor) maskedTarget(m Movement) int {
+	l := e.Layout()
+	c := e.toShown(e.caret)
+	switch m {
+	case MoveLeft:
+		return e.fromShown(l.Move(c, -1))
+	case MoveRight:
+		return e.fromShown(l.Move(c, 1))
+	case MoveBackward:
+		return e.fromShown(l.PrevGrapheme(c))
+	case MoveForward:
+		return e.fromShown(l.NextGrapheme(c))
+	case MoveWordLeft, MoveLineStart, MoveTextStart, MoveWordBackward, MoveUp:
+		if m == MoveWordLeft && l.RTL() {
+			return len(e.text)
+		}
+		return 0
+	}
+	if m == MoveWordRight && l.RTL() {
+		return 0
+	}
+	return len(e.text)
 }
 
 func (e *Editor) wordForward(l *Layout, c int) int {
@@ -379,8 +446,10 @@ func (e *Editor) Cut() string {
 func (e *Editor) Click(x, y float32, clicks int, extend bool) {
 	e.endPreedit()
 	l := e.Layout()
-	i := l.IndexAt(x, y)
+	i := e.fromShown(l.IndexAt(x, y))
 	switch {
+	case clicks >= 2 && e.Mask != 0:
+		e.anchor, e.caret = 0, len(e.text) // a password has no words
 	case clicks == 2:
 		e.anchor, e.caret = l.WordAt(i)
 	case clicks >= 3:
@@ -396,7 +465,7 @@ func (e *Editor) Click(x, y float32, clicks int, extend bool) {
 // Drag moves the caret to (x, y) keeping the anchor: a drag after Click.
 func (e *Editor) Drag(x, y float32) {
 	e.endPreedit()
-	e.caret = e.Layout().IndexAt(x, y)
+	e.caret = e.fromShown(e.Layout().IndexAt(x, y))
 	e.hasGoal, e.merge = false, false
 }
 
@@ -417,6 +486,9 @@ func (e *Editor) paragraph(i int) (int, int) {
 // SetPreedit shows an IME composition at the caret, replacing the
 // selection; caret is a byte offset in s. An empty s ends it.
 func (e *Editor) SetPreedit(s string, caret int) {
+	if e.Mask != 0 {
+		return // a password shows no composition
+	}
 	if e.preedit == "" && s != "" {
 		if a, b := e.SelectionRange(); a != b {
 			e.replace(a, b, "", editOther)
@@ -478,7 +550,7 @@ func (e *Editor) Draw(list *paint.List, at paint.Point, c Colors, showCaret bool
 	l := e.Layout()
 	list.PushTransform(paint.Translate(at.X, at.Y))
 	if a, b := e.SelectionRange(); a != b && e.preedit == "" {
-		for _, r := range l.Selection(a, b) {
+		for _, r := range l.Selection(e.toShown(a), e.toShown(b)) {
 			list.FillRect(r, c.Selection)
 		}
 	}
