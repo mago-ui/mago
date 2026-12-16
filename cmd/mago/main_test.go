@@ -17,6 +17,7 @@ func TestRun(t *testing.T) {
 		{args: []string{"version"}, code: 0, stdout: "mago "},
 		{args: []string{"help"}, code: 0, stdout: "Usage:"},
 		{args: []string{"build"}, code: 1, stderr: "not implemented"},
+		{args: []string{"new"}, code: 2, stderr: "Usage: mago new"},
 		{args: []string{"bogus"}, code: 2, stderr: `unknown command "bogus"`},
 	}
 	for _, tt := range tests {

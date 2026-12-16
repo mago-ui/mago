@@ -1,0 +1,21 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/mago-ui/mago/magotest"
+	"github.com/mago-ui/mago/ui"
+)
+
+// TestClick finds the button as a screen reader would and clicks it.
+// magotest.Window.Snapshot compares the window's pixels with an image
+// in testdata: set MAGOTEST_UPDATE=1 to make it.
+func TestClick(t *testing.T) {
+	a := &App{}
+	w := magotest.New(t, a, magotest.Options{Width: 480, Height: 360})
+	w.Click(w.Get(ui.RoleButton, "Click"))
+	w.Click(w.Get(ui.RoleButton, "Click"))
+	if a.count != 2 || w.FindText("Clicked 2 times") == nil {
+		t.Errorf("count %d, screen:\n%s", a.count, w.Semantics())
+	}
+}

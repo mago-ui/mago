@@ -1,7 +1,7 @@
 // Command mago is the Mago command-line tool: new, run, build, ship, doctor.
 //
-// At this stage it only reports its version; the other commands are
-// placeholders until the corresponding steps of docs/implementation-plan.md.
+// new creates a project; run, build, ship and doctor come with the
+// steps of docs/implementation-plan.md.
 package main
 
 import (
@@ -19,7 +19,7 @@ func main() {
 const usage = `Usage: mago <command>
 
 Commands:
-  new      create a project (not implemented yet)
+  new      create a project
   run      run with hot reload (not implemented yet)
   build    build a binary (not implemented yet)
   ship     sign and publish (not implemented yet)
@@ -40,7 +40,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
-	case "new", "run", "build", "ship", "doctor":
+	case "new":
+		return cmdNew(args[1:], stdout, stderr)
+	case "run", "build", "ship", "doctor":
 		fmt.Fprintf(stderr, "mago %s: not implemented yet\n", args[0])
 		return 1
 	default:

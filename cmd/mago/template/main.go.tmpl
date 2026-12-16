@@ -1,0 +1,64 @@
+// Command {{.Name}} is a Mago application.
+package main
+
+import (
+	_ "embed"
+	"bytes"
+	"fmt"
+	"image"
+	_ "image/png"
+	"log"
+
+	"github.com/mago-ui/mago/app"
+	"github.com/mago-ui/mago/m3"
+	"github.com/mago-ui/mago/m3/icons"
+	"github.com/mago-ui/mago/paint"
+	"github.com/mago-ui/mago/theme"
+	"github.com/mago-ui/mago/ui"
+)
+
+//go:embed icon.png
+var iconPNG []byte
+
+func main() {
+	icon, _, err := image.Decode(bytes.NewReader(iconPNG))
+	if err != nil {
+		log.Fatal(err)
+	}
+	o := app.Options{Title: "{{.Title}}", AppID: "{{.ID}}", Icon: icon, Width: 480, Height: 360}
+	if err := app.Run(o, &App{}); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// App is the application: its state is in its fields, and Build makes
+// the screen from them again after every event.
+type App struct {
+	count int
+}
+
+// Build implements ui.Component.
+func (a *App) Build() ui.Node {
+	return ui.Builder(func(cx *ui.Ctx) ui.Node {
+		// A Material 3 theme from the system's accent color and color
+		// scheme; it follows them as they change.
+		env := cx.Env()
+		seed := paint.Hex(0x6750A4)
+		if env.Accent != 0 {
+			seed = env.Accent
+		}
+		t := theme.New(theme.Options{Seed: seed, Dark: env.Dark})
+		return theme.Animated(t, ui.Builder(a.screen))
+	})
+}
+
+func (a *App) screen(cx *ui.Ctx) ui.Node {
+	t := theme.Of(cx)
+	col := ui.Column(
+		m3.Text{Text: "{{.Title}}", Style: m3.HeadlineMedium},
+		m3.Text{Text: fmt.Sprintf("Clicked %d times", a.count), Style: m3.BodyLarge},
+		m3.Button{Label: "Click", Icon: icons.Add, OnClick: func() { a.count++ }},
+	)
+	col.Gap, col.Cross = 16, ui.CrossCenter
+	return ui.Box{Width: ui.Inf, Height: ui.Inf, Color: t.Colors.Surface, Align: ui.Center, Child: col}
+}
