@@ -31,6 +31,10 @@ func (g *Components) overlays() []ui.Node {
 					OnClick: func() { g.menu = !g.menu }}}},
 			m3.Tooltip{Text: "Синхронизировать библиотеку", Child: m3.IconButton{Icon: icons.Sync, Label: "Синхронизировать",
 				OnClick: act("синхронизировать")}},
+			m3.RichTooltip{Subhead: "Связка ключей", Text: "Пароли хранятся в системном хранилище и не попадают в файлы конфигурации.",
+				Actions: []ui.Node{m3.Button{Kind: m3.TextButton, Label: "Подробнее", OnClick: act("подробнее")}},
+				Child:   m3.IconButton{Icon: icons.Info, Label: "О хранении паролей", OnClick: act("о хранении")}},
+			m3.Button{Kind: m3.Tonal, Label: "Боковой лист", OnClick: func() { g.sideSheet = true }},
 			// They take no room; in the row their gaps do not show.
 			m3.Dialog{Open: g.dialog, Icon: icons.Delete, Headline: "Удалить подключение?",
 				Text:      "web-01 и его настройки будут удалены. Пароли останутся в связке ключей.",
@@ -44,6 +48,12 @@ func (g *Components) overlays() []ui.Node {
 					m3.ListItem{Headline: "Копировать ссылку", Leading: icons.Link, OnClick: func() { g.sheet = false }},
 					m3.ListItem{Headline: "Отправить по почте", Leading: icons.Mail, OnClick: func() { g.sheet = false }},
 				}}},
+			m3.ModalSideSheet{Open: g.sideSheet, OnDismiss: func() { g.sideSheet = false },
+				Sheet: m3.SideSheet{Title: "Фильтры", Content: m3.Text{Text: "Протоколы, папки и метки для списка подключений."},
+					Actions: []ui.Node{
+						m3.Button{Label: "Применить", OnClick: func() { g.sideSheet = false }},
+						m3.Button{Kind: m3.Outlined, Label: "Сбросить", OnClick: act("сбросить")},
+					}}},
 			m3.Snackbar{Open: g.snack, Text: "Подключение удалено", Action: "Отменить", ShowClose: true,
 				OnAction: act("отменить"), OnClose: func() { g.snack = false }},
 		),

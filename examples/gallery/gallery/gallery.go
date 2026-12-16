@@ -43,6 +43,7 @@ type Components struct {
 	lib                *library
 
 	dialog, sheet, snack, menu bool
+	sideSheet                  bool
 	lastAction                 string
 	upload                     float64
 	prefs                      *settingsState

@@ -570,3 +570,168 @@ func (e *tooltipElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 	}
 	return false
 }
+
+// RichTooltip is the M3 rich tooltip: a card under Child (above it when
+// there is no room) with an optional Subhead, the Text and optional
+// Actions (text buttons), when the pointer rests on Child for half a
+// second or the focus is in it after a key. Without actions it is plain
+// help and goes when the pointer leaves. With actions it is persistent:
+// it stays while the pointer is over Child or the tooltip, so that the
+// pointer can reach the buttons, and goes 300 ms after it leaves both,
+// on Escape or on a press outside.
+type RichTooltip struct {
+	Subhead string
+	Text    string
+	Actions []ui.Node
+	Child   ui.Node
+}
+
+// NewElement implements ui.Node.
+func (RichTooltip) NewElement() ui.Element { return &richTipElem{} }
+
+type richTipElem struct {
+	ui.PassThrough
+	overAnchor, overTip bool
+	enterAt, leaveAt    time.Duration
+	shown, dismissed    bool
+}
+
+const richTipGrace = 300 * time.Millisecond
+
+func (e *richTipElem) Update(cx *ui.Ctx, n ui.Node) {
+	tt := n.(RichTooltip)
+	t := theme.Of(cx)
+	c := &t.Colors
+	now := cx.Now()
+	persistent := len(tt.Actions) > 0
+	over := e.overAnchor || e.overTip && persistent
+	switch {
+	case e.dismissed:
+		e.shown = false
+	case over && (e.shown || now >= e.enterAt+tooltipDelay):
+		e.shown = true
+	case cx.FocusVisibleWithin():
+		e.shown = true
+	case persistent && e.shown && now < e.leaveAt+richTipGrace:
+		// The pointer is on its way from the anchor to the tooltip.
+	default:
+		e.shown = false
+	}
+	// M3 2021 rich-tooltip: surface-container at elevation 2, medium
+	// corners; subhead title-small and text body-medium, both
+	// on-surface-variant; actions are primary text buttons.
+	var texts []ui.Node
+	if tt.Subhead != "" {
+		texts = append(texts, Text{Text: tt.Subhead, Style: TitleSmall, Color: c.OnSurfaceVariant})
+	}
+	texts = append(texts, Text{Text: tt.Text, Style: BodyMedium, Color: c.OnSurfaceVariant})
+	tcol := ui.Column(texts...)
+	tcol.Gap = 4
+	parts := []ui.Node{ui.Box{Padding: ui.Insets{Left: 16, Right: 16, Top: 12, Bottom: 12}, Child: tcol}}
+	if persistent {
+		// Text buttons have 12 dp of their own: 4 more line their labels
+		// up with the text.
+		acts := ui.Row(tt.Actions...)
+		acts.Gap = 8
+		parts[0] = ui.Box{Padding: ui.Insets{Left: 16, Right: 16, Top: 12, Bottom: 4}, Child: tcol}
+		parts = append(parts, ui.Box{Padding: ui.Insets{Left: 4, Right: 4, Bottom: 8}, Child: acts})
+	}
+	col := ui.Column(parts...)
+	card := surface{radius: t.Shape.Medium, color: c.SurfaceContainer, level: 2, steady: true, shadow: c.Shadow, child: col}
+	sem := ui.Semantics{Role: ui.RoleGroup, Label: tt.Subhead}
+	if !persistent {
+		sem = ui.Semantics{Hidden: true} // help the anchor's own label already says
+	}
+	tip := group{sem: sem, child: appear{dur: 100 * time.Millisecond,
+		child: widthLimit{max: 320, child: hoverWatch{on: func(in bool) {
+			e.overTip = in
+			if !in {
+				e.leaveAt = cx.Now()
+			}
+			cx.Rebuild()
+		}, child: card}}}}
+	cx.SetChildren(ui.Popup{Open: e.shown, Child: tt.Child, Content: tip,
+		OnDismiss: func() {
+			e.dismissed, e.shown = true, false
+			cx.Rebuild()
+		},
+		Place: func(win, s ui.Size, a paint.Rect) paint.Point {
+			x := a.X0
+			if ui.LocaleOf(cx).RTL {
+				x = a.X1 - s.W
+			}
+			y := a.Y1 + 4
+			if y+s.H > win.H {
+				y = a.Y0 - 4 - s.H
+			}
+			return paint.Pt(max(min(x, win.W-s.W), 0), max(y, 0))
+		}})
+}
+
+func (e *richTipElem) Paint(cx *ui.Ctx, l *paint.List) {
+	cx.PaintChildren(l)
+	now := cx.Now()
+	switch {
+	case e.overAnchor && !e.shown && !e.dismissed:
+		if now >= e.enterAt+tooltipDelay {
+			cx.Rebuild()
+			cx.Redraw()
+		} else {
+			cx.RedrawAt(e.enterAt + tooltipDelay)
+		}
+	case e.shown && !e.overAnchor && !e.overTip && !cx.FocusVisibleWithin():
+		if now >= e.leaveAt+richTipGrace {
+			cx.Rebuild()
+			cx.Redraw()
+		} else {
+			cx.RedrawAt(e.leaveAt + richTipGrace)
+		}
+	}
+}
+
+func (e *richTipElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	switch ev := ev.(type) {
+	case ui.PointerEvent:
+		switch ev.Kind {
+		case ui.PointerEnter:
+			if !e.overAnchor {
+				e.overAnchor, e.enterAt, e.dismissed = true, cx.Now(), false
+				cx.Redraw()
+			}
+		case ui.PointerLeave:
+			if e.overAnchor {
+				e.overAnchor, e.leaveAt = false, cx.Now()
+				cx.Rebuild()
+			}
+		}
+	case ui.FocusEvent:
+		e.dismissed = false
+		cx.Rebuild()
+	}
+	return false
+}
+
+// hoverWatch tells on when the pointer comes over its child and leaves.
+type hoverWatch struct {
+	on    func(bool)
+	child ui.Node
+}
+
+func (hoverWatch) NewElement() ui.Element { return &hoverWatchElem{} }
+
+type hoverWatchElem struct {
+	ui.PassThrough
+	n hoverWatch
+}
+
+func (e *hoverWatchElem) Update(cx *ui.Ctx, n ui.Node) {
+	e.n = n.(hoverWatch)
+	cx.SetChildren(e.n.child)
+}
+
+func (e *hoverWatchElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	if p, ok := ev.(ui.PointerEvent); ok && (p.Kind == ui.PointerEnter || p.Kind == ui.PointerLeave) {
+		e.n.on(p.Kind == ui.PointerEnter)
+	}
+	return false
+}
