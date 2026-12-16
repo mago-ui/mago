@@ -47,6 +47,10 @@ type Pane struct {
 // two holds a drag handle; put them on a background of their own (the
 // window's margins are the owner's). Flush instead puts panes edge to
 // edge with a 1 dp line between, for dense desktop layouts.
+//
+// Extension: M3 gives window classes, margins and pane spacing in its
+// adaptive layouts, but no pane component; the floating panes take the
+// modal side sheet's tokens.
 type Panes struct {
 	Panes    []Pane
 	OnResize func(key any, width float32)

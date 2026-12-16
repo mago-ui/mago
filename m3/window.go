@@ -50,6 +50,9 @@ func WindowClassOf(cx *ui.Ctx) WindowClass { return ClassOf(cx.WindowSize().W) }
 // it, and WindowButtons adds minimize, maximize and close at the end. In
 // a split layout every pane has a bar; the one at the window's right
 // corner shows the buttons.
+//
+// Extension: M3 has no window title bar: it is built from M3 type, icon
+// buttons and the surface roles.
 type TitleBar struct {
 	Title         string
 	Start, End    []ui.Node
@@ -154,6 +157,9 @@ func windowButtons(t *theme.Theme, f ui.WindowFrame, maximized bool) ui.Node {
 // dragging its edges and corners: thin handles along them, over Child,
 // with resize cursors. It does nothing while the system draws the frame
 // (ui.Env.Frame is nil) or the window is maximized. Put it at the root.
+//
+// Extension: M3 has no window edges; they only give resize cursors and
+// draw nothing.
 type ResizeEdges struct {
 	Child ui.Node
 }

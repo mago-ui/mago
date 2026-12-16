@@ -12,6 +12,9 @@ import (
 // groups them in the middle, 8 apart, for few actions on a wide bar.
 // Label names the toolbar for screen readers. It goes at the end of a
 // column; a top one is a TopAppBar.
+//
+// Extension: the docked toolbar is from M3 Expressive (2025), not the M3
+// 2021 spec Mago follows; it is kept as an extension, in 2021 roles.
 type Toolbar struct {
 	Actions []ui.Node
 	Packed  bool

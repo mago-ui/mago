@@ -36,6 +36,9 @@ type PaletteItem struct {
 // second action, closing the palette first (OnDismiss); Escape, the
 // back arrow or a press outside closes it. It opens with an empty query.
 // Open it from a window-wide ui.Shortcuts.
+//
+// Extension: M3 has no command palette: it is the M3 search view with M3
+// list rows.
 type CommandPalette struct {
 	Open          bool
 	Placeholder   string

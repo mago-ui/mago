@@ -201,6 +201,9 @@ type PickItem[K comparable] struct {
 // active item; Escape (after it clears the search), the cancel button or
 // a press outside calls OnDismiss. It opens with Selected active. Labels
 // of the buttons and the empty list default to Russian.
+//
+// Extension: M3 has no picker dialog: it is the M3 simple dialog with a
+// text field and a list.
 type PickerDialog[K comparable] struct {
 	Open         bool
 	Title        string

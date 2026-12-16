@@ -183,6 +183,9 @@ func (Dropdown[T]) NewElement() ui.Element { return &selectElem[T]{} }
 // SelectRow is a list row that picks a value: the headline, and at its
 // end the chosen option and an arrow. A click opens the menu of options
 // under its end.
+//
+// Extension: M3 has no settings rows: it is an M3 list item that opens
+// an M3 menu.
 type SelectRow[T comparable] struct {
 	Headline, Supporting string
 	Leading              icons.Icon

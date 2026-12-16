@@ -145,6 +145,9 @@ func (e *bannerElem) Paint(cx *ui.Ctx, l *paint.List) { cx.PaintChildren(l) }
 // EmptyState fills the space given with a large icon, a title, a short
 // explanation and an action, centered: a search that found nothing, a
 // pane with nothing selected.
+//
+// Extension: M3 has no empty state component: it is M3 type, an icon and
+// a button.
 type EmptyState struct {
 	Icon   icons.Icon
 	Title  string
@@ -180,6 +183,8 @@ func (s EmptyState) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 // row: a title, supporting text, an icon, and an arrow that turns as it
 // opens. A click, Enter or Space on the header calls OnToggle; the
 // owner keeps Open. The content slides open and closed.
+//
+// Extension: M3 has no expandable block: the header is an M3 list item.
 type Expandable struct {
 	Title, Supporting string
 	Icon              icons.Icon

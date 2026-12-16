@@ -21,7 +21,7 @@ type Tab struct {
 	Disabled bool
 	// OnClose, if set, puts a close button after the label, for tabs the
 	// user opens and closes (sessions, documents); a middle click and
-	// Delete on the focused tab close it too. M3 has no closable tabs:
+	// Delete on the focused tab close it too. Extension: M3 has no closable tabs:
 	// the button follows its icon button, small. The owner removes the
 	// tab and picks the next selection. CloseLabel names the button
 	// ("Закрыть вкладку" if empty).

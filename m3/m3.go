@@ -11,6 +11,23 @@
 //
 // Colors, type and shapes come from theme.Of at the component's place in
 // the tree.
+//
+// # The M3 edition
+//
+// Components follow the M3 2021 spec: the Material Web component tokens
+// of tokens/versions/v0_192, which tokens_test.go checks; values of M3
+// 2024 and M3 Expressive are not used. docs/m3-audit.md records how the
+// package compares with them.
+//
+// # Extensions
+//
+// A desktop application needs some elements M3 does not have. They are
+// built from M3 roles, type, shapes and state layers, and their
+// documentation says "Extension:" and how: TitleBar, ResizeEdges, Panes,
+// Tree, Stepper, SearchField, EditRow, SwitchRow, SelectRow, ActionRow,
+// SettingsDialog, PickerDialog, CommandPalette, EmptyState, Expandable,
+// StatusIndicator and Toolbar (M3 Expressive's docked toolbar), and the
+// fields Button.Destructive, Tab.OnClose and ListItem.Selected.
 package m3
 
 import (

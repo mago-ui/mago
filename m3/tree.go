@@ -65,6 +65,9 @@ const (
 // (before, into or after the row under the pointer) where CanDrop allows
 // it, scrolls near the edges, and Escape cancels it. A node never lands
 // in itself or its descendants.
+//
+// Extension: M3 has no tree: rows follow the M3 list item, selection the
+// navigation drawer's active indicator.
 type Tree[K comparable] struct {
 	Roots      []K
 	Children   func(K) []K

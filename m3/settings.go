@@ -39,6 +39,9 @@ type SettingsPage struct {
 //
 // Page is the page shown, with OnPage to keep it outside; without
 // OnPage the dialog keeps it. Labels default to Russian.
+//
+// Extension: M3 has no settings dialog: it is built from the M3 dialog,
+// tabs, search and lists.
 type SettingsDialog struct {
 	Open        bool
 	Title       string

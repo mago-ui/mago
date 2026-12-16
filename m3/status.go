@@ -35,6 +35,10 @@ const (
 // Size is the box, 12 by default. Label is what screen readers hear ("В
 // сети"); without one the indicator is decoration and the row's text
 // must say the state.
+//
+// Extension: M3 has no status indicator: shapes in M3 roles (primary,
+// error, outline) so that the state shows by shape and not only by
+// color.
 type StatusIndicator struct {
 	Status Status
 	Label  string

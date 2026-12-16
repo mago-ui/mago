@@ -421,6 +421,9 @@ func (e *fieldElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 // there is some. Escape clears it too. ClearLabel names that button for
 // screen readers ("Очистить" by default); Leading replaces the search
 // icon. Value must be set.
+//
+// Extension: M3's search bar opens a search view; this is the same pill
+// as an editable field, for filtering in place.
 type SearchField struct {
 	Value       *string
 	Placeholder string

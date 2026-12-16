@@ -145,6 +145,9 @@ func (e *segmentedElem[T]) Semantics(*ui.Ctx) ui.Semantics {
 // Page Down move ten steps, Home and End to the ends). Step is 1 unless
 // set; Min and Max bound the value when Max is above Min. Format writes
 // the value (%g by default).
+//
+// Extension: M3 has no stepper: it is two standard icon buttons around
+// the value in BodyLarge.
 type Stepper struct {
 	Value, Min, Max, Step float64
 	OnChange              func(float64)

@@ -28,7 +28,8 @@ type Button struct {
 	Disabled bool
 	// Destructive gives the button M3's error colors, for actions that
 	// delete or cannot be undone: a filled button in Error, a tonal one in
-	// ErrorContainer, the others with an Error label.
+	// ErrorContainer, the others with an Error label. Extension: M3 has
+	// no destructive button; these are its error roles.
 	Destructive bool
 }
 

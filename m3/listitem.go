@@ -81,8 +81,11 @@ type ListItem struct {
 	LeadingContent       ui.Node
 	Trailing             ui.Node
 	OnClick              func()
-	Selected             bool
-	Disabled             bool
+	// Extension: M3 list items have no selected state; Selected fills
+	// the row with secondary-container, as the navigation drawer marks
+	// its active item.
+	Selected bool
+	Disabled bool
 }
 
 // NewElement implements ui.Node.
@@ -104,6 +107,9 @@ func (it ListItem) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 
 // SwitchRow is a list row with a switch at its end; a click anywhere on
 // the row flips it.
+//
+// Extension: M3 has no settings rows: it is an M3 list item with an M3
+// switch.
 type SwitchRow struct {
 	Headline, Supporting string
 	Leading              icons.Icon
@@ -135,6 +141,9 @@ func (r SwitchRow) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 
 // ActionRow is a list row with a text button at its end that does
 // something about the row: «Подключить», «Сбросить».
+//
+// Extension: M3 has no settings rows: it is an M3 list item with an M3
+// text button.
 type ActionRow struct {
 	Headline, Supporting string
 	Leading              icons.Icon
@@ -165,6 +174,9 @@ func (r ActionRow) build(*ui.Ctx, *theme.Theme) ui.Node {
 // it is not edited, for what goes with the value: resetting it to the
 // inherited one, choosing a file. Password shows dots in place of the
 // value and edits it in a password field.
+//
+// Extension: M3 has no settings rows: it is an M3 list item, edited in a
+// filled text field.
 type EditRow struct {
 	Headline    string
 	Leading     icons.Icon
