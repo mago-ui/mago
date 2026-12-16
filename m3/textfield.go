@@ -114,20 +114,33 @@ func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
 	dis := func(col paint.Color) paint.Color { return enabledColor(e.t, col, f.Disabled) }
 	isErr := f.Error != ""
 
+	// The label: primary with focus; while hovered, on-surface in an
+	// outlined field; error in an error state, on-error-container while
+	// hovered there.
+	hovered := cx.Hovered() && !f.Disabled && !e.focused
 	labelColor := c.OnSurfaceVariant
-	if e.focused {
-		labelColor = c.Primary
-	}
-	if isErr {
+	switch {
+	case isErr && hovered:
+		labelColor = c.OnErrorContainer
+	case isErr:
 		labelColor = c.Error
+	case e.focused:
+		labelColor = c.Primary
+	case hovered && f.Kind == OutlinedField:
+		labelColor = c.OnSurface
 	}
 	caret := c.Primary
 	if isErr {
 		caret = c.Error
 	}
 	trailColor := c.OnSurfaceVariant
-	if isErr {
+	switch {
+	case isErr && hovered:
+		trailColor = c.OnErrorContainer
+	case isErr:
 		trailColor = c.Error
+	case f.display && e.focused:
+		trailColor = c.Primary // a dropdown's arrow (M3 select)
 	}
 	support := f.Supporting
 	supportColor := c.OnSurfaceVariant
@@ -393,7 +406,7 @@ func (e *fieldElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 	}
 	switch p.Kind {
 	case ui.PointerEnter, ui.PointerLeave:
-		cx.Redraw()
+		cx.Rebuild() // the label and icons change color while hovered
 	case ui.PointerPress:
 		if p.Button == ui.ButtonLeft && p.Pos.Y < e.h {
 			cx.Child(fieldInput).FocusFirst()

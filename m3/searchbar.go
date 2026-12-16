@@ -35,7 +35,7 @@ func (b SearchBar) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	row.Gap, row.Cross = 16, ui.CrossCenter
 	return ui.Describe(ui.Semantics{Label: b.Placeholder}, ui.Clickable{OnClick: b.OnOpen, Cursor: ui.CursorText,
 		Content: func(s ui.Interaction) ui.Node {
-			return widthLimit{max: 720, child: surface{radius: 28, color: c.SurfaceContainerHigh, content: c.OnSurface, state: s,
+			return widthLimit{max: 720, child: surface{radius: 28, color: c.SurfaceContainerHigh, level: 3, steady: true, shadow: c.Shadow, content: c.OnSurface, state: s,
 				opacity: t.State, focus: c.Secondary,
 				child: ui.Box{Width: ui.Inf, Height: 56, Padding: ui.Insets{Left: 16, Right: 16}, Align: ui.CenterStart, Child: row}}}
 		}})

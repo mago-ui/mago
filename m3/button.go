@@ -47,7 +47,7 @@ func (b Button) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	case Elevated:
 		container, label, level = c.SurfaceContainerLow, c.Primary, 1
 	case Outlined:
-		label, outline = c.Primary, c.OutlineVariant
+		label, outline = c.Primary, c.Outline
 	case TextButton:
 		label = c.Primary
 	}
@@ -90,6 +90,13 @@ func (b Button) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	row.Gap, row.Cross = 8, ui.CrossCenter
 	return ui.Clickable{OnClick: b.OnClick, Disabled: b.Disabled, Content: func(s ui.Interaction) ui.Node {
 		h := dense(t, 40)
+		outline := outline
+		if b.Kind == Outlined && s.FocusVisible && !b.Disabled {
+			outline = c.Primary // M3: the focused outlined button's outline
+			if b.Destructive {
+				outline = c.Error
+			}
+		}
 		return withTarget(t, false, surface{radius: h / 2, color: container, outline: outline, width: 1, level: level,
 			content: label, state: s, opacity: t.State, shadow: c.Shadow, focus: c.Secondary, disabled: b.Disabled,
 			child: ui.Box{Height: h, MinWidth: 48, Padding: ui.Insets{Left: left, Right: right}, Align: ui.Center, Child: row}})

@@ -30,27 +30,117 @@ func (b Banner) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		return ui.Box{}
 	}
 	c := &t.Colors
-	var top []ui.Node
+	var lead ui.Node
 	if !b.Icon.IsZero() {
-		top = append(top, ui.Box{Width: 40, Height: 40, Radius: 20, Color: c.PrimaryContainer, Align: ui.Center,
-			Child: Icon{Icon: b.Icon, Color: c.OnPrimaryContainer}})
+		lead = ui.Box{Width: 40, Height: 40, Radius: 20, Color: c.PrimaryContainer, Align: ui.Center,
+			Child: Icon{Icon: b.Icon, Color: c.OnPrimaryContainer}}
 	}
-	top = append(top, ui.Expanded(Text{Text: b.Text, Style: BodyMedium, Color: c.OnSurface}))
-	head := ui.Row(top...)
-	head.Gap, head.Cross = 16, ui.CrossCenter
-	kids := []ui.Node{head}
+	var acts ui.Node
 	if len(b.Actions) > 0 {
-		acts := ui.Row(b.Actions...)
-		acts.Gap, acts.Main = 8, ui.MainEnd
-		kids = append(kids, ui.Box{Width: ui.Inf, Child: acts})
+		r := ui.Row(b.Actions...)
+		r.Gap, r.Cross = 8, ui.CrossCenter
+		acts = r
 	}
-	col := ui.Column(kids...)
-	col.Gap = 12
-	body := ui.Column(ui.Box{Width: ui.Inf, Color: c.SurfaceContainerHigh,
-		Padding: ui.Insets{Left: 16, Right: 8, Top: 16, Bottom: 8}, Child: col}, Divider{})
-	body.Cross = ui.Stretch
-	return group{sem: ui.Semantics{Role: ui.RoleGroup, Label: b.Text}, child: body}
+	body := bannerLayout{lead: lead, text: Text{Text: b.Text, Style: BodyMedium, Color: c.OnSurfaceVariant}, actions: acts}
+	// M3: surface-container-low at elevation 1, square corners.
+	return group{sem: ui.Semantics{Role: ui.RoleGroup, Label: b.Text},
+		child: surface{color: c.SurfaceContainerLow, level: 1, steady: true, shadow: c.Shadow, child: body}}
 }
+
+// bannerLayout places a banner's parts as M3 does on desktop: the icon,
+// the text and the actions in one line 52 dp tall when the text fits on
+// one line beside the actions; otherwise the actions go under the text,
+// at the end.
+type bannerLayout struct {
+	lead, text, actions ui.Node
+}
+
+func (bannerLayout) NewElement() ui.Element { return &bannerElem{} }
+
+type bannerElem struct {
+	n   bannerLayout
+	rtl bool
+}
+
+func (e *bannerElem) Update(cx *ui.Ctx, n ui.Node) {
+	e.n = n.(bannerLayout)
+	e.rtl = ui.LocaleOf(cx).RTL
+	cx.SetChildren(ui.Key(0, e.n.lead), ui.Key(1, e.n.text), ui.Key(2, e.n.actions))
+}
+
+const (
+	bannerStart, bannerEnd = 16, 8 // padding; the actions are text buttons with their own
+	bannerGap              = 16
+	bannerLineH            = 52
+)
+
+func (e *bannerElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
+	var lead, txt, acts *ui.Ctx
+	i := 0
+	if e.n.lead != nil {
+		lead, i = cx.Child(0), 1
+	}
+	txt = cx.Child(i)
+	if e.n.actions != nil {
+		acts = cx.Child(i + 1)
+	}
+	w := c.Max.W
+	if w >= ui.Inf {
+		w = 600
+	}
+	x := float32(bannerStart)
+	var ls ui.Size
+	if lead != nil {
+		ls = lead.Layout(ui.Loose(ui.Size{W: w, H: ui.Inf}))
+		x += ls.W + bannerGap
+	}
+	var as ui.Size
+	if acts != nil {
+		as = acts.Layout(ui.Loose(ui.Size{W: w, H: ui.Inf}))
+	}
+	place := func(k *ui.Ctx, at, y float32) {
+		if e.rtl {
+			at = w - at - k.Size().W
+		}
+		k.Place(paint.Pt(at, y))
+	}
+	// One line: the text's natural width fits between the icon and the
+	// actions.
+	room := w - x - bannerEnd
+	if acts != nil {
+		room -= as.W + bannerGap
+	}
+	nat := txt.Layout(ui.Loose(ui.Size{W: ui.Inf, H: ui.Inf}))
+	if nat.W <= room {
+		h := max(float32(bannerLineH), ls.H+16, as.H+8)
+		if lead != nil {
+			place(lead, bannerStart, (h-ls.H)/2)
+		}
+		txt.Layout(ui.Loose(ui.Size{W: room, H: ui.Inf}))
+		place(txt, x, (h-nat.H)/2)
+		if acts != nil {
+			place(acts, w-bannerEnd-as.W, (h-as.H)/2)
+		}
+		return c.Constrain(ui.Size{W: w, H: h})
+	}
+	// Two parts: the text (beside the icon) over the actions.
+	ts := txt.Layout(ui.Loose(ui.Size{W: max(w-x-bannerStart, 0), H: ui.Inf}))
+	top := max(ts.H, ls.H)
+	y := float32(24)
+	if lead != nil {
+		place(lead, bannerStart, y+(top-ls.H)/2)
+	}
+	place(txt, x, y+(top-ts.H)/2)
+	h := y + top + 20
+	if acts != nil {
+		h = y + top + 12
+		place(acts, w-bannerEnd-as.W, h)
+		h += as.H + 8
+	}
+	return c.Constrain(ui.Size{W: w, H: h})
+}
+
+func (e *bannerElem) Paint(cx *ui.Ctx, l *paint.List) { cx.PaintChildren(l) }
 
 // EmptyState fills the space given with a large icon, a title, a short
 // explanation and an action, centered: a search that found nothing, a

@@ -14,19 +14,25 @@ import (
 // its fill, outline and elevation shadow, and over it the M3 state layer,
 // the ripple of a press and the focus ring. The child sets its size.
 type surface struct {
-	radius   float32
-	corners  paint.Radii // per corner, in place of radius when set
-	color    paint.Color // container; zero for none
-	outline  paint.Color // zero for none
-	width    float32     // outline width
-	level    int         // elevation level 0..5
-	content  paint.Color // the state layer and ripple color
-	state    ui.Interaction
-	opacity  theme.StateLayers
-	shadow   paint.Color
-	focus    paint.Color // the focus ring
-	disabled bool
-	child    ui.Node
+	radius  float32
+	corners paint.Radii // per corner, in place of radius when set
+	color   paint.Color // container; zero for none
+	outline paint.Color // zero for none
+	width   float32     // outline width
+	level   int         // elevation level 0..5
+	content paint.Color // the state layer and ripple color
+	// steady keeps the elevation while hovered (the search bar);
+	// disabledShadow keeps the shadow when disabled (the elevated card).
+	steady, disabledShadow bool
+	// pressLayer, if set, colors the pressed layer and the ripple
+	// instead of content: M3 gives some controls another color there.
+	pressLayer paint.Color
+	state      ui.Interaction
+	opacity    theme.StateLayers
+	shadow     paint.Color
+	focus      paint.Color // the focus ring
+	disabled   bool
+	child      ui.Node
 }
 
 func (surface) NewElement() ui.Element { return &surfaceElem{} }
@@ -72,10 +78,10 @@ func (e *surfaceElem) Paint(cx *ui.Ctx, l *paint.List) {
 		rr.Radii = n.corners
 	}
 	level := n.level
-	if n.state.Hovered && !n.disabled && level >= 0 {
+	if n.state.Hovered && !n.disabled && level >= 0 && !n.steady {
 		level++ // M3 raises hovered containers one level
 	}
-	if n.color != 0 && n.color.A() > 0 && !n.disabled {
+	if n.color != 0 && n.color.A() > 0 && (!n.disabled || n.disabledShadow) {
 		elevation(l, rr, level, n.shadow)
 	}
 	if n.color != 0 {
@@ -99,7 +105,11 @@ func (e *surfaceElem) Paint(cx *ui.Ctx, l *paint.List) {
 			a = n.opacity.Hover
 		}
 		if a > 0 {
-			l.FillRRect(rr, paint.Solid(n.content.WithAlpha(a)))
+			col := n.content
+			if n.state.Pressed && n.pressLayer != 0 {
+				col = n.pressLayer
+			}
+			l.FillRRect(rr, paint.Solid(col.WithAlpha(a)))
 		}
 		e.paintRipple(cx, l, rr)
 	}
@@ -143,7 +153,11 @@ func (e *surfaceElem) paintRipple(cx *ui.Ctx, l *paint.List, rr paint.RRect) {
 	l.PushClipRRect(rr)
 	var c paint.Path
 	c.Circle(p.X, p.Y, r)
-	l.Fill(&c, paint.NonZero, paint.Solid(e.n.content.WithAlpha(float32(alpha))))
+	col := e.n.content
+	if e.n.pressLayer != 0 {
+		col = e.n.pressLayer
+	}
+	l.Fill(&c, paint.NonZero, paint.Solid(col.WithAlpha(float32(alpha))))
 	l.Pop()
 	cx.RedrawAt(now + 16*time.Millisecond)
 }

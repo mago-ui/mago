@@ -46,14 +46,14 @@ func (k Card) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		container, outline = c.Surface, c.OutlineVariant
 	}
 	if k.Disabled {
-		level = 0
+		// M3: an elevated card keeps elevation 1, the others have none.
 		switch k.Kind {
 		case ElevatedCard:
 			container = c.Surface.WithAlpha(t.State.DisabledContent)
 		case FilledCard:
-			container = c.SurfaceVariant.WithAlpha(t.State.DisabledContent)
+			container, level = c.SurfaceVariant.WithAlpha(t.State.DisabledContent), 0
 		case OutlinedCard:
-			outline = c.OnSurface.WithAlpha(t.State.DisabledContainer)
+			outline, level = c.Outline.WithAlpha(t.State.DisabledContainer), 0
 		}
 	}
 	// A card fills the width given, as long as it is bounded.
@@ -61,11 +61,17 @@ func (k Card) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	shape := t.Shape.Medium
 	if k.OnClick == nil {
 		return group{sem: ui.Semantics{Role: ui.RoleGroup, Label: k.Label, Disabled: k.Disabled},
-			child: surface{radius: shape, color: container, outline: outline, width: 1, level: level, shadow: c.Shadow, child: body}}
+			child: surface{radius: shape, color: container, outline: outline, width: 1, level: level, shadow: c.Shadow,
+				disabled: k.Disabled, disabledShadow: k.Kind == ElevatedCard, child: body}}
 	}
 	return ui.Describe(ui.Semantics{Label: k.Label}, ui.Clickable{OnClick: k.OnClick, Disabled: k.Disabled, Content: func(s ui.Interaction) ui.Node {
+		outline := outline
+		if k.Kind == OutlinedCard && s.FocusVisible && !k.Disabled {
+			outline = c.OnSurface // M3: the focused outlined card's outline
+		}
 		return surface{radius: shape, color: container, outline: outline, width: 1, level: level, shadow: c.Shadow,
-			content: c.OnSurface, state: s, opacity: t.State, focus: c.Secondary, disabled: k.Disabled, child: body}
+			content: c.OnSurface, state: s, opacity: t.State, focus: c.Secondary, disabled: k.Disabled,
+			disabledShadow: k.Kind == ElevatedCard, child: body}
 	}})
 }
 

@@ -220,8 +220,8 @@ func (b NavigationBar) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 8, ui.CrossCenter
 	return group{sem: ui.Semantics{Role: ui.RoleTabList, Label: b.Label},
-		child: ui.Box{Width: ui.Inf, Height: 80, Color: t.Colors.SurfaceContainer, Padding: ui.Insets{Top: 12, Bottom: 16},
-			Child: roving{child: row}}}
+		child: surface{color: t.Colors.SurfaceContainer, level: 2, steady: true, shadow: t.Colors.Shadow, // M3: elevation 2
+			child: ui.Box{Width: ui.Inf, Height: 80, Padding: ui.Insets{Top: 12, Bottom: 16}, Child: roving{child: row}}}}
 }
 
 // NavigationRail is the M3 navigation rail at the side of a medium

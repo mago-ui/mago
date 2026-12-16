@@ -237,7 +237,7 @@ func (e *sheetElem) Paint(cx *ui.Ctx, l *paint.List) {
 	rr := paint.RRect{Rect: paint.XYWH(0, 0, sz.W, sz.H+r), Radii: paint.Radii{TL: r, TR: r}}
 	elevation(l, rr, 1, c.Shadow)
 	l.FillRRect(rr, paint.Solid(c.SurfaceContainerLow))
-	l.FillRRect(paint.RoundRect(paint.XYWH((sz.W-32)/2, 22, 32, 4), 2), paint.Solid(c.OnSurfaceVariant.WithAlpha(0.4)))
+	l.FillRRect(paint.RoundRect(paint.XYWH((sz.W-32)/2, 22, 32, 4), 2), paint.Solid(c.OnSurfaceVariant))
 	cx.PaintChildren(l)
 }
 

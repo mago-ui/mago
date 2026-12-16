@@ -7,6 +7,10 @@ import (
 	"github.com/mago-ui/mago/ui"
 )
 
+// iconColor, provided by a container, colors the standard icon buttons
+// in it, as M3's top app bar gives its navigation icon on-surface.
+type iconColor paint.Color
+
 // IconButtonKind is the look of an icon button.
 type IconButtonKind uint8
 
@@ -37,13 +41,16 @@ type IconButton struct {
 // NewElement implements ui.Node.
 func (IconButton) NewElement() ui.Element { return newComposite() }
 
-func (b IconButton) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
+func (b IconButton) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	c := &t.Colors
 	sel := b.Toggle && b.Selected
 	var container, icon, outline paint.Color
 	switch b.Kind {
 	case Standard:
 		icon = c.OnSurfaceVariant
+		if v, ok := ui.Lookup[iconColor](cx); ok && v != 0 {
+			icon = paint.Color(v) // a container's own icon color: the app bar's navigation icon
+		}
 		if sel {
 			icon = c.Primary
 		}
@@ -58,7 +65,7 @@ func (b IconButton) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 			container, icon = c.SurfaceContainerHighest, c.OnSurfaceVariant
 		}
 	case OutlinedIcon:
-		icon, outline = c.OnSurfaceVariant, c.OutlineVariant
+		icon, outline = c.OnSurfaceVariant, c.Outline
 		if sel {
 			container, icon, outline = c.InverseSurface, c.InverseOnSurface, 0
 		}
@@ -87,6 +94,16 @@ func (b IconButton) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		}
 	}
 	return ui.Describe(sem, ui.Clickable{OnClick: b.OnClick, Disabled: b.Disabled, Content: func(s ui.Interaction) ui.Node {
+		icon, glyph := icon, glyph
+		if b.Kind == OutlinedIcon && !sel && !b.Disabled && s.Pressed {
+			// M3: an unselected outlined icon button turns on-surface
+			// while pressed.
+			icon = c.OnSurface
+			glyph = Icon{Icon: b.Icon, Color: icon}
+			if b.Badge.shows() {
+				glyph = Badged{Child: glyph, Badge: b.Badge}
+			}
+		}
 		return withTarget(t, true, surface{radius: dense(t, 40) / 2, color: container, outline: outline, width: 1, level: -1,
 			content: icon, state: s, opacity: t.State, focus: c.Secondary, disabled: b.Disabled,
 			child: ui.Box{Width: dense(t, 40), Height: dense(t, 40), Align: ui.Center, Child: glyph}})
@@ -144,6 +161,9 @@ func (f FAB) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	level := 3
 	if f.Lowered {
 		level = 1
+		if f.Color == FABSurface {
+			container = c.SurfaceContainerLow
+		}
 	}
 	size, radius, iconSize := float32(56), float32(16), float32(24)
 	switch f.Size {

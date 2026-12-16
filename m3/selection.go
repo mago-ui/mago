@@ -14,9 +14,13 @@ import (
 // control lays out a checkbox or radio button: the mark in its 40 dp
 // state layer inside a 48 dp touch target, then the label. The whole row
 // is the Clickable, so a click on the label toggles too.
-func control(t *theme.Theme, s ui.Interaction, layer paint.Color, disabled bool, mark ui.Node, label string) ui.Node {
+//
+// layer colors the hovered and focused state layer, press the pressed
+// one and the ripple: M3 swaps them, so that a press on a selected
+// control shows on-surface and on an unselected one primary.
+func control(t *theme.Theme, s ui.Interaction, layer, press paint.Color, disabled bool, mark ui.Node, label string) ui.Node {
 	s.PressPos = paint.Pt(20, 20) // selection controls ripple from the center
-	box := ui.Box{Width: target(t), Height: target(t), Align: ui.Center, Child: surface{radius: 20, content: layer, state: s,
+	box := ui.Box{Width: target(t), Height: target(t), Align: ui.Center, Child: surface{radius: 20, content: layer, pressLayer: press, state: s,
 		opacity: t.State, focus: t.Colors.Secondary, disabled: disabled,
 		child: ui.Box{Width: 40, Height: 40, Align: ui.Center, Child: mark}}}
 	if label == "" {
@@ -87,12 +91,12 @@ func (b Checkbox) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	case b.Checked:
 		state = checkOn
 	}
-	box, mark, outline, layer := c.Primary, c.OnPrimary, c.OnSurfaceVariant, c.Primary
+	box, mark, outline, layer, press := c.Primary, c.OnPrimary, c.OnSurfaceVariant, c.Primary, c.OnSurface
 	if state == checkOff {
-		layer = c.OnSurface
+		layer, press = c.OnSurface, c.Primary
 	}
 	if b.Error {
-		box, mark, outline, layer = c.Error, c.OnError, c.Error, c.Error
+		box, mark, outline, layer, press = c.Error, c.OnError, c.Error, c.Error, c.Error
 	}
 	if b.Disabled {
 		box, mark = c.OnSurface.WithAlpha(t.State.DisabledContent), c.Surface
@@ -115,7 +119,7 @@ func (b Checkbox) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		if state == checkOff && !b.Error && !b.Disabled && (s.Hovered || s.Focused || s.Pressed) {
 			o = c.OnSurface
 		}
-		return control(t, s, layer, b.Disabled, checkMark{state: state, box: box, mark: mark, outline: o}, b.Label)
+		return control(t, s, layer, press, b.Disabled, checkMark{state: state, box: box, mark: mark, outline: o}, b.Label)
 	}})
 }
 
@@ -181,9 +185,9 @@ func (Radio) NewElement() ui.Element { return newComposite() }
 
 func (r Radio) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	c := &t.Colors
-	ring, layer := c.OnSurfaceVariant, c.OnSurface
+	ring, layer, press := c.OnSurfaceVariant, c.OnSurface, c.Primary
 	if r.Selected {
-		ring, layer = c.Primary, c.Primary
+		ring, layer, press = c.Primary, c.Primary, c.OnSurface
 	}
 	if r.Disabled {
 		ring = c.OnSurface.WithAlpha(t.State.DisabledContent)
@@ -197,7 +201,7 @@ func (r Radio) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		if !r.Selected && !r.Disabled && (s.Hovered || s.Focused || s.Pressed) {
 			col = c.OnSurface
 		}
-		return control(t, s, layer, r.Disabled, radioMark{on: r.Selected, color: col}, r.Label)
+		return control(t, s, layer, press, r.Disabled, radioMark{on: r.Selected, color: col}, r.Label)
 	}})
 }
 
@@ -435,7 +439,7 @@ func (e *switchElem) Paint(cx *ui.Ctx, l *paint.List) {
 		if n.on {
 			track, handle, icon = dc, c.Surface, dk
 		} else {
-			track, outline, handle, icon = c.SurfaceContainerHighest.WithAlpha(t.State.DisabledContainer), dc, dk, c.SurfaceContainerHighest
+			track, outline, handle, icon = c.SurfaceContainerHighest.WithAlpha(t.State.DisabledContainer), dc, dk, c.SurfaceContainerHighest.WithAlpha(t.State.DisabledContent)
 		}
 	}
 	y := cx.Size().H/2 - 16

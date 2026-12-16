@@ -235,7 +235,7 @@ func (e *sliderElem) Paint(cx *ui.Ctx, l *paint.List) {
 	if e.n.Disabled {
 		active, handle = c.OnSurface.WithAlpha(t.State.DisabledContent), c.OnSurface.WithAlpha(t.State.DisabledContent)
 		inactive = c.OnSurface.WithAlpha(t.State.DisabledContainer)
-		tickOn, tickOff = c.Surface.WithAlpha(0.38), c.OnSurface.WithAlpha(0.38)
+		tickOn, tickOff = c.OnSurface.WithAlpha(0.38), c.OnSurface.WithAlpha(0.38)
 	}
 	track := func(a, b float32, col paint.Color) {
 		if a > b {

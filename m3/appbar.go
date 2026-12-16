@@ -40,7 +40,7 @@ func (b TopAppBar) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	}
 	var lead ui.Node = ui.Box{Width: 4}
 	if b.Leading != nil {
-		lead = b.Leading
+		lead = ui.Provide(iconColor(c.OnSurface), b.Leading) // M3: the navigation icon is on-surface
 	}
 	acts := ui.Row(b.Actions...)
 	acts.Cross = ui.CrossCenter

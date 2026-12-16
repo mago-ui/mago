@@ -158,7 +158,7 @@ func (e *paletteElem) Update(cx *ui.Ctx, n ui.Node) {
 	compact := ClassOf(ws.W) == Compact
 
 	// The header: an icon (or the back arrow), the bare input, clear.
-	var lead ui.Node = ui.Box{Width: 48, Height: 48, Align: ui.Center, Child: Icon{Icon: icons.Search, Color: c.OnSurfaceVariant}}
+	var lead ui.Node = ui.Box{Width: 48, Height: 48, Align: ui.Center, Child: Icon{Icon: icons.Search, Color: c.OnSurface}}
 	if compact {
 		lead = IconButton{Icon: icons.ArrowBack, Label: orText(p.BackLabel, "Назад"), OnClick: p.OnDismiss}
 	}

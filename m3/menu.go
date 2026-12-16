@@ -41,9 +41,11 @@ func menu(t *theme.Theme, items []menuItem) ui.Node {
 		}
 		kids = append(kids, ui.Describe(ui.Semantics{Role: ui.RoleMenuItem, Selected: it.selected, Disabled: it.disable},
 			ui.Clickable{OnClick: it.onClick, Disabled: it.disable, Content: func(s ui.Interaction) ui.Node {
+				// Only dropdowns (M3 select) mark an item selected: their
+				// token fills it with surface-container-highest.
 				var bg paint.Color
 				if it.selected {
-					bg = c.SecondaryContainer
+					bg = c.SurfaceContainerHighest
 				}
 				fg := enabledColor(t, c.OnSurface, it.disable)
 				var row []ui.Node
@@ -257,7 +259,7 @@ func (e *selectElem[T]) Update(cx *ui.Ctx, n ui.Node) {
 		popup.MatchWidth = true
 	case SelectRow[T]:
 		sem.Description = d.Supporting
-		trail := ui.Row(Text{Text: shown, Style: BodyMedium, Color: enabledColor(t, t.Colors.OnSurfaceVariant, d.Disabled), MaxLines: 1},
+		trail := ui.Row(Text{Text: shown, Style: LabelSmall, Color: enabledColor(t, t.Colors.OnSurfaceVariant, d.Disabled), MaxLines: 1},
 			Icon{Icon: arrow, Color: enabledColor(t, t.Colors.OnSurfaceVariant, d.Disabled)})
 		trail.Cross, trail.Gap = ui.CrossCenter, 4
 		anchor = ui.Clickable{OnClick: toggle, Disabled: d.Disabled, Content: func(s ui.Interaction) ui.Node {

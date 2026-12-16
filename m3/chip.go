@@ -10,13 +10,16 @@ import (
 
 // chipSpec is what a chip shows.
 type chipSpec struct {
-	label                      string
-	lead                       icons.Icon
-	leadColor                  paint.Color
-	container, outline, fg     paint.Color
-	level                      int
-	disabled                   bool
-	corners                    paint.Radii
+	label                  string
+	lead                   icons.Icon
+	leadColor              paint.Color
+	container, outline, fg paint.Color
+	level                  int
+	disabled               bool
+	corners                paint.Radii
+	// focusOutline is the outline with keyboard focus; pressLayer the
+	// color of the pressed layer, when M3 gives it another one.
+	focusOutline, pressLayer   paint.Color
 	padLeft, padRight, minWide float32
 }
 
@@ -24,7 +27,7 @@ type chipSpec struct {
 // a raised container when elevated.
 func chipColors(t *theme.Theme, elevated, disabled bool, fg, lead paint.Color) chipSpec {
 	c := &t.Colors
-	sp := chipSpec{outline: c.OutlineVariant, fg: fg, leadColor: lead, level: -1}
+	sp := chipSpec{outline: c.Outline, focusOutline: c.OnSurfaceVariant, fg: fg, leadColor: lead, level: -1}
 	if elevated {
 		sp.container, sp.outline, sp.level = c.SurfaceContainerLow, 0, 1
 	}
@@ -67,8 +70,12 @@ func chipBody(t *theme.Theme, s ui.Interaction, sp chipSpec) ui.Node {
 	kids = append(kids, Text{Text: sp.label, Style: LabelLarge, Color: sp.fg, MaxLines: 1})
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 8, ui.CrossCenter
-	return surface{radius: t.Shape.Small, corners: sp.corners, color: sp.container, outline: sp.outline, width: 1,
-		level: sp.level, shadow: t.Colors.Shadow, content: sp.fg, state: s, opacity: t.State, focus: t.Colors.Secondary,
+	outline := sp.outline
+	if s.FocusVisible && outline != 0 && sp.focusOutline != 0 && !sp.disabled {
+		outline = sp.focusOutline
+	}
+	return surface{radius: t.Shape.Small, corners: sp.corners, color: sp.container, outline: outline, width: 1,
+		level: sp.level, shadow: t.Colors.Shadow, content: sp.fg, pressLayer: sp.pressLayer, state: s, opacity: t.State, focus: t.Colors.Secondary,
 		disabled: sp.disabled, child: ui.Box{Height: dense(t, 32), MinWidth: sp.minWide, Padding: ui.Insets{Left: left, Right: right}, Align: ui.Center, Child: row}}
 }
 
@@ -89,7 +96,7 @@ func (AssistChip) NewElement() ui.Element { return newComposite() }
 
 func (a AssistChip) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	sp := chipColors(t, a.Elevated, a.Disabled, t.Colors.OnSurface, t.Colors.Primary)
-	sp.label, sp.lead = a.Label, a.Icon
+	sp.label, sp.lead, sp.focusOutline = a.Label, a.Icon, t.Colors.OnSurface
 	return ui.Clickable{OnClick: a.OnClick, Disabled: a.Disabled, Content: func(s ui.Interaction) ui.Node {
 		return withTarget(t, false, chipBody(t, s, sp))
 	}}
@@ -133,11 +140,15 @@ func (FilterChip) NewElement() ui.Element { return newComposite() }
 
 func (f FilterChip) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	c := &t.Colors
-	sp := chipColors(t, f.Elevated, false, c.OnSurfaceVariant, c.OnSurfaceVariant)
+	sp := chipColors(t, f.Elevated, false, c.OnSurfaceVariant, c.Primary)
 	sp.label, sp.lead = f.Label, f.Icon
+	// M3 swaps the pressed layer: on-secondary-container on an
+	// unselected chip, on-surface-variant on a selected one.
+	sp.pressLayer = c.OnSecondaryContainer
 	if f.Selected {
 		sp.container, sp.outline, sp.fg, sp.leadColor = c.SecondaryContainer, 0, c.OnSecondaryContainer, c.OnSecondaryContainer
-		sp.lead = icons.Check
+		sp.lead, sp.pressLayer = icons.Check, c.OnSurfaceVariant
+		sp.level = 0 // raised to level 1 while hovered
 		if f.Elevated {
 			sp.level = 1
 		}
@@ -179,6 +190,10 @@ func (InputChip) NewElement() ui.Element { return &inputChipElem{} }
 type inputChipElem struct {
 	ui.PassThrough
 	n InputChip
+	// The outline, drawn over the two parts: focusOutline while one of
+	// them has keyboard focus.
+	outline, focusOutline paint.Color
+	radius                float32
 }
 
 func (e *inputChipElem) Update(cx *ui.Ctx, n ui.Node) {
@@ -191,10 +206,11 @@ func (e *inputChipElem) Update(cx *ui.Ctx, n ui.Node) {
 	if ui.LocaleOf(cx).RTL {
 		start, end = end, start
 	}
-	fg, outline := c.OnSurfaceVariant, c.OutlineVariant
+	fg, outline := c.OnSurfaceVariant, c.Outline
+	lead := c.OnSurfaceVariant
 	var container paint.Color
 	if in.Selected {
-		fg, outline, container = c.OnSecondaryContainer, 0, c.SecondaryContainer
+		fg, outline, container, lead = c.OnSecondaryContainer, 0, c.SecondaryContainer, c.Primary
 	}
 	if in.Disabled {
 		fg = c.OnSurface.WithAlpha(t.State.DisabledContent)
@@ -205,7 +221,10 @@ func (e *inputChipElem) Update(cx *ui.Ctx, n ui.Node) {
 			container = c.OnSurface.WithAlpha(t.State.DisabledContainer)
 		}
 	}
-	main := chipSpec{label: in.Label, lead: in.Icon, leadColor: fg, fg: fg, level: -1, disabled: in.Disabled,
+	if in.Disabled {
+		lead = fg
+	}
+	main := chipSpec{label: in.Label, lead: in.Icon, leadColor: lead, fg: fg, level: -1, disabled: in.Disabled,
 		corners: start, padLeft: 12, padRight: 8}
 	if !in.Icon.IsZero() {
 		main.padLeft = 8
@@ -231,7 +250,26 @@ func (e *inputChipElem) Update(cx *ui.Ctx, n ui.Node) {
 	}
 	row := ui.Row(kids...)
 	row.Cross = ui.CrossCenter
-	cx.SetChildren(ui.Box{Radius: r, Color: container, BorderWidth: 1, BorderColor: outline, Child: row})
+	e.outline, e.focusOutline, e.radius = outline, c.OnSurfaceVariant, r
+	if in.Disabled {
+		e.focusOutline = outline
+	}
+	cx.SetChildren(ui.Box{Radius: r, Color: container, Child: row})
+}
+
+// Paint draws the parts, then the outline: on-surface-variant while a
+// part has keyboard focus, as M3 has it.
+func (e *inputChipElem) Paint(cx *ui.Ctx, l *paint.List) {
+	cx.PaintChildren(l)
+	o := e.outline
+	if o == 0 {
+		return
+	}
+	if cx.FocusVisibleWithin() {
+		o = e.focusOutline
+	}
+	sz := cx.Size()
+	l.StrokeRRect(paint.RoundRect(paint.XYWH(0.5, 0.5, sz.W-1, sz.H-1), e.radius-0.5), paint.Stroke{Width: 1}, paint.Solid(o))
 }
 
 // Event removes the chip on Backspace or Delete.

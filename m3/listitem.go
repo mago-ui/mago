@@ -19,7 +19,8 @@ type rowSpec struct {
 
 // listRow lays out an M3 list item: the leading icon, the headline with
 // an overline over it and supporting text under it, and trailing content
-// at the end; 56 dp tall with one line, 72 with two, 88 with three. A
+// at the end, 16 dp from both edges; 56 dp tall with one line, 72 with
+// two, 88 with three. A
 // clickable row gets the state layer.
 func listRow(t *theme.Theme, s ui.Interaction, r rowSpec) ui.Node {
 	c := &t.Colors
@@ -34,7 +35,11 @@ func listRow(t *theme.Theme, s ui.Interaction, r rowSpec) ui.Node {
 	if r.overline != "" {
 		texts = append(texts, Text{Text: r.overline, Style: LabelSmall, Color: enabledColor(t, c.OnSurfaceVariant, r.disabled), MaxLines: 1})
 	}
-	texts = append(texts, Text{Text: r.head, Style: BodyLarge, Color: enabledColor(t, c.OnSurface, r.disabled), MaxLines: 1})
+	head := c.OnSurface
+	if r.disabled {
+		head = c.OnSurface.WithAlpha(0.3) // M3 list: 0.3, not the usual 0.38
+	}
+	texts = append(texts, Text{Text: r.head, Style: BodyLarge, Color: head, MaxLines: 1})
 	if r.sup != "" {
 		texts = append(texts, Text{Text: r.sup, Style: BodyMedium, Color: enabledColor(t, c.OnSurfaceVariant, r.disabled), MaxLines: 2})
 	}
@@ -51,7 +56,7 @@ func listRow(t *theme.Theme, s ui.Interaction, r rowSpec) ui.Node {
 	case r.overline != "" || r.sup != "":
 		h = 72
 	}
-	box := ui.Box{Width: ui.Inf, MinHeight: dense(t, h), Padding: ui.Insets{Left: 16, Right: 24, Top: 8, Bottom: 8},
+	box := ui.Box{Width: ui.Inf, MinHeight: dense(t, h), Padding: ui.Insets{Left: 16, Right: 16, Top: 8, Bottom: 8},
 		Align: ui.CenterStart, Child: row}
 	if !r.clickable {
 		return box
