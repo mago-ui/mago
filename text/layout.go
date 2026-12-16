@@ -33,6 +33,16 @@ type Layout struct {
 	words [][2]int
 	// truncated is true when MaxLines cut text off.
 	truncated bool
+	// spans style parts of the text (LayoutSpans); nil for one style.
+	spans []Span
+}
+
+// Span styles the text up to End, a byte offset: from the end of the
+// span before it (or the start). Zero fields of Style take the Params'
+// style. Text after the last span keeps the Params' style.
+type Span struct {
+	End   int
+	Style Style
 }
 
 // Line is a laid-out line.
@@ -56,6 +66,7 @@ type Line struct {
 type run struct {
 	face       *Face
 	size       float32
+	span       int // the index of its span, or -1 outside any
 	level      uint8
 	start, end int     // byte range
 	x0, x1     float32 // horizontal extent
@@ -74,14 +85,20 @@ type cluster struct {
 func (r *run) rtl() bool { return r.level%2 == 1 }
 
 // Layout lays out s.
-func (fs *Fonts) Layout(s string, p Params) *Layout {
+func (fs *Fonts) Layout(s string, p Params) *Layout { return fs.LayoutSpans(s, nil, p) }
+
+// LayoutSpans lays out s with parts of it in other styles: a family, a
+// size, a weight, italics, letter spacing. The lines wrap and break
+// across spans as one paragraph, and are as tall as their tallest part.
+// DrawSpans paints each span its own color.
+func (fs *Fonts) LayoutSpans(s string, spans []Span, p Params) *Layout {
 	if !(p.Size > 0) {
 		p.Size = 14
 	}
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
 	fs.query(&p.Style)
-	l := &Layout{text: s, params: p}
+	l := &Layout{text: s, params: p, spans: spanStyles(spans, p.Style)}
 	switch p.Direction {
 	case RTL:
 		l.rtl = true
@@ -107,6 +124,47 @@ func (fs *Fonts) Layout(s string, p Params) *Layout {
 	}
 	l.finish()
 	return l
+}
+
+// spanStyles fills the zero fields of the spans' styles from base.
+func spanStyles(spans []Span, base Style) []Span {
+	if len(spans) == 0 {
+		return nil
+	}
+	out := make([]Span, len(spans))
+	for i, sp := range spans {
+		st := sp.Style
+		if st.Family == "" {
+			st.Family = base.Family
+		}
+		if st.Size <= 0 {
+			st.Size = base.Size
+		}
+		if st.Weight == 0 {
+			st.Weight = base.Weight
+		}
+		if st.Language == "" {
+			st.Language = base.Language
+		}
+		if st.Tracking == 0 {
+			st.Tracking = base.Tracking
+		}
+		st.Italic = st.Italic || base.Italic
+		st.LineHeight = base.LineHeight
+		out[i] = Span{End: sp.End, Style: st}
+	}
+	return out
+}
+
+// spanOf returns the index of the span that byte offset i is in, or -1
+// after the last.
+func (l *Layout) spanOf(i int) int {
+	for k, sp := range l.spans {
+		if i < sp.End {
+			return k
+		}
+	}
+	return -1
 }
 
 // paragraphEnd returns the end of the paragraph starting at start and the
@@ -156,6 +214,8 @@ type item struct {
 	start, end int // rune indexes
 	level      uint8
 	face       *Face
+	size       float32
+	span       int
 	out        shaping.Output
 }
 
@@ -236,14 +296,22 @@ func (b *builder) segment() {
 func (b *builder) shape() {
 	fs, p := b.fs, b.p
 	n := len(b.runes)
-	in := shaping.Input{Text: b.runes, Size: fixed.Int26_6(p.Size * 64), Language: b.lang}
-	fm := fontmap{fs, p.weight()}
 	b.items = b.items[:0]
+	// Runs of one level and one span, each shaped in its span's style.
+	spanAt := func(i int) int { return b.l.spanOf(b.offs[i]) }
 	for s := 0; s < n; {
+		sp := spanAt(s)
 		e := s + 1
-		for e < n && b.levels[e] == b.levels[s] {
+		for e < n && b.levels[e] == b.levels[s] && spanAt(e) == sp {
 			e++
 		}
+		st := &p.Style
+		if sp >= 0 {
+			st = &b.l.spans[sp].Style
+			fs.query(st)
+		}
+		in := shaping.Input{Text: b.runes, Size: fixed.Int26_6(st.Size * 64), Language: b.lang}
+		fm := fontmap{fs, st.weight()}
 		sub := in
 		sub.RunStart, sub.RunEnd = s, e
 		sub.Direction = di.DirectionLTR
@@ -256,11 +324,14 @@ func (b *builder) shape() {
 				continue
 			}
 			out := fs.shaper.Shape(r)
-			if p.Tracking != 0 && !cursive(r.Script) {
-				track(out.Glyphs, fixed.Int26_6(p.Tracking*64))
+			if st.Tracking != 0 && !cursive(r.Script) {
+				track(out.Glyphs, fixed.Int26_6(st.Tracking*64))
 			}
 			b.items = append(b.items, item{start: r.RunStart, end: r.RunEnd, level: b.levels[r.RunStart], face: f,
-				out: out})
+				size: st.Size, span: sp, out: out})
+		}
+		if sp >= 0 {
+			fs.query(&p.Style) // back to the base style for the rest
 		}
 		s = e
 	}
@@ -464,12 +535,12 @@ func (b *builder) lineRuns(ls, le, ws int, ellipsis bool) []run {
 	}
 	runs := make([]run, 0, len(pieces)+1)
 	for _, pc := range pieces {
-		r := run{face: pc.it.face, size: b.p.Size, level: pc.level, start: b.offs[pc.a], end: b.offs[pc.e]}
+		r := run{face: pc.it.face, size: pc.it.size, span: pc.it.span, level: pc.level, start: b.offs[pc.a], end: b.offs[pc.e]}
 		b.addGlyphs(&r, pc.it.out.Glyphs, pc.a, pc.e)
 		runs = append(runs, r)
 	}
 	if ellipsis && b.ellRun != nil {
-		r := run{face: b.ellFace, size: b.p.Size, level: para, start: b.offs[le], end: b.offs[le], ellipsis: true}
+		r := run{face: b.ellFace, size: b.p.Size, span: -1, level: para, start: b.offs[le], end: b.offs[le], ellipsis: true}
 		b.addGlyphs(&r, b.ellRun.Glyphs, 0, 1)
 		r.clusters = nil
 		runs = append(runs, r)
@@ -633,7 +704,7 @@ func (b *builder) appendEllipsis(ln *Line) {
 	if b.l.rtl {
 		para = 1
 	}
-	r := run{face: b.ellFace, size: b.p.Size, level: para, start: ln.End, end: ln.End, ellipsis: true}
+	r := run{face: b.ellFace, size: b.p.Size, span: -1, level: para, start: ln.End, end: ln.End, ellipsis: true}
 	b.addGlyphs(&r, b.ellRun.Glyphs, 0, 1)
 	r.clusters = nil
 	for k := range r.glyphs {
@@ -743,6 +814,23 @@ func (l *Layout) Truncated() bool { return l.truncated }
 
 // RTL reports whether the base direction is right-to-left.
 func (l *Layout) RTL() bool { return l.rtl }
+
+// DrawSpans records the text like Draw, filling each span's glyphs with
+// brush(i) for span i, and text outside the spans with brush(-1).
+func (l *Layout) DrawSpans(list *paint.List, at paint.Point, brush func(span int) paint.Brush) {
+	list.PushTransform(paint.Translate(at.X, at.Y))
+	for i := range l.lines {
+		for k := range l.lines[i].runs {
+			r := &l.lines[i].runs[k]
+			list.DrawGlyphs(r.face, r.size, r.glyphs, brush(r.span))
+		}
+	}
+	list.Pop()
+}
+
+// SpanAt returns the index of the span at byte offset i, or -1 outside
+// the spans.
+func (l *Layout) SpanAt(i int) int { return l.spanOf(i) }
 
 // Draw records the text into list with the layout's top left corner at
 // at. Outline glyphs are filled with b.

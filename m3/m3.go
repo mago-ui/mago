@@ -87,3 +87,22 @@ func (x Text) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 func Heading(s string, style TypeStyle) ui.Node {
 	return ui.Describe(ui.Semantics{Role: ui.RoleHeading}, Text{Text: s, Style: style})
 }
+
+// RichText is text whose parts have their own style, color and links
+// (ui.RichText), in a style of the type scale: links take the primary
+// color.
+type RichText struct {
+	Spans    []ui.TextSpan
+	Style    TypeStyle
+	Color    paint.Color
+	Align    text.Align
+	MaxLines int
+}
+
+// NewElement implements ui.Node.
+func (RichText) NewElement() ui.Element { return newComposite() }
+
+func (x RichText) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
+	return ui.RichText{Spans: x.Spans, Style: x.Style.Style(t), Color: x.Color, LinkColor: t.Colors.Primary,
+		Align: x.Align, MaxLines: x.MaxLines}
+}

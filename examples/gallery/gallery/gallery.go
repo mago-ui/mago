@@ -316,6 +316,7 @@ func (g *Components) Build() ui.Node {
 		section("Палитра команд", g.paletteSection()...),
 		section("Удалённый экран и терминал", g.remote.section()...),
 		section("Навигация, вкладки и верхние панели", g.nav.section()...),
+		section("Текст с разметкой", g.richText()...),
 	)
 	col.Gap = 28
 	return col
