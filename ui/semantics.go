@@ -82,11 +82,12 @@ const (
 	RoleSpinButton // a number stepped with buttons or arrows
 	RoleTree
 	RoleTreeItem
+	RoleToolbar // a row of the actions of a screen
 )
 
 var roleNames = [...]string{"none", "group", "window", "text", "heading", "image", "button", "link",
 	"checkbox", "switch", "radio", "radiogroup", "tab", "tablist", "slider", "progressbar",
-	"textfield", "list", "listitem", "scrollview", "menu", "menuitem", "dialog", "combobox", "spinbutton", "tree", "treeitem"}
+	"textfield", "list", "listitem", "scrollview", "menu", "menuitem", "dialog", "combobox", "spinbutton", "tree", "treeitem", "toolbar"}
 
 func (r Role) String() string {
 	if int(r) < len(roleNames) {

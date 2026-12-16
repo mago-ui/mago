@@ -167,7 +167,7 @@ func TestGallery(t *testing.T) {
 			return theme.Provide(th, ui.Box{Width: ui.Inf, Height: ui.Inf, Color: th.Colors.Surface,
 				Padding: ui.All(24), Child: page.Build()})
 		})
-		const W, H = 720, 7460
+		const W, H = 720, 7910
 		w := newWin(t, root, W, H, dark)
 		name := "gallery-light"
 		if dark {

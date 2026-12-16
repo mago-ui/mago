@@ -1,6 +1,8 @@
 package m3_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mago-ui/mago/m3"
@@ -192,4 +194,85 @@ func TestTopAppBar(t *testing.T) {
 		t.Errorf("center title at %g", x)
 	}
 	_ = paint.Point{}
+}
+
+// TestClosableTabs closes session tabs with their button, a middle click
+// and Delete; the tab itself still selects.
+func TestClosableTabs(t *testing.T) {
+	tabs := []string{"web-01", "db-01", "nas"}
+	sel := 0
+	w := newWin(t, fn(func() ui.Node {
+		var ts []m3.Tab
+		for _, name := range tabs {
+			ts = append(ts, m3.Tab{Label: name, OnClose: func() {
+				tabs = slices.DeleteFunc(tabs, func(s string) bool { return s == name })
+			}})
+		}
+		return ui.Column(ui.Box{Width: 600, Child: m3.Tabs{Label: "Сеансы", Selected: sel, Scrollable: true,
+			OnSelect: func(i int) { sel = i }, Secondary: true, Tabs: ts}})
+	}), 600, 100, false)
+	tab := w.find(ui.RoleTab, "db-01")
+	if tab == nil || !strings.Contains(tab.Description, "Закрыть вкладку") {
+		t.Fatalf("closable tab: %+v\n%s", tab, w.Semantics())
+	}
+	// The button sits at the tab's end, 8 from its edge.
+	b := tab.Bounds
+	w.click(b.X1-8-12, (b.Y0+b.Y1)/2)
+	if !slices.Equal(tabs, []string{"web-01", "nas"}) || sel != 0 {
+		t.Errorf("close button: tabs %q, selected %d", tabs, sel)
+	}
+	// A click on the label selects, and does not close.
+	w.click(center(w.find(ui.RoleTab, "nas")))
+	if sel != 1 || len(tabs) != 2 {
+		t.Errorf("label click: tabs %q, selected %d", tabs, sel)
+	}
+	// A middle click closes.
+	x, y := center(w.find(ui.RoleTab, "web-01"))
+	w.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: paint.Pt(x, y), Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: paint.Pt(x, y), Button: ui.ButtonMiddle, Buttons: ui.ButtonMiddle, Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: paint.Pt(x, y), Button: ui.ButtonMiddle, Time: w.now})
+	w.frame()
+	if !slices.Equal(tabs, []string{"nas"}) {
+		t.Errorf("middle click: tabs %q", tabs)
+	}
+	// Delete closes the focused tab.
+	w.Act(w.find(ui.RoleTab, "nas").ID, ui.ActionFocus)
+	w.key(key.Delete)
+	if len(tabs) != 0 {
+		t.Errorf("Delete: tabs %q", tabs)
+	}
+}
+
+// TestToolbar spreads actions over a docked toolbar, or packs them in
+// the middle.
+func TestToolbar(t *testing.T) {
+	packed := false
+	w := newWin(t, themed(func() ui.Node {
+		col := ui.Column(ui.Expanded(ui.Box{}), m3.Toolbar{Label: "Сеанс", Packed: packed, Actions: []ui.Node{
+			m3.IconButton{Icon: icons.ContentCopy, Label: "Копировать", OnClick: func() {}},
+			m3.IconButton{Icon: icons.ContentPaste, Label: "Вставить", OnClick: func() {}},
+			m3.IconButton{Icon: icons.Keyboard, Label: "Клавиши", OnClick: func() {}},
+			m3.IconButton{Kind: m3.FilledIcon, Icon: icons.Fullscreen, Label: "Во весь экран", OnClick: func() {}},
+		}})
+		col.Cross = ui.Stretch
+		return col
+	}), 400, 200, false)
+	bar := w.find(ui.RoleToolbar, "Сеанс")
+	// themed pads the window by 16: the bar spans 16..384, at the bottom.
+	if bar == nil || len(bar.Children) != 4 || bar.Bounds.H() != 64 || bar.Bounds.Y1 != 184 || bar.Bounds.W() != 368 {
+		t.Fatalf("toolbar at %v: %+v\n%s", bar.Bounds, bar, w.Semantics())
+	}
+	first, last := bar.Children[0].Bounds, bar.Children[3].Bounds
+	if first.X0 > 36 || last.X1 < 364 {
+		t.Errorf("spread actions from %v to %v", first, last)
+	}
+	snapshot(t, "toolbar", render(w.frame(), 400, 200))
+	packed = true
+	w.Invalidate()
+	w.frame()
+	bar = w.find(ui.RoleToolbar, "Сеанс")
+	first, last = bar.Children[0].Bounds, bar.Children[3].Bounds
+	if mid := (first.X0 + last.X1) / 2; mid != 200 || last.X1-first.X0 != 4*48+3*8 {
+		t.Errorf("packed actions from %v to %v", first, last)
+	}
 }

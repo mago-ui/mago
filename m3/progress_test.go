@@ -139,3 +139,30 @@ func TestBadge(t *testing.T) {
 		t.Errorf("RTL count badge at %v", b)
 	}
 }
+
+// TestStatusIndicator draws the statuses, which differ in shape, and
+// names them to screen readers when labeled.
+func TestStatusIndicator(t *testing.T) {
+	w := newWin(t, themed(func() ui.Node {
+		row := func(s m3.Status, label string) ui.Node {
+			r := ui.Row(m3.StatusIndicator{Status: s, Label: label}, m3.StatusIndicator{Status: s, Size: 24},
+				m3.Text{Text: label, Style: m3.BodyMedium})
+			r.Gap, r.Cross = 8, ui.CrossCenter
+			return r
+		}
+		col := ui.Column(row(m3.StatusOK, "В сети"), row(m3.StatusOff, "Не в сети"), row(m3.StatusBusy, "Подключение"),
+			row(m3.StatusWarning, "Медленно"), row(m3.StatusError, "Ошибка"))
+		col.Gap = 8
+		return ui.Pad(ui.All(8), col)
+	}), 200, 180, false)
+	if w.find(ui.RoleImage, "Подключение") == nil {
+		t.Fatalf("labeled status not named:\n%s", w.Semantics())
+	}
+	if s := w.Semantics().String(); strings.Count(s, "image") != 5 {
+		t.Errorf("unlabeled statuses speak:\n%s", s)
+	}
+	if _, ok := w.Wake(); !ok {
+		t.Error("busy does not turn")
+	}
+	snapshot(t, "status", render(w.frame(), 200, 180))
+}

@@ -465,6 +465,14 @@ func (c *Counter) Build() ui.Node {
   4. Картинки: виджет изображения, SVG-документы (логотип), свои иконки рядом с Material Symbols.
   5. Платформа: выбор файла и папки, открытие ссылки, полноэкранное окно, иконка окна.
   6. Компоненты: кнопка в цветах ошибки, закрываемые вкладки, дополнительное действие у строки правки, значки статуса формой, docked toolbar M3.
+- **Вторая очередь сделана:**
+  1. `text.Editor.Mask`, `TextInput.Reveal`; у поля пароля M3 — кнопка «Показать пароль».
+  2. `text.LayoutSpans` и `DrawSpans`, `ui.RichText` и `m3.RichText`: части со своим стилем и цветом, подчёркнутые ссылки с `OnClick`.
+  3. `app.Options.Fonts`; `theme.Options.BrandFont` и `MonoFont` — фирменный шрифт у display, headline и title large, как в токенах M3; стиль `Mono`. Масштаб текста из системы (GNOME `text-scaling-factor`, Windows «Размер текста») — `Env.TextScale`, `Theme.Scaled`; тема применяет его сама.
+  4. `paint/svg` — SVG логотипов и наборов значков (фигуры, группы, преобразования, цвета, `currentColor`, прозрачность); `paint.LoadImage`; `ui.Image` (contain, cover, fill, скругление, подпись); `icons.FromSVG` — свои значки рядом с Material Symbols.
+  5. `ui.ChooseFiles`, `ui.ChooseSaveFile`, `ui.OpenURI` — в Linux через xdg-desktop-portal (без портала ссылки — xdg-open), в Windows — общие диалоги и ShellExecute. `Env.Fullscreen` и `Env.SetFullscreen`, `app.Options.Fullscreen`; `app.Options.AppID` и `Icon` (Windows, Wayland с xdg-toplevel-icon).
+  6. `Button.Destructive`; `Tab.OnClose` (кнопка, средняя кнопка мыши, Delete); у `EditRow` — `Action` и `Password`, значение-подсказка слышно диктору; `StatusIndicator` — круг, кольцо, дуга, треугольник, ромб; `Toolbar` — docked toolbar M3, роль `RoleToolbar`.
+- **Не сделано во второй очереди:** у ссылок `RichText` нет фокуса с клавиатуры; выбор папки в Windows — старый `SHBrowseForFolder`, а не `IFileOpenDialog`; диалоги портала не привязаны к окну (нет xdg-foreign); на macOS драйвера ещё нет; floating toolbar M3 не сделан.
 - **Остаётся несоответствий M3:** дерево, заголовок окна и баннер — компонентов M3 для них нет; у текстового поля и поля поиска нет плотности; у чипа ввода цель 32 dp; нет анимаций закрытия и container transform; верхняя панель не реагирует на прокрутку сама.
 
 - **Основа компонентов:** компоненты — структуры, которые при обновлении строят себя из узлов ядра с цветами, шрифтами и формами из `theme.Of`. Общий контейнер рисует тень уровня высоты (две тени M3), заливку, обводку, слой состояния (наведение, фокус, нажатие), ripple от точки нажатия (растекается 225 мс, гаснет 150 мс; без анимации при «уменьшении движения») и кольцо фокуса M3 — только при фокусе с клавиатуры (`Ctx.FocusVisible`).

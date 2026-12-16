@@ -315,3 +315,41 @@ func TestEditRow(t *testing.T) {
 		t.Errorf("leaving committed %q, editing %v", name, edit() != nil)
 	}
 }
+
+// TestEditRowAction shows an inherited value, resets the row with its
+// action, and keeps a password out of sight.
+func TestEditRowAction(t *testing.T) {
+	port, secret := "2222", "hunter2"
+	w := newWin(t, fn(func() ui.Node {
+		col := ui.Column(
+			m3.EditRow{Headline: "Порт", Value: port, Placeholder: "22 — из папки «Клиенты»", OnChange: func(s string) { port = s },
+				Action: icons.Undo, ActionLabel: "Взять из папки", OnAction: func() { port = "" }},
+			m3.EditRow{Headline: "Пароль", Value: secret, Password: true, OnChange: func(s string) { secret = s }},
+		)
+		col.Cross = ui.Stretch
+		return ui.Box{Width: 400, Child: col}
+	}), 400, 300, false)
+	reset := w.find(ui.RoleButton, "Взять из папки")
+	if reset == nil {
+		t.Fatalf("no action button:\n%s", w.Semantics())
+	}
+	w.click(center(reset))
+	if port != "" {
+		t.Errorf("the action did not reset the port: %q", port)
+	}
+	if w.find(ui.RoleButton, "Порт") == nil || w.find(ui.RoleTextField, "Порт") != nil {
+		t.Errorf("the action started editing:\n%s", w.Semantics())
+	}
+	if !strings.Contains(w.Semantics().String(), "22 — из папки") {
+		t.Errorf("the inherited value is not shown:\n%s", w.Semantics())
+	}
+	pw := w.find(ui.RoleButton, "Пароль")
+	if pw == nil || pw.Value != "" || !pw.Password || strings.Contains(w.Semantics().String(), "hunter2") {
+		t.Errorf("password row: %+v", pw)
+	}
+	w.click(center(pw))
+	f := w.find(ui.RoleTextField, "Пароль")
+	if f == nil || !f.Password {
+		t.Fatalf("password edit field: %+v\n%s", f, w.Semantics())
+	}
+}

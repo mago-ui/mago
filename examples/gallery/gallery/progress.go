@@ -14,6 +14,10 @@ func (g *Components) progress() []ui.Node {
 		return r
 	}
 	linear := func(p m3.Progress) ui.Node { return ui.Box{Width: 420, Child: p} }
+	// The state in shape and in words: the indicator is decoration.
+	status := func(s m3.Status, label string) ui.Node {
+		return row(8, m3.StatusIndicator{Status: s}, m3.Text{Text: label, Style: m3.BodyMedium})
+	}
 	return []ui.Node{
 		linear(m3.Progress{Label: "Ничего", Value: 0}),
 		linear(m3.Progress{Label: "Загрузка", Value: g.upload}),
@@ -33,5 +37,7 @@ func (g *Components) progress() []ui.Node {
 				OnClick: func() {}},
 			row(8, m3.Text{Text: "Плагин SSH"}, m3.Badge{Text: "Новое"}),
 		),
+		row(16, status(m3.StatusOK, "В сети"), status(m3.StatusOff, "Не в сети"), status(m3.StatusBusy, "Подключение"),
+			status(m3.StatusWarning, "Медленно"), status(m3.StatusError, "Ошибка")),
 	}
 }

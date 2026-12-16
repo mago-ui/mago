@@ -11,6 +11,8 @@ import (
 type navState struct {
 	bar, rail, drawer, tab, subTab int
 	modal                          bool
+	sessions                       []string // open session tabs
+	session                        int
 }
 
 var destinations = []m3.NavItem{
@@ -67,5 +69,37 @@ func (n *navState) section() []ui.Node {
 	row := ui.Row(m3.Button{Kind: m3.Tonal, Label: "Модальная панель", Icon: icons.Menu, OnClick: func() { n.modal = true }},
 		m3.ModalDrawer{Open: n.modal, OnDismiss: func() { n.modal = false },
 			Drawer: m3.NavigationDrawer{Title: "Atlas", Items: n.drawerItems(), Selected: n.drawer, OnSelect: func(i int) { n.drawer = i }}})
-	return []ui.Node{phone, sides, ui.Box{Width: 560, BorderWidth: 1, BorderColor: border, Padding: ui.All(1), Child: bars}, row}
+	return []ui.Node{phone, sides, ui.Box{Width: 560, BorderWidth: 1, BorderColor: border, Padding: ui.All(1), Child: bars}, row,
+		ui.Box{Width: 560, BorderWidth: 1, BorderColor: border, Padding: ui.All(1), Child: n.sessionsDemo()}}
+}
+
+// sessionsDemo shows session tabs that close, over a docked toolbar.
+func (n *navState) sessionsDemo() ui.Node {
+	var tabs []m3.Tab
+	for i, name := range n.sessions {
+		tabs = append(tabs, m3.Tab{Label: name, OnClose: func() {
+			n.sessions = append(n.sessions[:i:i], n.sessions[i+1:]...)
+			if n.session >= len(n.sessions) {
+				n.session = max(len(n.sessions)-1, 0)
+			}
+		}})
+	}
+	body := "Все сеансы закрыты"
+	if n.session < len(n.sessions) {
+		body = n.sessions[n.session]
+	}
+	act := func(ic icons.Icon, label string) ui.Node {
+		return m3.IconButton{Icon: ic, Label: label, OnClick: func() {}}
+	}
+	col := ui.Column(
+		m3.Tabs{Label: "Сеансы", Secondary: true, Scrollable: true, Selected: n.session,
+			OnSelect: func(i int) { n.session = i }, Tabs: tabs},
+		ui.Box{Width: ui.Inf, Height: 96, Align: ui.Center, Child: m3.Text{Text: body}},
+		m3.Toolbar{Label: "Сеанс", Actions: []ui.Node{
+			act(icons.ContentCopy, "Копировать"), act(icons.ContentPaste, "Вставить"), act(icons.Keyboard, "Клавиши"),
+			act(icons.Refresh, "Переподключить"),
+			m3.IconButton{Kind: m3.FilledIcon, Icon: icons.Fullscreen, Label: "Во весь экран", OnClick: func() {}}}},
+	)
+	col.Cross = ui.Stretch
+	return col
 }

@@ -153,6 +153,13 @@ func (r ActionRow) build(*ui.Ctx, *theme.Theme) ui.Node {
 // commits the text through OnChange, as does leaving the field; Escape
 // drops it. Validate, if set, returns an error message that keeps the
 // field open.
+//
+// Placeholder can show a value that applies while the row has none of
+// its own, such as one inherited from a folder ("22 — из папки
+// «Клиенты»"). Action adds an icon button at the end of the row while
+// it is not edited, for what goes with the value: resetting it to the
+// inherited one, choosing a file. Password shows dots in place of the
+// value and edits it in a password field.
 type EditRow struct {
 	Headline    string
 	Leading     icons.Icon
@@ -162,6 +169,11 @@ type EditRow struct {
 	Validate    func(string) string
 	DoneLabel   string // names the check button; «Готово» by default
 	Disabled    bool
+	Password    bool
+
+	Action      icons.Icon
+	ActionLabel string
+	OnAction    func()
 }
 
 // NewElement implements ui.Node.
@@ -209,21 +221,38 @@ func (e *editRowElem) Update(cx *ui.Ctx, n ui.Node) {
 		e.focusNow = true
 	}
 	if !e.editing {
-		value := e.n.Value
-		if value == "" {
-			value = e.n.Placeholder
+		value, semValue := e.n.Value, e.n.Value
+		if e.n.Password && value != "" {
+			value, semValue = "••••••••", "" // not even the length
 		}
-		cx.SetChildren(ui.Describe(ui.Semantics{Label: e.n.Headline, Value: e.n.Value},
+		var hint string // what applies without a value, for screen readers too
+		if value == "" {
+			value, hint = e.n.Placeholder, e.n.Placeholder
+		}
+		var row ui.Node = ui.Describe(ui.Semantics{Label: e.n.Headline, Value: semValue, Description: hint, Password: e.n.Password},
 			ui.Clickable{OnClick: e.start, Disabled: e.n.Disabled, Content: func(s ui.Interaction) ui.Node {
 				return listRow(t, s, rowSpec{lead: e.n.Leading, head: e.n.Headline, sup: value, clickable: true, disabled: e.n.Disabled,
 					trailing: ui.Describe(ui.Semantics{Hidden: true}, Icon{Icon: icons.Edit, Color: enabledColor(t, t.Colors.OnSurfaceVariant, e.n.Disabled)})})
-			}}))
+			}})
+		if !e.n.Action.IsZero() {
+			// Beside the row, not in it: a control of its own for the
+			// keyboard and screen readers.
+			r := ui.Row(ui.Expanded(row), ui.Pad(ui.Insets{Right: 12}, IconButton{Icon: e.n.Action, Label: e.n.ActionLabel,
+				OnClick: e.n.OnAction, Disabled: e.n.Disabled || e.n.OnAction == nil}))
+			r.Cross = ui.CrossCenter
+			row = r
+		}
+		cx.SetChildren(row)
 	} else {
 		done := e.n.DoneLabel
 		if done == "" {
 			done = "Готово"
 		}
-		f := TextField{Label: e.n.Headline, Value: &e.draft, Leading: e.n.Leading, Placeholder: e.n.Placeholder,
+		var input ui.InputKind
+		if e.n.Password {
+			input = ui.InputPassword
+		}
+		f := TextField{Label: e.n.Headline, Value: &e.draft, Leading: e.n.Leading, Placeholder: e.n.Placeholder, Input: input,
 			Error: e.errText, Trailing: icons.Check, TrailingLabel: done,
 			OnTrailing: func() { e.commit() },
 			OnChange:   func(string) { e.errText = "" },

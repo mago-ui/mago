@@ -1,6 +1,8 @@
 package m3
 
 import (
+	"github.com/mago-ui/mago/ui/key"
+	"strings"
 	"time"
 
 	"github.com/mago-ui/mago/m3/icons"
@@ -17,6 +19,14 @@ type Tab struct {
 	Icon     icons.Icon
 	Badge    Badge
 	Disabled bool
+	// OnClose, if set, puts a close button after the label, for tabs the
+	// user opens and closes (sessions, documents); a middle click and
+	// Delete on the focused tab close it too. M3 has no closable tabs:
+	// the button follows its icon button, small. The owner removes the
+	// tab and picks the next selection. CloseLabel names the button
+	// ("Закрыть вкладку" if empty).
+	OnClose    func()
+	CloseLabel string
 }
 
 // Tabs is the M3 tab row: primary tabs (a label, and an icon over it)
@@ -75,6 +85,15 @@ func (b Tabs) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 		parts = append(parts, Text{Text: tab.Label, Style: TitleSmall, Color: fg, MaxLines: 1})
 		col := ui.Column(parts...)
 		col.Gap, col.Cross = 2, ui.CrossCenter
+		var body ui.Node = col
+		pad := ui.Symmetric(16, 0)
+		closable := tab.OnClose != nil && !tab.Disabled
+		if closable {
+			r := ui.Row(col, tabClose{onClose: tab.OnClose, color: fg, t: t})
+			r.Gap, r.Cross = 4, ui.CrossCenter
+			body, pad.Right = r, 8
+			content[i] += 4 + 24
+		}
 		var click func()
 		if b.OnSelect != nil {
 			click = func() { b.OnSelect(i) }
@@ -83,11 +102,22 @@ func (b Tabs) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 		if tab.Badge.shows() {
 			sem.Description = tab.Badge.label()
 		}
+		if closable {
+			name := tab.CloseLabel
+			if name == "" {
+				name = "Закрыть вкладку"
+			}
+			sem.Description = strings.TrimPrefix(sem.Description+"; "+name+": Delete", "; ")
+		}
 		layer := fg
-		kids[i] = ui.Describe(sem, ui.Clickable{OnClick: click, Disabled: tab.Disabled, Content: func(s ui.Interaction) ui.Node {
+		var item ui.Node = ui.Describe(sem, ui.Clickable{OnClick: click, Disabled: tab.Disabled, Content: func(s ui.Interaction) ui.Node {
 			return surface{content: layer, state: s, opacity: t.State, focus: c.Secondary, disabled: tab.Disabled,
-				child: ui.Box{Height: h, MinWidth: 90, Padding: ui.Symmetric(16, 0), Align: ui.Center, Child: col}}
+				child: ui.Box{Height: h, MinWidth: 90, Padding: pad, Align: ui.Center, Child: body}}
 		}})
+		if closable {
+			item = closableTab{onClose: tab.OnClose, child: item}
+		}
+		kids[i] = item
 	}
 	row := tabRow{items: kids, content: content, selected: b.Selected, secondary: b.Secondary,
 		scrollable: b.Scrollable, t: t}
@@ -254,4 +284,132 @@ func (e *tabRowElem) at(cx *ui.Ctx, now time.Duration) (float32, float32) {
 	cx.RedrawAt(now + 16*time.Millisecond)
 	p := float32(tween.At(now))
 	return e.fromX + (tx-e.fromX)*p, e.fromW + (tw-e.fromW)*p
+}
+
+// closableTab closes its tab on Delete while the tab has focus, and on a
+// middle click, as browsers do.
+type closableTab struct {
+	onClose func()
+	child   ui.Node
+}
+
+func (closableTab) NewElement() ui.Element { return &closableTabElem{} }
+
+type closableTabElem struct {
+	ui.PassThrough
+	n closableTab
+}
+
+func (e *closableTabElem) Update(cx *ui.Ctx, n ui.Node) {
+	e.n = n.(closableTab)
+	cx.SetChildren(e.n.child)
+}
+
+func (e *closableTabElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	switch ev := ev.(type) {
+	case ui.KeyEvent:
+		if !ev.Pressed || !ev.Has(0) || ev.Key != key.Delete {
+			return false
+		}
+	case ui.PointerEvent:
+		if ev.Kind != ui.PointerPress || ev.Button != ui.ButtonMiddle {
+			return false
+		}
+	default:
+		return false
+	}
+	e.n.onClose()
+	cx.Changed()
+	return true
+}
+
+// tabClose is the close button of a tab: a small icon button (24, a
+// round state layer) that takes its press from the tab under it. It is
+// not a focus stop; Delete closes the focused tab.
+type tabClose struct {
+	onClose func()
+	color   paint.Color
+	t       *theme.Theme
+}
+
+func (tabClose) NewElement() ui.Element { return &tabCloseElem{} }
+
+type tabCloseElem struct {
+	n                tabClose
+	hovered, pressed bool
+}
+
+func (e *tabCloseElem) Update(cx *ui.Ctx, n ui.Node) {
+	e.n = n.(tabClose)
+	cx.Redraw()
+}
+
+func (e *tabCloseElem) Layout(_ *ui.Ctx, c ui.Constraints) ui.Size {
+	return c.Constrain(ui.Size{W: 24, H: 24})
+}
+
+func (e *tabCloseElem) Semantics(*ui.Ctx) ui.Semantics { return ui.Semantics{Hidden: true} }
+
+func (e *tabCloseElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	p, ok := ev.(ui.PointerEvent)
+	if !ok {
+		return false
+	}
+	sz := cx.Size()
+	inside := p.Pos.X >= 0 && p.Pos.Y >= 0 && p.Pos.X < sz.W && p.Pos.Y < sz.H
+	switch p.Kind {
+	case ui.PointerEnter, ui.PointerMove:
+		if !e.hovered {
+			e.hovered = true
+			cx.Redraw()
+		}
+		return false
+	case ui.PointerLeave:
+		e.hovered = false
+		cx.Redraw()
+		return false
+	case ui.PointerPress:
+		if p.Button != ui.ButtonLeft {
+			return false
+		}
+		e.pressed = true
+		cx.Redraw()
+		return true
+	case ui.PointerRelease:
+		if !e.pressed {
+			return false
+		}
+		e.pressed = false
+		cx.Redraw()
+		if inside {
+			e.n.onClose()
+			cx.Changed()
+		}
+		return true
+	case ui.PointerCancel:
+		e.pressed = false
+		cx.Redraw()
+	}
+	return false
+}
+
+func (e *tabCloseElem) Paint(cx *ui.Ctx, l *paint.List) {
+	sz := cx.Size()
+	st := e.n.t.State
+	var a float32
+	switch {
+	case e.pressed:
+		a = st.Pressed
+	case e.hovered:
+		a = st.Hover
+	}
+	if a > 0 {
+		var p paint.Path
+		p.Circle(sz.W/2, sz.H/2, 12)
+		l.Fill(&p, paint.NonZero, paint.Solid(e.n.color.WithAlpha(a)))
+	}
+	const k = 18.0 / 24
+	l.PushTransform(paint.Translate((sz.W-18)/2, (sz.H-18)/2).Mul(paint.Scale(k, k)))
+	icons.Close.Draw(l, false, e.n.color)
+	l.Pop()
 }

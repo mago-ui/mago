@@ -29,6 +29,7 @@ type Components struct {
 	view, sortBy, theme string
 	sessions, sshPort   float64
 	hostName            string
+	rowPort, rowSecret  string
 	autoConnect         bool
 
 	opened       int
@@ -62,6 +63,8 @@ func (g *Components) init() {
 	g.volume, g.quality = 0.4, 6
 	g.query, g.view, g.sortBy, g.theme = "srv", "list", "name", "system"
 	g.sessions, g.sshPort, g.hostName, g.autoConnect = 2, 22, "srv-01", true
+	g.rowPort, g.rowSecret = "2222", "hunter2"
+	g.nav.sessions = []string{"web-01", "db-01", "nas"}
 	g.filters = [3]bool{true, false, false}
 	g.tags = []string{"прод", "база данных", "москва"}
 	g.showLib, g.libWidth = true, 200
@@ -93,6 +96,12 @@ func (g *Components) Build() ui.Node {
 			m3.Button{Kind: k, Label: "Недоступна", Disabled: true},
 		))
 	}
+	buttons = append(buttons, row(
+		m3.Button{Label: "Удалить", Icon: icons.Delete, Destructive: true, OnClick: click},
+		m3.Button{Kind: m3.Tonal, Label: "Удалить", Destructive: true, OnClick: click},
+		m3.Button{Kind: m3.Outlined, Label: "Удалить", Destructive: true, OnClick: click},
+		m3.Button{Kind: m3.TextButton, Label: "Удалить", Destructive: true, OnClick: click},
+	))
 
 	var iconRows []ui.Node
 	for i, k := range []m3.IconButtonKind{m3.Standard, m3.FilledIcon, m3.TonalIcon, m3.OutlinedIcon} {
@@ -199,6 +208,11 @@ func (g *Components) Build() ui.Node {
 				}
 				return ""
 			}},
+		m3.EditRow{Headline: "Порт", Leading: icons.Lan, Value: g.rowPort, Placeholder: "22 — из папки «Клиенты»",
+			OnChange: func(v string) { g.rowPort = v },
+			Action:   icons.Undo, ActionLabel: "Взять из папки", OnAction: func() { g.rowPort = "" }},
+		m3.EditRow{Headline: "Пароль", Leading: icons.Key, Value: g.rowSecret, Password: true,
+			OnChange: func(v string) { g.rowSecret = v }},
 		m3.SwitchRow{Headline: "Подключаться при запуске", Supporting: "Открывать сеанс, когда запускается Atlas",
 			Leading: icons.PlayArrow, Checked: g.autoConnect, OnChange: func(v bool) { g.autoConnect = v }},
 		m3.SelectRow[string]{Headline: "Сортировка", Leading: icons.Sort, Value: g.sortBy, Options: sorts,

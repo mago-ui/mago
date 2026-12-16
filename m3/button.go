@@ -26,6 +26,10 @@ type Button struct {
 	Icon     icons.Icon
 	OnClick  func()
 	Disabled bool
+	// Destructive gives the button M3's error colors, for actions that
+	// delete or cannot be undone: a filled button in Error, a tonal one in
+	// ErrorContainer, the others with an Error label.
+	Destructive bool
 }
 
 // NewElement implements ui.Node.
@@ -46,6 +50,16 @@ func (b Button) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 		label, outline = c.Primary, c.OutlineVariant
 	case TextButton:
 		label = c.Primary
+	}
+	if b.Destructive {
+		switch b.Kind {
+		case Filled:
+			container, label = c.Error, c.OnError
+		case Tonal:
+			container, label = c.ErrorContainer, c.OnErrorContainer
+		default:
+			label = c.Error
+		}
 	}
 	if b.Disabled {
 		label = c.OnSurface.WithAlpha(t.State.DisabledContent)
