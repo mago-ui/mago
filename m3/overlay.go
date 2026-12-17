@@ -401,16 +401,19 @@ type MenuItem struct {
 	Label    string
 	Icon     icons.Icon
 	Shortcut string // shown at the end: «Ctrl+N»
+	// Keys, when Shortcut is empty, are shown at the end as the platform
+	// writes them: «⌘N» on macOS, «Ctrl+N» elsewhere.
+	Keys     ui.Shortcut
 	OnClick  func()
 	Disabled bool
 	Divider  bool // a line before the item
 }
 
-func menuItems(items []MenuItem, close func()) []menuItem {
+func menuItems(cx *ui.Ctx, items []MenuItem, close func()) []menuItem {
 	out := make([]menuItem, len(items))
 	for i, it := range items {
 		click := it.OnClick
-		out[i] = menuItem{label: it.Label, icon: it.Icon, trailing: it.Shortcut, disable: it.Disabled,
+		out[i] = menuItem{label: it.Label, icon: it.Icon, trailing: keysLabel(cx, it.Shortcut, it.Keys), disable: it.Disabled,
 			divider: it.Divider, onClick: func() {
 				if close != nil {
 					close()
@@ -439,14 +442,15 @@ type Menu struct {
 // NewElement implements ui.Node.
 func (Menu) NewElement() ui.Element { return newComposite() }
 
-func (m Menu) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
+func (m Menu) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	return ui.Popup{Open: m.Open, Child: m.Anchor, AlignEnd: m.AlignEnd, OnDismiss: m.OnDismiss, Exit: menuExit,
-		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(m.Items, m.OnDismiss))}}
+		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(cx, m.Items, m.OnDismiss))}}
 }
 
 // ContextMenu opens a menu of Items at the pointer on a right click in
-// Child, or at its center on the Menu key or Shift+F10 while the focus
-// is in it. It keeps whether it is open itself.
+// Child (a Control click too on macOS), or at its center on the Menu key
+// or Shift+F10 while the focus is in it. It keeps whether it is open
+// itself.
 type ContextMenu struct {
 	Child ui.Node
 	Items []MenuItem
@@ -467,7 +471,7 @@ func (e *contextElem) Update(cx *ui.Ctx, n ui.Node) {
 	close := func() { e.open = false }
 	at := e.at
 	cx.SetChildren(ui.Popup{Open: e.open, Child: m.Child, OnDismiss: close, Exit: menuExit,
-		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(m.Items, close))},
+		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(cx, m.Items, close))},
 		Place: func(win, s ui.Size, _ paint.Rect) paint.Point {
 			x, y := at.X, at.Y
 			if x+s.W > win.W {
@@ -483,7 +487,7 @@ func (e *contextElem) Update(cx *ui.Ctx, n ui.Node) {
 func (e *contextElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 	switch ev := ev.(type) {
 	case ui.PointerEvent:
-		if ev.Kind != ui.PointerPress || ev.Button != ui.ButtonRight {
+		if !cx.Env().Behavior.IsContextClick(ev) {
 			return false
 		}
 		e.open, e.at = true, cx.ToWindow(ev.Pos)
@@ -506,7 +510,10 @@ func (e *contextElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 // while the focus is in it after a key. It is plain text for what an
 // icon button does; screen readers read the button's own label.
 type Tooltip struct {
-	Text  string
+	Text string
+	// Keys are shown after Text as the platform writes them: «Сохранить
+	// (Ctrl+S)», «Сохранить (⌘S)».
+	Keys  ui.Shortcut
 	Child ui.Node
 }
 
@@ -537,10 +544,14 @@ func (e *tooltipElem) Update(cx *ui.Ctx, n ui.Node) {
 	tt := n.(Tooltip)
 	t := theme.Of(cx)
 	c := &t.Colors
-	e.shown = tt.Text != "" && (e.hovering && cx.Now() >= e.enterAt+tooltipDelay || cx.FocusVisibleWithin())
+	text := tt.Text
+	if k := ui.ShortcutLabel(cx, tt.Keys); k != "" && text != "" {
+		text += " (" + k + ")"
+	}
+	e.shown = text != "" && (e.hovering && cx.Now() >= e.enterAt+tooltipDelay || cx.FocusVisibleWithin())
 	tip := ui.Describe(ui.Semantics{Hidden: true}, appear{dur: 100 * time.Millisecond,
 		child: widthLimit{max: 240, child: ui.Box{Color: c.InverseSurface, Radius: t.Shape.ExtraSmall,
-			Padding: ui.Symmetric(8, 4), Child: Text{Text: tt.Text, Style: BodySmall, Color: c.InverseOnSurface}}}})
+			Padding: ui.Symmetric(8, 4), Child: Text{Text: text, Style: BodySmall, Color: c.InverseOnSurface}}}})
 	cx.SetChildren(ui.Popup{Open: e.shown, Child: tt.Child, Content: tip, Exit: tooltipExit,
 		Place: func(win, s ui.Size, a paint.Rect) paint.Point {
 			x := (a.X0+a.X1)/2 - s.W/2
@@ -746,4 +757,13 @@ func (e *hoverWatchElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 		e.n.on(p.Kind == ui.PointerEnter)
 	}
 	return false
+}
+
+// keysLabel is the text at the end of a menu or palette row: given, or
+// written from keys for the platform.
+func keysLabel(cx *ui.Ctx, given string, keys ui.Shortcut) string {
+	if given != "" {
+		return given
+	}
+	return ui.ShortcutLabel(cx, keys)
 }

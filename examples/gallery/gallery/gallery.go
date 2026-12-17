@@ -3,6 +3,7 @@
 package gallery
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/mago-ui/mago/m3"
@@ -37,6 +38,7 @@ type Components struct {
 	selectedHost int
 	filters      [3]bool
 	tags         []string
+	history      ui.History // removed tags come back on undo
 
 	showLib, showProps bool
 	libWidth           float32
@@ -265,7 +267,7 @@ func (g *Components) Build() ui.Node {
 	var tagChips []ui.Node
 	for i, tag := range g.tags {
 		tagChips = append(tagChips, ui.Key(tag, m3.InputChip{Label: tag, Icon: icons.Sell, Selected: i == 0,
-			OnRemove: func() { g.tags = append(g.tags[:i:i], g.tags[i+1:]...) }}))
+			OnRemove: func() { g.removeTag(i, tag) }}))
 	}
 	tagChips = append(tagChips, m3.InputChip{Label: "архив", Disabled: true, OnRemove: func() {}})
 
@@ -340,4 +342,12 @@ func (g *Components) Build() ui.Node {
 var kindName = map[m3.ButtonKind]string{
 	m3.Filled: "Основная", m3.Tonal: "Тональная", m3.Elevated: "Приподнятая",
 	m3.Outlined: "С рамкой", m3.TextButton: "Текстовая",
+}
+
+// removeTag removes a tag and records the removal: Ctrl+Z (⌘Z) outside
+// the fields brings it back.
+func (g *Components) removeTag(i int, tag string) {
+	g.history.Do(ui.Edit{Label: "Удаление метки «" + tag + "»",
+		Redo: func() { g.tags = slices.Delete(g.tags, i, i+1) },
+		Undo: func() { g.tags = slices.Insert(g.tags, i, tag) }})
 }

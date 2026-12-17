@@ -94,7 +94,7 @@ func (c *clickElem) Event(cx *Ctx, e Event) bool {
 			cx.Rebuild()
 			return false
 		case PointerPress:
-			if c.n.Disabled || e.Button != ButtonLeft {
+			if c.n.Disabled || e.Button != ButtonLeft || cx.Env().Behavior.IsContextClick(e) {
 				return false
 			}
 			c.state.Presses++

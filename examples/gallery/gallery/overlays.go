@@ -4,15 +4,16 @@ import (
 	"github.com/mago-ui/mago/m3"
 	"github.com/mago-ui/mago/m3/icons"
 	"github.com/mago-ui/mago/ui"
+	"github.com/mago-ui/mago/ui/key"
 )
 
 // overlays shows the components that open over the window.
 func (g *Components) overlays() []ui.Node {
 	act := func(name string) func() { return func() { g.lastAction = name } }
 	menuItems := []m3.MenuItem{
-		{Label: "Подключиться", Icon: icons.PlayArrow, Shortcut: "Enter", OnClick: act("подключиться")},
-		{Label: "Копировать адрес", Icon: icons.ContentCopy, Shortcut: "Ctrl+C", OnClick: act("копировать")},
-		{Label: "Переместить…", Icon: icons.DriveFileMove, Shortcut: "Ctrl+Shift+M", OnClick: act("переместить")},
+		{Label: "Подключиться", Icon: icons.PlayArrow, Keys: ui.Shortcut{Key: key.Enter}, OnClick: act("подключиться")},
+		{Label: "Копировать адрес", Icon: icons.ContentCopy, Keys: ui.Shortcut{Command: ui.CommandCopy}, OnClick: act("копировать")},
+		{Label: "Переместить…", Icon: icons.DriveFileMove, Keys: moveKeys, OnClick: func() { g.prefs.picker = true }},
 		{Label: "Удалить", Icon: icons.Delete, Divider: true, OnClick: func() { g.dialog = true }},
 		{Label: "Экспорт", Icon: icons.Download, Disabled: true},
 	}

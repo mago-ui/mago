@@ -22,9 +22,12 @@ type PaletteItem struct {
 	// IconColor is OnSurfaceVariant unless set.
 	IconColor paint.Color
 	Shortcut  string // shown at the end: «Ctrl+N»
-	Disabled  bool
-	OnRun     func()
-	OnAlt     func() // a second action, on Alt+Enter: open properties
+	// Keys, when Shortcut is empty, are shown at the end as the platform
+	// writes them: «⌘N» on macOS, «Ctrl+N» elsewhere.
+	Keys     ui.Shortcut
+	Disabled bool
+	OnRun    func()
+	OnAlt    func() // a second action, on Alt+Enter: open properties
 }
 
 // CommandPalette finds and runs things by typing: the M3 search view
@@ -127,7 +130,7 @@ func (e *paletteElem) Update(cx *ui.Ctx, n ui.Node) {
 	items := e.results(p)
 	rows := make([]searchRow, len(items))
 	for i, it := range items {
-		rows[i] = searchRow{title: it.Title, detail: it.Detail, trailing: it.Shortcut, icon: it.Icon,
+		rows[i] = searchRow{title: it.Title, detail: it.Detail, trailing: keysLabel(cx, it.Shortcut, it.Keys), icon: it.Icon,
 			iconColor: it.IconColor, disabled: it.Disabled}
 	}
 	// Keep the active row on an enabled result.

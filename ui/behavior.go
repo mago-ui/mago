@@ -30,6 +30,22 @@ type Behavior struct {
 	CaretBlink time.Duration
 	// WheelLine is how far one line of a mouse wheel scrolls.
 	WheelLine float32
+	// ContextClick, when not 0, makes a left click with these modifiers
+	// open context menus as a right click does: Control on macOS.
+	ContextClick key.Modifiers
+}
+
+// IsContextClick reports whether a pointer press opens a context menu:
+// the right button, or the left one with ContextClick.
+func (b Behavior) IsContextClick(ev PointerEvent) bool {
+	if ev.Kind != PointerPress {
+		return false
+	}
+	if ev.Button == ButtonRight {
+		return true
+	}
+	return b.ContextClick != 0 && ev.Button == ButtonLeft &&
+		ev.Mods&^(key.ModCapsLock|key.ModNumLock) == b.ContextClick
 }
 
 // BehaviorFor returns the rules of an operating system.
@@ -39,7 +55,7 @@ func BehaviorFor(goos string) Behavior {
 		CaretBlink: time.Second, WheelLine: 40}
 	switch goos {
 	case "darwin":
-		b.Shortcut, b.Word = key.ModSuper, key.ModAlt
+		b.Shortcut, b.Word, b.ContextClick = key.ModSuper, key.ModAlt, key.ModCtrl
 	case "windows":
 		b.WordStarts = true
 	}

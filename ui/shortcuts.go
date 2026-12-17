@@ -13,6 +13,9 @@ type Shortcut struct {
 	// Ctrl elsewhere. Mods are the other modifiers held.
 	Primary bool
 	Mods    key.Modifiers
+	// Command, when set, gives the keys instead: the platform's keys of a
+	// standard command (CommandKeys).
+	Command Command
 	Do      func()
 }
 
@@ -47,15 +50,7 @@ func (e *shortcutsElem) Event(cx *Ctx, ev Event) bool {
 		return false
 	}
 	for _, s := range e.keys {
-		mods := s.Mods
-		if s.Primary {
-			mods |= cx.Env().Behavior.Shortcut
-		}
-		hit := k.Key == s.Key
-		if s.Rune != 0 {
-			hit = k.Is(s.Rune, s.Key)
-		}
-		if hit && k.Has(mods) && s.Do != nil {
+		if s.Do != nil && s.Matches(k, cx.Env().Behavior) {
 			s.Do()
 			cx.Changed()
 			return true
