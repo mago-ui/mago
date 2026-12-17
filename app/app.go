@@ -15,6 +15,7 @@ import (
 	"errors"
 	"image"
 	"log"
+	"math"
 	"runtime"
 	"slices"
 	"strings"
@@ -148,8 +149,9 @@ type loop struct {
 	cursor    platform.Cursor
 	cursorImg *ui.CursorImage
 	capture   platform.Capture
-	requested bool // a frame was asked for and has not come yet
-	closing   bool // the application asked to close the window
+	controls  []platform.ControlArea // the title bar's controls the platform knows
+	requested bool                   // a frame was asked for and has not come yet
+	closing   bool                   // the application asked to close the window
 	dragEnd   func(ui.DropAction)
 }
 
@@ -175,7 +177,11 @@ func (f frame) StartMove()             { f.tb.StartMove() }
 func (f frame) StartResize(e ui.Edges) { f.tb.StartResize(e) }
 func (f frame) SetMaximized(on bool)   { f.tb.SetMaximized(on) }
 func (f frame) Minimize()              { f.tb.Minimize() }
-func (f frame) Close()                 { f.l.closing = true }
+func (f frame) ShowMenu(at paint.Point) {
+	s := f.l.scale
+	f.tb.ShowMenu(int(math.Round(float64(at.X*s))), int(math.Round(float64(at.Y*s))))
+}
+func (f frame) Close() { f.l.closing = true }
 
 func (l *loop) run(d platform.Driver) error {
 	timer := time.NewTimer(time.Hour)
@@ -225,8 +231,10 @@ func (l *loop) event(e platform.Event) bool {
 		if tb, ok := l.pw.(platform.TitleBar); ok && e.ClientDecorated {
 			f = frame{l, tb}
 		}
-		if (f == nil) != (env.Frame == nil) || e.Maximized != env.Maximized || e.Fullscreen != env.Fullscreen {
-			env.Frame, env.Maximized, env.Fullscreen = f, e.Maximized, e.Fullscreen
+		edges := f != nil && e.SystemEdges
+		if (f == nil) != (env.Frame == nil) || e.Maximized != env.Maximized || e.Fullscreen != env.Fullscreen ||
+			edges != env.SystemEdges {
+			env.Frame, env.Maximized, env.Fullscreen, env.SystemEdges = f, e.Maximized, e.Fullscreen, edges
 			w.Invalidate()
 		}
 	case platform.FrameEvent:
@@ -320,6 +328,18 @@ func (l *loop) syncInput() {
 		if c != l.capture {
 			l.capture = c
 			cp.SetCapture(c)
+		}
+	}
+	if tc, ok := l.pw.(platform.TitleBarControls); ok {
+		var areas []platform.ControlArea
+		for _, a := range l.win.WindowControls() {
+			r := a.Rect
+			areas = append(areas, platform.ControlArea{Control: a.Control,
+				Rect: image.Rect(int(r.X0), int(r.Y0), int(r.X1+0.999), int(r.Y1+0.999))})
+		}
+		if !slices.Equal(areas, l.controls) {
+			l.controls = areas
+			tc.SetControls(areas)
 		}
 	}
 	s, ok := l.win.TextInput()

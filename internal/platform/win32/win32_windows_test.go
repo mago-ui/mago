@@ -15,6 +15,8 @@ import (
 	"github.com/mago-ui/mago/internal/platform"
 )
 
+var procGetWindowRect = user32.NewProc("GetWindowRect")
+
 // next returns the first event of type T that matches, skipping others.
 func next[T platform.Event](t *testing.T, d *Driver, match func(T) bool) T {
 	t.Helper()
@@ -292,6 +294,80 @@ func TestCapture(t *testing.T) {
 			}
 		}); err != nil {
 			t.Error(err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestCustomTitleBar opens a window that draws its own title bar: its
+// client area is the size asked with no caption above, the top edge
+// resizes, and the maximize button the application gave is the
+// system's, with the pointer over it coming as client input.
+func TestCustomTitleBar(t *testing.T) {
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago test", Size: image.Pt(300, 200), CustomTitleBar: true})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		w := pw.(*Window)
+		defer w.Close()
+		c := next[platform.ConfigEvent](t, d, nil)
+		if !c.ClientDecorated || !c.SystemEdges {
+			t.Errorf("config %+v", c)
+		}
+		if want := int(math.Round(200 * float64(c.Scale))); c.Height != want {
+			t.Errorf("client height %d, want %d", c.Height, want)
+		}
+		var wr, cr rect
+		procGetWindowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&wr)))
+		pt := point{}
+		procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&pt)))
+		procGetClientRect.Call(w.hwnd, uintptr(unsafe.Pointer(&cr)))
+		if pt.y != wr.top {
+			t.Errorf("client area starts at %d, the window at %d", pt.y, wr.top)
+		}
+		btn := image.Rect(int(cr.right)-100, 10, int(cr.right)-52, 58)
+		w.SetControls([]platform.ControlArea{{Control: platform.ControlMaximize, Rect: btn}})
+		hit := func(x, y int32) uintptr {
+			p := point{x, y}
+			procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&p)))
+			var r uintptr
+			d.call(func() {
+				r, _, _ = procSendMessageW.Call(w.hwnd, wmNCHitTest, 0, uintptr(uint16(p.x))|uintptr(uint16(p.y))<<16)
+			})
+			return r
+		}
+		if h := hit(150, 1); h != htTop {
+			t.Errorf("top edge hit %d", h)
+		}
+		if h := hit(150, 100); h != htClient {
+			t.Errorf("middle hit %d", h)
+		}
+		if h := hit(int32(btn.Min.X+5), int32(btn.Min.Y+5)); h != htMaxButton {
+			t.Errorf("maximize button hit %d", h)
+		}
+		// Over the button the pointer is the application's.
+		p := point{int32(btn.Min.X + 5), int32(btn.Min.Y + 5)}
+		procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&p)))
+		lp := uintptr(uint16(p.x)) | uintptr(uint16(p.y))<<16
+		post(w, wmNCMouseMove, htMaxButton, lp)
+		post(w, wmNCLButtonDown, htMaxButton, lp)
+		e := next[platform.PointerEvent](t, d, func(e platform.PointerEvent) bool { return e.Kind == platform.PointerPress })
+		if e.X != float32(btn.Min.X+5) || e.Y != float32(btn.Min.Y+5) || e.Button != platform.ButtonLeft {
+			t.Errorf("press %+v", e)
+		}
+		post(w, wmLButtonUp, 0, uintptr(btn.Min.X+5)|uintptr(btn.Min.Y+5)<<16)
+		next[platform.PointerEvent](t, d, func(e platform.PointerEvent) bool { return e.Kind == platform.PointerRelease })
+		w.SetMaximized(true)
+		if c := next[platform.ConfigEvent](t, d, func(c platform.ConfigEvent) bool { return c.Maximized }); !c.ClientDecorated {
+			t.Errorf("maximized config %+v", c)
+		}
+		if h := hit(150, 1); h == htTop {
+			t.Error("the top edge resizes a maximized window")
 		}
 	})
 	if err != nil {

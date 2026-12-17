@@ -139,6 +139,9 @@ func TestTitleBar(t *testing.T) {
 		}
 		_ = pw.Present(nil)
 		_ = b
+		// Without a press the compositor ignores the menu; the
+		// connection must survive it.
+		pw.(platform.TitleBar).ShowMenu(10, 10)
 		pw.(platform.TitleBar).SetMaximized(true)
 		if m, ok := next[platform.ConfigEvent](d, 2*time.Second, func(c platform.ConfigEvent) bool { return c.Maximized }); ok {
 			t.Logf("maximized to %dx%d", m.Width, m.Height)

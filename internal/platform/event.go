@@ -17,6 +17,10 @@ type ConfigEvent struct {
 	// ClientDecorated is set when the application must draw the title
 	// bar and window borders itself.
 	ClientDecorated bool
+	// SystemEdges is set when, though the application draws the title
+	// bar, the system still resizes the window from its edges: Windows
+	// keeps its frame on the sides and the bottom, and its top edge.
+	SystemEdges bool
 }
 
 // FrameEvent says the window is ready for a frame asked by Invalidate. Time

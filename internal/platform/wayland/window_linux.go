@@ -568,6 +568,15 @@ func (w *Window) Minimize() {
 	w.toplevelRequest(13, func(*Driver) []any { return nil }) // set_minimized
 }
 
+// ShowMenu implements platform.TitleBar: the compositor's window menu, at
+// a point it takes in surface-local coordinates.
+func (w *Window) ShowMenu(x, y int) {
+	w.toplevelRequest(4, func(d *Driver) []any { // show_window_menu(seat, serial, x, y)
+		s := w.scale()
+		return []any{d.seat, d.serial, int32(math.Round(float64(x) / s)), int32(math.Round(float64(y) / s))}
+	})
+}
+
 // Size implements platform.Window.
 func (w *Window) Size() (int, int, float32) {
 	w.mu.Lock()

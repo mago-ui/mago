@@ -55,6 +55,8 @@ type Window struct {
 	dropOver   *Ctx
 	dropping   *Ctx
 	dropAction DropAction
+
+	controls map[*Ctx]WindowControl // the title bar's controls (TitleBarControl)
 }
 
 // NewWindow makes a window for root. env.Fonts must be set; zero fields
@@ -533,6 +535,7 @@ func (w *Window) forget(c *Ctx) {
 	if w.dropping == c {
 		w.dropping = nil
 	}
+	delete(w.controls, c)
 	if i := slices.Index(w.hover, c); i >= 0 {
 		w.hover = slices.Delete(w.hover, i, i+1)
 	}

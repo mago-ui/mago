@@ -34,8 +34,9 @@ type Window struct {
 	shown      bool
 	cursor     platform.Cursor
 	text       *platform.TextInputState
-	cfg        platform.ConfigEvent // last sent
-	dropData   map[string][]byte    // the files of the last drop, until FinishDrop
+	cfg        platform.ConfigEvent   // last sent
+	dropData   map[string][]byte      // the files of the last drop, until FinishDrop
+	controls   []platform.ControlArea // the title bar's controls (CustomTitleBar)
 
 	// pmu guards the frame and the presenter, used on the application's
 	// goroutine.
@@ -50,7 +51,8 @@ type Window struct {
 
 	// Window thread only.
 	pressed   map[platform.Key]bool // keys whose press was sent
-	inside    bool
+	inside    bool                  // the pointer is in the client area
+	ncInside  bool                  // the pointer is over the maximize button (CustomTitleBar)
 	buttons   platform.Buttons
 	chars     textChar
 	imeOn     bool
@@ -106,7 +108,9 @@ func (w *Window) create() error {
 		size = image.Pt(800, 600)
 	}
 	cx, cy := w.outerSize(size, dpi)
-	procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(cx), uintptr(cy), swpNoMove|swpNoZOrder|swpNoActivate)
+	// The frame changes: CreateWindowExW computed the client area before
+	// the window was known to the driver.
+	procSetWindowPos.Call(hwnd, 0, 0, 0, uintptr(cx), uintptr(cy), swpNoMove|swpNoZOrder|swpNoActivate|swpFrameChanged)
 	w.setDarkTitleBar(d.Settings().ColorScheme == platform.SchemeDark)
 	if w.opts.Icon != nil {
 		w.setIcon(w.opts.Icon)
@@ -143,6 +147,9 @@ func (w *Window) outerSize(size image.Point, dpi uint32) (int32, int32) {
 	if procAdjustWindowRectExForDpi.Find() == nil {
 		procAdjustWindowRectExForDpi.Call(uintptr(unsafe.Pointer(&rc)), wsOverlappedWindow, 0, 0, uintptr(dpi))
 	}
+	if w.opts.CustomTitleBar {
+		rc.top = 0 // the client area takes the caption and the top border
+	}
 	return rc.right - rc.left, rc.bottom - rc.top
 }
 
@@ -157,8 +164,9 @@ func (w *Window) configure() bool {
 		return false
 	}
 	w.w, w.h = int(rc.right-rc.left), int(rc.bottom-rc.top)
+	custom := w.opts.CustomTitleBar && !w.fullscreen
 	c := platform.ConfigEvent{Window: w, Width: w.w, Height: w.h, Scale: w.scale, Maximized: w.maximized,
-		Fullscreen: w.fullscreen}
+		Fullscreen: w.fullscreen, ClientDecorated: custom, SystemEdges: custom}
 	resized := c.Width != w.cfg.Width || c.Height != w.cfg.Height
 	changed := c != w.cfg
 	if changed {
@@ -284,36 +292,30 @@ func (w *Window) handle(msg uint32, wParam, lParam uintptr) (r uintptr, ok bool)
 		if wParam&0xfff0 == scKeyMenu && lParam == 0 { // Alt or F10 alone: no system menu focus
 			return 0, true
 		}
+	case wmNCCalcSize:
+		return w.ncCalcSize(wParam, lParam)
+	case wmNCHitTest:
+		return w.ncHitTest(lParam)
+	case wmNCMouseMove, wmNCMouseLeave, wmNCLButtonDown, wmNCLButtonUp, wmNCLButtonDblClk, wmNCRButtonDown, wmNCRButtonUp:
+		if w.opts.CustomTitleBar {
+			return w.ncMouse(msg, wParam, lParam)
+		}
 	case wmMouseMove:
 		kind := platform.PointerMove
-		if !w.inside {
-			w.inside = true
-			tme := trackMouseEvent{flags: tmeLeave, hwnd: w.hwnd}
-			tme.size = uint32(unsafe.Sizeof(tme))
-			procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
+		if w.track(false) {
 			kind = platform.PointerEnter
 		}
 		w.pointer(kind, 0, lParam)
 		return 0, true
 	case wmMouseLeave:
-		w.inside = false
-		w.pointer(platform.PointerLeave, 0, lParam)
+		if w.inside {
+			w.inside = false
+			w.pointer(platform.PointerLeave, 0, lParam)
+		}
 		return 0, true
-	case wmLButtonDown, wmRButtonDown, wmMButtonDown, wmXButtonDown:
-		b := mouseButton(msg, wParam)
-		if w.buttons == 0 {
-			procSetCapture.Call(w.hwnd)
-		}
-		w.buttons |= b
-		w.pointer(platform.PointerPress, b, lParam)
-		return xButtonResult(msg), true
-	case wmLButtonUp, wmRButtonUp, wmMButtonUp, wmXButtonUp:
-		b := mouseButton(msg, wParam)
-		w.buttons &^= b
-		w.pointer(platform.PointerRelease, b, lParam)
-		if w.buttons == 0 {
-			procReleaseCapture.Call()
-		}
+	case wmLButtonDown, wmRButtonDown, wmMButtonDown, wmXButtonDown,
+		wmLButtonUp, wmRButtonUp, wmMButtonUp, wmXButtonUp:
+		w.button(msg, wParam, lParam)
 		return xButtonResult(msg), true
 	case wmCaptureChanged:
 		if w.buttons != 0 { // another window took the mouse mid-drag
@@ -449,6 +451,26 @@ func xButtonResult(msg uint32) uintptr {
 		return 1
 	}
 	return 0
+}
+
+// button sends the press or release of a mouse button, at lParam in
+// client coordinates, and holds the mouse while a button is down.
+func (w *Window) button(msg uint32, wParam, lParam uintptr) {
+	b := mouseButton(msg, wParam)
+	switch msg {
+	case wmLButtonDown, wmRButtonDown, wmMButtonDown, wmXButtonDown:
+		if w.buttons == 0 {
+			procSetCapture.Call(w.hwnd)
+		}
+		w.buttons |= b
+		w.pointer(platform.PointerPress, b, lParam)
+	default:
+		w.buttons &^= b
+		w.pointer(platform.PointerRelease, b, lParam)
+		if w.buttons == 0 {
+			procReleaseCapture.Call()
+		}
+	}
 }
 
 func (w *Window) pointer(kind platform.PointerKind, b platform.Buttons, lParam uintptr) {

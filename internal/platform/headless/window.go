@@ -47,6 +47,7 @@ type Window struct {
 	cursorImg image.Image
 	cursorHot image.Point
 	drag      dragState
+	tb        titleBar
 }
 
 type buffer struct {
@@ -71,7 +72,7 @@ func (w *Window) resize(pw, ph int) {
 
 func (w *Window) config() platform.ConfigEvent {
 	return platform.ConfigEvent{Window: w, Width: w.w, Height: w.h, Scale: w.scale, Maximized: w.maximized,
-		Fullscreen: w.fullscreen}
+		Fullscreen: w.fullscreen, ClientDecorated: w.opts.CustomTitleBar, SystemEdges: w.opts.CustomTitleBar && w.tb.systemEdges}
 }
 
 func (w *Window) lock() func() {

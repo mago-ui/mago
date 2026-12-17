@@ -400,8 +400,8 @@ func TestWindowState(t *testing.T) {
 	d.RequestQuit()
 	evs := d.Drain()
 	want := []platform.Event{
-		platform.ConfigEvent{Window: w, Width: 30, Height: 20, Scale: 1},
-		platform.ConfigEvent{Window: w, Width: 30, Height: 20, Scale: 1, Maximized: true},
+		platform.ConfigEvent{Window: w, Width: 30, Height: 20, Scale: 1, ClientDecorated: true},
+		platform.ConfigEvent{Window: w, Width: 30, Height: 20, Scale: 1, Maximized: true, ClientDecorated: true},
 		platform.FocusEvent{Window: w, Focused: true},
 		platform.CloseRequestEvent{Window: w},
 		platform.QuitRequestEvent{},

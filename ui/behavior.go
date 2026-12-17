@@ -92,6 +92,10 @@ type Env struct {
 	// Frame moves, resizes and closes the window when the application
 	// draws its title bar (m3.TitleBar); nil when the system draws it.
 	Frame WindowFrame
+	// SystemEdges is set when the system resizes the window from its
+	// edges though the application draws the title bar (Windows):
+	// ResizeEdges then does nothing.
+	SystemEdges bool
 	// Maximized is set while the window fills the screen's work area.
 	Maximized bool
 	// Fullscreen is set while the window covers the screen, without its
@@ -120,6 +124,9 @@ type WindowFrame interface {
 	StartResize(Edges)
 	SetMaximized(bool)
 	Minimize()
+	// ShowMenu opens the system's window menu at a point of the window;
+	// call it while the pointer button that asks for it is down.
+	ShowMenu(at paint.Point)
 	// Close asks to close the window, as the system's close button does.
 	Close()
 }

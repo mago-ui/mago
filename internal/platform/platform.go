@@ -94,6 +94,35 @@ type TitleBar interface {
 	StartResize(Edges)
 	SetMaximized(bool)
 	Minimize()
+	// ShowMenu opens the system's window menu (move, size, minimize,
+	// maximize, close) at x, y in physical pixels of the window; call it
+	// while the pointer button that asks for it is down.
+	ShowMenu(x, y int)
+}
+
+// TitleBarControls is a TitleBar whose system must know where some of
+// the controls the application draws are: on Windows 11 the maximize
+// button shows the snap layouts.
+type TitleBarControls interface {
+	// SetControls gives the areas of the controls, in physical pixels of
+	// the window; it replaces the areas given before.
+	SetControls([]ControlArea)
+}
+
+// WindowControl is a control of a title bar drawn by the application.
+type WindowControl uint8
+
+// Window controls.
+const (
+	ControlNone WindowControl = iota
+	// ControlMaximize maximizes and restores the window.
+	ControlMaximize
+)
+
+// ControlArea is where a window control is.
+type ControlArea struct {
+	Control WindowControl
+	Rect    image.Rectangle
 }
 
 // Edges are the sides of a window being resized, as bits.

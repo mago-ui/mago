@@ -15,13 +15,15 @@ type fakeFrame struct {
 	moves, minimized, closed int
 	resizes                  []ui.Edges
 	maximized                []bool
+	menus                    []paint.Point
 }
 
-func (f *fakeFrame) StartMove()             { f.moves++ }
-func (f *fakeFrame) StartResize(e ui.Edges) { f.resizes = append(f.resizes, e) }
-func (f *fakeFrame) SetMaximized(on bool)   { f.maximized = append(f.maximized, on) }
-func (f *fakeFrame) Minimize()              { f.minimized++ }
-func (f *fakeFrame) Close()                 { f.closed++ }
+func (f *fakeFrame) StartMove()              { f.moves++ }
+func (f *fakeFrame) StartResize(e ui.Edges)  { f.resizes = append(f.resizes, e) }
+func (f *fakeFrame) SetMaximized(on bool)    { f.maximized = append(f.maximized, on) }
+func (f *fakeFrame) Minimize()               { f.minimized++ }
+func (f *fakeFrame) Close()                  { f.closed++ }
+func (f *fakeFrame) ShowMenu(at paint.Point) { f.menus = append(f.menus, at) }
 func (w *win) press(x, y float32) {
 	w.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: paint.Pt(x, y), Time: w.now})
 	w.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: paint.Pt(x, y), Button: ui.ButtonLeft, Buttons: ui.ButtonLeft, Time: w.now})
@@ -80,6 +82,18 @@ func TestTitleBar(t *testing.T) {
 	if f.moves != 1 {
 		t.Errorf("%d moves", f.moves)
 	}
+	// A right click on empty space opens the window menu there.
+	w.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: paint.Pt(120, 20), Button: ui.ButtonRight, Buttons: ui.ButtonRight, Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: paint.Pt(120, 20), Button: ui.ButtonRight, Time: w.now})
+	if len(f.menus) != 1 || f.menus[0] != paint.Pt(120, 20) || f.moves != 1 {
+		t.Errorf("menus %v, moves %d", f.menus, f.moves)
+	}
+	// The maximize button is known to the system, where it is drawn.
+	areas := w.WindowControls()
+	if max := w.find(ui.RoleButton, "Развернуть"); len(areas) != 1 || areas[0].Control != ui.ControlMaximize ||
+		areas[0].Rect != max.Bounds {
+		t.Errorf("controls %v, button %v", areas, max.Bounds)
+	}
 	// A press on a button in the bar is the button's.
 	w.press(center(w.find(ui.RoleButton, "Меню")))
 	w.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: paint.Pt(10, 10), Buttons: ui.ButtonLeft, Time: w.now})
@@ -104,6 +118,16 @@ func TestTitleBar(t *testing.T) {
 	w.click(center(w.find(ui.RoleButton, "Закрыть")))
 	if len(f.maximized) != 2 || f.maximized[1] || f.minimized != 1 || f.closed != 1 {
 		t.Errorf("buttons: %+v", f)
+	}
+	if areas := w.WindowControls(); len(areas) != 1 {
+		t.Errorf("controls when maximized: %v", areas)
+	}
+	// Without its own frame the window has no controls.
+	w.Env().Frame = nil
+	w.Invalidate()
+	w.frame()
+	if areas := w.WindowControls(); len(areas) != 0 {
+		t.Errorf("controls with the system's frame: %v", areas)
 	}
 }
 
@@ -154,6 +178,25 @@ func TestResizeEdges(t *testing.T) {
 	w.press(1, 150)
 	if len(f.resizes) != 0 {
 		t.Error("resized a maximized window")
+	}
+	w.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: paint.Pt(1, 150), Button: ui.ButtonLeft, Time: w.now})
+	// Where the system resizes from the edges, or fullscreen, the
+	// handles are gone.
+	for _, env := range []func(*ui.Env){
+		func(e *ui.Env) { e.SystemEdges = true },
+		func(e *ui.Env) { e.Fullscreen = true },
+	} {
+		e := w.Env()
+		e.Maximized, e.SystemEdges, e.Fullscreen = false, false, false
+		env(e)
+		w.Invalidate()
+		w.frame()
+		f.resizes = nil
+		w.press(1, 150)
+		if len(f.resizes) != 0 {
+			t.Errorf("resized with %+v", *e)
+		}
+		w.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: paint.Pt(1, 150), Button: ui.ButtonLeft, Time: w.now})
 	}
 }
 

@@ -46,8 +46,9 @@ func WindowClassOf(cx *ui.Ctx) WindowClass { return ClassOf(cx.WindowSize().W) }
 // M3's top app bars are:
 // Start items, then Center (or Title, centered), then End items. When the
 // application draws the window's title bar (ui.Env.Frame is set), a drag
-// on the bar's empty space moves the window and a double click maximizes
-// it, and WindowButtons adds minimize, maximize and close at the end. In
+// on the bar's empty space moves the window, a double click maximizes it
+// and a right click opens the system's window menu, and WindowButtons
+// adds minimize, maximize and close at the end. In
 // a split layout every pane has a bar; the one at the window's right
 // corner shows the buttons.
 //
@@ -95,7 +96,8 @@ func (e *titleBarElem) Update(cx *ui.Ctx, n ui.Node) {
 }
 
 // Event moves the window when a press on the bar's empty space drags,
-// and maximizes it on a double click.
+// maximizes it on a double click and opens the window menu on a right
+// click.
 func (e *titleBarElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 	p, ok := ev.(ui.PointerEvent)
 	if !ok || e.frame == nil {
@@ -103,6 +105,12 @@ func (e *titleBarElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 	}
 	switch p.Kind {
 	case ui.PointerPress:
+		if p.Button == ui.ButtonRight || cx.Env().Behavior.IsContextClick(p) {
+			e.pressed = false
+			e.frame.ShowMenu(p.Pos)
+			cx.ReleasePointer() // the menu takes the pointer
+			return true
+		}
 		if p.Button != ui.ButtonLeft {
 			return false
 		}
@@ -146,7 +154,7 @@ func windowButtons(t *theme.Theme, f ui.WindowFrame, maximized bool) ui.Node {
 	}
 	row := ui.Row(
 		button(icons.ExpandMore, "Свернуть", f.Minimize),
-		button(maxIcon, maxLabel, func() { f.SetMaximized(!maximized) }),
+		ui.TitleBarControl{Control: ui.ControlMaximize, Child: button(maxIcon, maxLabel, func() { f.SetMaximized(!maximized) })},
 		button(icons.Close, "Закрыть", f.Close),
 	)
 	row.Gap = 2
@@ -156,7 +164,9 @@ func windowButtons(t *theme.Theme, f ui.WindowFrame, maximized bool) ui.Node {
 // ResizeEdges lets the user resize a window that draws its own frame by
 // dragging its edges and corners: thin handles along them, over Child,
 // with resize cursors. It does nothing while the system draws the frame
-// (ui.Env.Frame is nil) or the window is maximized. Put it at the root.
+// (ui.Env.Frame is nil) or resizes the window from its edges itself
+// (ui.Env.SystemEdges, on Windows), and while the window is maximized or
+// fullscreen. Put it at the root.
 //
 // Extension: M3 has no window edges; they only give resize cursors and
 // draw nothing.
@@ -181,7 +191,7 @@ var edgeKinds = [...]ui.Edges{
 
 func (e *edgesElem) Update(cx *ui.Ctx, n ui.Node) {
 	env := cx.Env()
-	e.on = env.Frame != nil && !env.Maximized
+	e.on = env.Frame != nil && !env.SystemEdges && !env.Maximized && !env.Fullscreen
 	kids := []ui.Node{n.(ResizeEdges).Child}
 	if e.on {
 		for _, k := range edgeKinds {
