@@ -37,6 +37,7 @@ type Window struct {
 	cfg        platform.ConfigEvent   // last sent
 	dropData   map[string][]byte      // the files of the last drop, until FinishDrop
 	controls   []platform.ControlArea // the title bar's controls (CustomTitleBar)
+	dropAccept platform.DropAction    // the application's answer to the drag over the window
 
 	// pmu guards the frame and the presenter, used on the application's
 	// goroutine.
@@ -50,16 +51,17 @@ type Window struct {
 	presented chan image.Point
 
 	// Window thread only.
-	pressed   map[platform.Key]bool // keys whose press was sent
-	inside    bool                  // the pointer is in the client area
-	ncInside  bool                  // the pointer is over the maximize button (CustomTitleBar)
-	buttons   platform.Buttons
-	chars     textChar
-	imeOn     bool
-	composing bool
-	placement windowPlacement // where the window was before fullscreen
-	icon      uintptr         // HICON, 0 if none
-	cap       windowCapture
+	pressed    map[platform.Key]bool // keys whose press was sent
+	inside     bool                  // the pointer is in the client area
+	ncInside   bool                  // the pointer is over the maximize button (CustomTitleBar)
+	buttons    platform.Buttons
+	chars      textChar
+	imeOn      bool
+	composing  bool
+	placement  windowPlacement // where the window was before fullscreen
+	icon       uintptr         // HICON, 0 if none
+	cap        windowCapture
+	dropTarget uintptr // its IDropTarget, registered with OLE; 0 if none
 }
 
 var _ platform.Window = (*Window)(nil)
@@ -116,7 +118,7 @@ func (w *Window) create() error {
 		w.setIcon(w.opts.Icon)
 	}
 	w.applyTextInput() // no text field yet: IME off
-	procDragAcceptFiles.Call(hwnd, 1)
+	w.registerDropTarget()
 	procShowWindow.Call(hwnd, swShow)
 	w.mu.Lock()
 	w.shown = true
@@ -782,6 +784,7 @@ func (w *Window) destroy() {
 		w.pmu.Unlock()
 	}
 	w.releaseCapture()
+	w.revokeDropTarget()
 	procDestroyWindow.Call(w.hwnd)
 	if w.icon != 0 {
 		procDestroyIcon.Call(w.icon)

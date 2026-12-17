@@ -2,9 +2,7 @@ package ui
 
 import (
 	"errors"
-	"net/url"
 	"slices"
-	"strings"
 
 	"github.com/mago-ui/mago/internal/platform"
 	"github.com/mago-ui/mago/paint"
@@ -176,20 +174,7 @@ func (w *Window) Dropped(d Drop) {
 // text.
 func ParseDrop(uriList []byte, text string) Drop {
 	d := Drop{Text: text}
-	for line := range strings.SplitSeq(string(uriList), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		d.URIs = append(d.URIs, line)
-		if u, err := url.Parse(line); err == nil && u.Scheme == "file" && (u.Host == "" || u.Host == "localhost") {
-			p := u.Path
-			if len(p) > 2 && p[0] == '/' && p[2] == ':' { // file:///C:/… on Windows
-				p = p[1:]
-			}
-			d.Paths = append(d.Paths, p)
-		}
-	}
+	d.URIs, d.Paths = platform.URIPaths(uriList)
 	return d
 }
 

@@ -374,3 +374,99 @@ func TestCustomTitleBar(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestOLEDragDrop plays a drag over a window through its IDropTarget,
+// with the data object a drag out makes: the files and the text go
+// through CF_HDROP and CF_UNICODETEXT and come back, the answer of the
+// application reaches the system, and Ctrl narrows the drop to a copy.
+func TestOLEDragDrop(t *testing.T) {
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago test", Size: image.Pt(200, 100)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		w := pw.(*Window)
+		defer w.Close()
+		next[platform.ConfigEvent](t, d, nil)
+		if !d.ole || w.dropTarget == 0 {
+			t.Errorf("OLE %v, drop target %x", d.ole, w.dropTarget) // not Fatalf: Run's goroutine
+			return
+		}
+		paths := []string{`C:\Temp\a b.txt`, `D:\Документы\x.go`}
+		obj := newDataObject(map[string][]byte{
+			platform.MimeURIList: platform.URIList(paths),
+			platform.MimeText:    []byte("строка 1\nстрока 2"),
+		})
+		defer comUnref(obj)
+		if got := dataTypes(obj); !slices.Equal(got, []string{platform.MimeURIList, platform.MimeText}) {
+			t.Errorf("types %v", got)
+		}
+		_, back := platform.URIPaths(readData(obj, platform.MimeURIList))
+		if !slices.Equal(back, paths) {
+			t.Errorf("paths %q", back)
+		}
+		if s := string(readData(obj, platform.MimeText)); s != "строка 1\nстрока 2" {
+			t.Errorf("text %q", s)
+		}
+
+		at := point{20, 30}
+		procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&at)))
+		pt := func() []uintptr {
+			if wide {
+				return []uintptr{uintptr(uint32(at.x)) | uintptr(uint32(at.y))<<32}
+			}
+			return []uintptr{uintptr(at.x), uintptr(at.y)}
+		}
+		call := func(method int, keys uintptr, data ...uintptr) uint32 {
+			effect := uint32(dropEffectCopy | dropEffectMove)
+			args := append(append(data, keys), pt()...)
+			args = append(args, uintptr(unsafe.Pointer(&effect)))
+			d.call(func() { comCall(w.dropTarget, method, args...) })
+			return effect
+		}
+		if e := call(3, mkLButton, obj); e != dropEffectNone { // DragEnter
+			t.Errorf("effect %d before the application answered", e)
+		}
+		enter := next[platform.DragEvent](t, d, nil)
+		if enter.Kind != platform.DragEnter || enter.X != 20 || enter.Y != 30 || len(enter.Types) != 2 ||
+			enter.Actions != platform.DropCopy|platform.DropMove {
+			t.Errorf("enter %+v", enter)
+		}
+		w.AcceptDrop(platform.DropMove)
+		if e := call(4, mkLButton); e != dropEffectMove { // DragOver
+			t.Errorf("effect %d, want move", e)
+		}
+		if e := call(4, mkLButton|mkControl); e != dropEffectCopy {
+			t.Errorf("effect %d with Ctrl, want copy", e)
+		}
+		if m := next[platform.DragEvent](t, d, nil); m.Kind != platform.DragMove || m.Actions != platform.DropCopy {
+			t.Errorf("move %+v", m)
+		}
+		if e := call(6, 0, obj); e != dropEffectMove { // Drop
+			t.Errorf("drop effect %d", e)
+		}
+		drop := next[platform.DragEvent](t, d, func(e platform.DragEvent) bool { return e.Kind == platform.DragDrop })
+		if drop.Actions != platform.DropMove || len(drop.Types) != 2 {
+			t.Errorf("drop %+v", drop)
+		}
+		if b, err := w.ReadDrop(platform.MimeText); err != nil || string(b) != "строка 1\nстрока 2" {
+			t.Errorf("read %q, %v", b, err)
+		}
+		w.FinishDrop()
+		if _, err := w.ReadDrop(platform.MimeText); err == nil {
+			t.Error("data after FinishDrop")
+		}
+		// A drag out with no button held ends at once.
+		if err := w.StartDrag(map[string][]byte{platform.MimeText: []byte("x")}, platform.DropCopy); err != nil {
+			t.Error(err)
+		}
+		if e := next[platform.DragEndEvent](t, d, nil); e.Action != platform.DropNone {
+			t.Errorf("end %+v", e)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

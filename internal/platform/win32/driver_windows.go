@@ -27,10 +27,15 @@ type Driver struct {
 	msgHwnd  uintptr // message-only window that runs calls
 	windows  map[uintptr]*Window
 	creating *Window // window inside CreateWindowExW, not in windows yet
-	settings platform.Settings
-	vsync    chan struct{} // wakes the frame goroutine
-	callWake chan struct{} // wakes a window thread waiting for a frame
-	hook     uintptr       // the low-level keyboard hook, on the window thread
+	ole      bool    // OLE started on the window thread: drag and drop
+	// The system's drag image helper (IDropTargetHelper), window thread
+	// only.
+	helper      uintptr
+	helperTried bool
+	settings    platform.Settings
+	vsync       chan struct{} // wakes the frame goroutine
+	callWake    chan struct{} // wakes a window thread waiting for a frame
+	hook        uintptr       // the low-level keyboard hook, on the window thread
 }
 
 // The window class is registered once per process; its procedure goes to
@@ -105,6 +110,13 @@ func (d *Driver) Run(main func()) error {
 	}
 	if err := windows.GetModuleHandleEx(0, nil, &d.instance); err != nil {
 		return fmt.Errorf("win32: GetModuleHandleEx: %w", err)
+	}
+	d.ole = startOLE()
+	if d.ole {
+		defer func() {
+			comRelease(d.helper)
+			procOleUninitialize.Call()
+		}()
 	}
 	if err := registerClass(d.instance); err != nil {
 		return err

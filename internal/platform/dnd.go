@@ -2,6 +2,7 @@ package platform
 
 import (
 	"net/url"
+	"path/filepath"
 	"strings"
 )
 
@@ -85,4 +86,24 @@ func URIList(paths []string) []byte {
 		b.WriteString("\r\n")
 	}
 	return []byte(b.String())
+}
+
+// URIPaths reads a URI list (RFC 2483): its URIs, and the paths of the
+// local files among them; file:///C:/… is C:\… on Windows.
+func URIPaths(list []byte) (uris, paths []string) {
+	for line := range strings.SplitSeq(string(list), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		uris = append(uris, line)
+		if u, err := url.Parse(line); err == nil && u.Scheme == "file" && (u.Host == "" || u.Host == "localhost") {
+			p := u.Path
+			if len(p) > 2 && p[0] == '/' && p[2] == ':' { // file:///C:/…
+				p = p[1:]
+			}
+			paths = append(paths, filepath.FromSlash(p))
+		}
+	}
+	return uris, paths
 }
