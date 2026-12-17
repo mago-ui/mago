@@ -32,6 +32,7 @@ const (
 	CommandClose // the document or tab
 	CommandSettings
 	CommandQuit
+	CommandAbout // the application's About window; no keys
 )
 
 // combo is one key combination of the table. primary adds

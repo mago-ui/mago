@@ -129,3 +129,30 @@ func TestExtensions(t *testing.T) {
 		t.Errorf("with *: %q", e)
 	}
 }
+
+func TestMenuConversions(t *testing.T) {
+	for _, c := range []struct {
+		r    rune
+		k    platform.Key
+		want string
+	}{{'s', platform.KeyS, "s"}, {0, platform.KeyF5, ""}, {0, platform.KeyUp, ""},
+		{0, platform.KeyF13, ""}, {0, platform.KeyDelete, ""}, {0, platform.KeyA, ""}} {
+		if got := keyEquivalent(c.r, c.k); got != c.want {
+			t.Errorf("keyEquivalent(%q, %v) = %q, want %q", c.r, c.k, got, c.want)
+		}
+	}
+	if m := modifierMask(platform.ModSuper | platform.ModShift); m != flagCommand|flagShift {
+		t.Errorf("modifierMask = %#x", m)
+	}
+	about, settings, quit, rest := appMenus([]platform.Menu{
+		{Title: "Файл", Items: []platform.MenuItem{{ID: 0, Title: "Создать"}, {ID: 1, Title: "Выйти", Divider: true, Role: platform.RoleQuit}}},
+		{Title: "Правка", Items: []platform.MenuItem{{ID: 2, Title: "Настройки", Role: platform.RoleSettings}, {ID: 3, Title: "Копировать", Divider: true}}},
+		{Title: "Справка", Items: []platform.MenuItem{{ID: 4, Title: "О программе", Role: platform.RoleAbout}}},
+	})
+	if about == nil || about.ID != 4 || settings == nil || settings.ID != 2 || quit == nil || quit.ID != 1 {
+		t.Errorf("roles: %v %v %v", about, settings, quit)
+	}
+	if len(rest) != 2 || len(rest[0].Items) != 1 || rest[1].Items[0].ID != 3 || rest[1].Items[0].Divider {
+		t.Errorf("menus left: %+v", rest)
+	}
+}

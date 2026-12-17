@@ -16,6 +16,7 @@ import (
 	"image"
 	"log"
 	"math"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -99,6 +100,9 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	}
 	ui.SetDesktop(desktop{d})
 	l := &loop{win: ui.NewWindow(root, env), pw: pw, scale: 1}
+	if m, ok := d.(platform.AppMenu); ok && m.HasMenuBar() {
+		env.SystemMenu, l.menuBar = true, m
+	}
 	if dr, ok := pw.(platform.Dragger); ok {
 		env.StartDrag = func(dd ui.DragData, onEnd func(ui.DropAction)) error {
 			err := dr.StartDrag(dragMimes(dd), cmp.Or(dd.Actions, ui.DropCopy))
@@ -153,6 +157,8 @@ type loop struct {
 	requested bool                   // a frame was asked for and has not come yet
 	closing   bool                   // the application asked to close the window
 	dragEnd   func(ui.DropAction)
+	menuBar   platform.AppMenu // the system's menu bar, if it has one
+	menus     []platform.Menu  // the menus it shows
 }
 
 // desktop gives ui the driver's file chooser and link opening.
@@ -257,6 +263,8 @@ func (l *loop) event(e platform.Event) bool {
 		w.Invalidate()
 	case platform.RelativeMotionEvent:
 		w.Event(ui.RelativeMotionEvent{Delta: paint.Pt(e.DX/s, e.DY/s), Raw: paint.Pt(e.RawDX, e.RawDY), Time: e.Time})
+	case platform.MenuEvent:
+		w.MenuAction(e.ID)
 	case platform.DragEvent:
 		l.drag(e)
 	case platform.DragEndEvent:
@@ -346,6 +354,12 @@ func (l *loop) syncInput() {
 		if !slices.Equal(areas, l.controls) {
 			l.controls = areas
 			tc.SetControls(areas)
+		}
+	}
+	if l.menuBar != nil {
+		if m := l.win.SystemMenus(); !reflect.DeepEqual(m, l.menus) {
+			l.menus = m
+			l.menuBar.SetMenu(m)
 		}
 	}
 	s, ok := l.win.TextInput()

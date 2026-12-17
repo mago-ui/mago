@@ -25,6 +25,9 @@ type Config struct {
 	Buffers       int                // buffers per swap chain; default 2
 	FrameInterval time.Duration      // Tick step; default 1/60 s
 	Settings      *platform.Settings // default platform.DefaultSettings
+	// MenuBar plays a system with a menu bar of its own (macOS): the
+	// driver takes the application's menu (platform.AppMenu).
+	MenuBar bool
 }
 
 // Driver implements platform.Driver.
@@ -38,6 +41,7 @@ type Driver struct {
 	clip     clipboard
 	dialogs  platform.Dialogs
 	opened   []string
+	menus    []platform.Menu
 	running  bool
 }
 

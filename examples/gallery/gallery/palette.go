@@ -18,6 +18,28 @@ func (g *Components) Shortcuts() []ui.Shortcut {
 	return append(keys, g.history.Shortcuts()...)
 }
 
+// Menus are the gallery's menu bar: in the window on Windows and Linux,
+// at the top of the screen on macOS. Edit commands without Do go to the
+// focused field, or to the gallery's history.
+func (g *Components) Menus() []ui.Menu {
+	return []ui.Menu{
+		{Label: "Файл", Items: []ui.MenuItem{
+			{Label: "Новое подключение", Command: ui.CommandNew, Do: g.newConnection},
+			{Label: "Палитра команд", Keys: paletteKeys, Do: func() { g.palette = true }},
+			{Label: "Переместить…", Keys: moveKeys, Do: func() { g.prefs.picker = true }},
+			{Command: ui.CommandSettings, Do: func() { g.prefs.settings = true }, Divider: true},
+		}},
+		{Label: "Правка", Items: []ui.MenuItem{
+			{Command: ui.CommandUndo}, {Command: ui.CommandRedo},
+			{Command: ui.CommandCut, Divider: true}, {Command: ui.CommandCopy}, {Command: ui.CommandPaste},
+			{Command: ui.CommandSelectAll, Divider: true},
+		}},
+		{Label: "Справка", Items: []ui.MenuItem{
+			{Command: ui.CommandAbout, Label: "О галерее", Do: func() { g.lastAction = "о галерее" }},
+		}},
+	}
+}
+
 // The keys of the gallery's commands: the same values bind them and
 // label them in menus and the palette, written for the platform.
 var (

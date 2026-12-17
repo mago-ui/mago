@@ -270,3 +270,77 @@ func extensions(filters []platform.FileFilter) []string {
 	}
 	return exts
 }
+
+// keyEquivalent returns the key equivalent of a menu item: its character,
+// or the character AppKit gives a key without one (NSF1FunctionKey,
+// NSUpArrowFunctionKey…); "" if there is none.
+func keyEquivalent(r rune, k platform.Key) string {
+	if r != 0 {
+		return string(r)
+	}
+	switch {
+	case k >= platform.KeyF1 && k <= platform.KeyF12:
+		return string(rune(0xf704 + int(k-platform.KeyF1)))
+	case k >= platform.KeyF13 && k <= platform.KeyF24:
+		return string(rune(0xf710 + int(k-platform.KeyF13)))
+	}
+	c, ok := map[platform.Key]rune{
+		platform.KeyUp: 0xf700, platform.KeyDown: 0xf701, platform.KeyLeft: 0xf702, platform.KeyRight: 0xf703,
+		platform.KeyInsert: 0xf727, platform.KeyDelete: 0xf728, platform.KeyHome: 0xf729, platform.KeyEnd: 0xf72b,
+		platform.KeyPageUp: 0xf72c, platform.KeyPageDown: 0xf72d,
+		platform.KeyEnter: '\r', platform.KeyNumpadEnter: 0x03, platform.KeyEscape: 0x1b, platform.KeyTab: '\t',
+		platform.KeyBackspace: 0x08, platform.KeySpace: ' ',
+	}[k]
+	if !ok {
+		return ""
+	}
+	return string(c)
+}
+
+// modifierMask converts modifiers to NSEvent modifier flags.
+func modifierMask(m platform.Modifiers) uint {
+	var f uint
+	if m&platform.ModShift != 0 {
+		f |= flagShift
+	}
+	if m&platform.ModCtrl != 0 {
+		f |= flagControl
+	}
+	if m&platform.ModAlt != 0 {
+		f |= flagOption
+	}
+	if m&platform.ModSuper != 0 {
+		f |= flagCommand
+	}
+	return f
+}
+
+// appMenus splits the application's menus for macOS: the items with the
+// About, Settings and Quit roles go to the application menu, and the
+// dividers left at the edges of a menu go away.
+func appMenus(menus []platform.Menu) (about, settings, quit *platform.MenuItem, rest []platform.Menu) {
+	for _, m := range menus {
+		var items []platform.MenuItem
+		for _, it := range m.Items {
+			switch it.Role {
+			case platform.RoleAbout:
+				about = &it
+				continue
+			case platform.RoleSettings:
+				settings = &it
+				continue
+			case platform.RoleQuit:
+				quit = &it
+				continue
+			}
+			if len(items) == 0 {
+				it.Divider = false
+			}
+			items = append(items, it)
+		}
+		if len(items) > 0 {
+			rest = append(rest, platform.Menu{Title: m.Title, Items: items})
+		}
+	}
+	return about, settings, quit, rest
+}

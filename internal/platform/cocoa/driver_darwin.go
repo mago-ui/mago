@@ -39,6 +39,7 @@ func current() *Driver { return running.Load() }
 var (
 	_ platform.Driver    = (*Driver)(nil)
 	_ platform.URIOpener = (*Driver)(nil)
+	_ platform.AppMenu   = (*Driver)(nil)
 )
 
 var errNotRunning = errors.New("cocoa: the driver is not running")
@@ -82,7 +83,7 @@ func (d *Driver) Run(main func()) error {
 		d.app.Send(sel("setActivationPolicy:"), 0) // regular: a Dock icon and a menu bar
 		d.delegate = newObject("MagoAppDelegate")
 		d.app.Send(sel("setDelegate:"), d.delegate)
-		d.app.Send(sel("setMainMenu:"), mainMenu())
+		d.app.Send(sel("setMainMenu:"), d.mainMenu(nil))
 		d.observeSettings()
 		d.mu.Lock()
 		d.settings = readSettings()
@@ -359,52 +360,4 @@ func refreshInterval() time.Duration {
 		fps = 60
 	}
 	return time.Second / time.Duration(fps)
-}
-
-// mainMenu builds the application menu: About, Hide, Quit, and the
-// Window menu. Quit (⌘Q) asks the application with a QuitRequestEvent.
-// Main thread.
-func mainMenu() objc.ID {
-	name := goString(class("NSProcessInfo").Send(sel("processInfo")).Send(sel("processName")))
-	ru := strings.HasPrefix(platform.Locale(), "ru")
-	tr := func(en, rus string) string {
-		if ru {
-			return rus
-		}
-		return en
-	}
-	item := func(menu objc.ID, title, action, key string, mask uint) {
-		it := class("NSMenuItem").Send(sel("alloc")).Send(sel("initWithTitle:action:keyEquivalent:"),
-			nsString(title), sel(action), nsString(key))
-		if mask != 0 {
-			it.Send(sel("setKeyEquivalentModifierMask:"), mask)
-		}
-		menu.Send(sel("addItem:"), it)
-		release(it)
-	}
-	separator := func(menu objc.ID) { menu.Send(sel("addItem:"), class("NSMenuItem").Send(sel("separatorItem"))) }
-	submenu := func(bar objc.ID, title string) objc.ID {
-		m := class("NSMenu").Send(sel("alloc")).Send(sel("initWithTitle:"), nsString(title))
-		it := newObject("NSMenuItem")
-		it.Send(sel("setSubmenu:"), m)
-		bar.Send(sel("addItem:"), it)
-		release(it)
-		return m.Send(sel("autorelease"))
-	}
-	bar := newObject("NSMenu").Send(sel("autorelease"))
-	app := submenu(bar, name)
-	item(app, tr("About ", "О программе ")+name, "orderFrontStandardAboutPanel:", "", 0)
-	separator(app)
-	item(app, tr("Hide ", "Скрыть ")+name, "hide:", "h", 0)
-	item(app, tr("Hide Others", "Скрыть остальные"), "hideOtherApplications:", "h", flagCommand|flagOption)
-	item(app, tr("Show All", "Показать все"), "unhideAllApplications:", "", 0)
-	separator(app)
-	item(app, tr("Quit ", "Завершить ")+name, "terminate:", "q", 0)
-	win := submenu(bar, tr("Window", "Окно"))
-	item(win, tr("Minimize", "Свернуть"), "performMiniaturize:", "m", 0)
-	item(win, tr("Zoom", "Изменить масштаб"), "performZoom:", "", 0)
-	separator(win)
-	item(win, tr("Bring All to Front", "Все окна — на передний план"), "arrangeInFront:", "", 0)
-	class("NSApplication").Send(sel("sharedApplication")).Send(sel("setWindowsMenu:"), win)
-	return bar
 }

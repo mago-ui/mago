@@ -57,6 +57,13 @@ type Window struct {
 	dropAction DropAction
 
 	controls map[*Ctx]WindowControl // the title bar's controls (TitleBarControl)
+
+	// The application's menu (AppMenu), and what runs once the frame is
+	// built: commands of menu items sent to the focus.
+	appMenu    *Ctx
+	menus      []Menu
+	onMenuKey  func()
+	afterBuild []func()
 }
 
 // NewWindow makes a window for root. env.Fonts must be set; zero fields
@@ -152,19 +159,14 @@ func (w *Window) Frame(now time.Duration) (*paint.List, []image.Rectangle) {
 	if w.hasWake && w.wake <= now {
 		w.hasWake = false
 	}
-	if w.needBuild {
-		w.needBuild = false
-		w.top.update(nil)
-	}
-	for len(w.rebuilds) > 0 {
-		r := w.rebuilds
-		w.rebuilds = nil
-		for _, c := range r {
-			c.queued = false
-			if c.mounted {
-				c.update(c.node)
-			}
+	w.build()
+	for len(w.afterBuild) > 0 {
+		fns := w.afterBuild
+		w.afterBuild = nil
+		for _, f := range fns {
+			f()
 		}
+		w.build()
 	}
 	w.needFrame = false
 	w.top.Layout(Tight(w.size))
@@ -187,6 +189,24 @@ func (w *Window) Frame(now time.Duration) (*paint.List, []image.Rectangle) {
 		w.updateHover(w.pointer)
 	}
 	return l, damage
+}
+
+// build updates what changed: the whole tree, or the elements that asked.
+func (w *Window) build() {
+	if w.needBuild {
+		w.needBuild = false
+		w.top.update(nil)
+	}
+	for len(w.rebuilds) > 0 {
+		r := w.rebuilds
+		w.rebuilds = nil
+		for _, c := range r {
+			c.queued = false
+			if c.mounted {
+				c.update(c.node)
+			}
+		}
+	}
 }
 
 // flush gives the operations recorded since the last flush to the
@@ -281,6 +301,9 @@ func (w *Window) Event(e Event) {
 			w.needBuild = true
 			return
 		}
+		if w.menuKey(e) {
+			return
+		}
 		if e.Pressed && e.Key == key.Tab && (e.Has(0) || e.Has(key.ModShift)) {
 			w.moveFocus(e.Has(key.ModShift))
 		}
@@ -344,7 +367,7 @@ func (w *Window) pointerEvent(e PointerEvent) {
 		e.Clicks = w.clicks(e)
 		w.dismissPopups(target)
 		w.keyFocus = false
-		if w.focus != nil && !w.focus.contains(target) {
+		if w.focus != nil && !w.focus.contains(target) && !keepsFocus(target) {
 			w.setFocus(nil)
 		}
 		if h := w.bubble(target, localize); h != nil {
@@ -521,6 +544,17 @@ func (w *Window) moveFocus(back bool) {
 	w.setFocus(all[i])
 }
 
+// keepsFocus reports whether c or an element around it keeps the focus
+// on a press (Ctx.SetKeepFocus).
+func keepsFocus(c *Ctx) bool {
+	for ; c != nil; c = c.parent {
+		if c.keepFocus {
+			return true
+		}
+	}
+	return false
+}
+
 // forget drops references to an unmounted element.
 func (w *Window) forget(c *Ctx) {
 	if w.focus == c {
@@ -536,6 +570,9 @@ func (w *Window) forget(c *Ctx) {
 		w.dropping = nil
 	}
 	delete(w.controls, c)
+	if w.appMenu == c {
+		w.appMenu, w.menus, w.onMenuKey = nil, nil, nil
+	}
 	if i := slices.Index(w.hover, c); i >= 0 {
 		w.hover = slices.Delete(w.hover, i, i+1)
 	}

@@ -23,7 +23,7 @@
 //
 // A desktop application needs some elements M3 does not have. They are
 // built from M3 roles, type, shapes and state layers, and their
-// documentation says "Extension:" and how: TitleBar, ResizeEdges, Panes,
+// documentation says "Extension:" and how: TitleBar, MenuBar, ResizeEdges, Panes,
 // Tree, Stepper, SearchField, EditRow, SwitchRow, SelectRow, ActionRow,
 // SettingsDialog, PickerDialog, CommandPalette, EmptyState, Expandable,
 // StatusIndicator and Toolbar (M3 Expressive's docked toolbar), and the

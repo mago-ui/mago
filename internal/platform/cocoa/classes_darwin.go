@@ -12,7 +12,8 @@ import (
 //
 //   - MagoApplication, NSApplication that passes key releases with
 //     Command held to the key window (AppKit keeps them otherwise);
-//   - MagoAppDelegate: ⌘Q and settings notifications;
+//   - MagoAppDelegate: ⌘Q, the application's menu items and settings
+//     notifications;
 //   - MagoView: the content view of every window, also its delegate,
 //     its NSTextInputClient and its drag destination and source.
 func registerClasses() error {
@@ -41,6 +42,11 @@ func registerClasses() error {
 		}},
 		{Cmd: sel("applicationDidFinishLaunching:"), Fn: func(_ objc.ID, _ objc.SEL, n objc.ID) {
 			n.Send(sel("object")).Send(sel("activateIgnoringOtherApps:"), true)
+		}},
+		{Cmd: sel("menuItem:"), Fn: func(_ objc.ID, _ objc.SEL, item objc.ID) {
+			if d := current(); d != nil {
+				d.q.Push(platform.MenuEvent{ID: objc.Send[int](item, sel("tag"))})
+			}
 		}},
 		{Cmd: sel("settingsChanged:"), Fn: func(objc.ID, objc.SEL, objc.ID) {
 			if d := current(); d != nil {

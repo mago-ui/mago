@@ -43,6 +43,7 @@ type Ctx struct {
 	mounted   bool
 	queued    bool // waiting for a local rebuild
 	focusable bool
+	keepFocus bool // a press in it leaves the focus where it is
 	clip      bool
 	hovered   bool
 	cursor    Cursor
@@ -307,6 +308,11 @@ func (cx *Ctx) SetFocusable(b bool) {
 
 // Focus gives the element keyboard focus.
 func (cx *Ctx) Focus() { cx.w.setFocus(cx) }
+
+// SetKeepFocus makes a press in the element leave the focus where it is,
+// instead of taking it from the focused element: a menu bar whose items
+// act on the focused text field.
+func (cx *Ctx) SetKeepFocus(b bool) { cx.keepFocus = b }
 
 // Focused reports whether the element has keyboard focus.
 func (cx *Ctx) Focused() bool { return cx.w.focus == cx }

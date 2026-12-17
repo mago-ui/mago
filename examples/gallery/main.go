@@ -43,7 +43,7 @@ func (g *Gallery) Build() ui.Node {
 			o.Contrast = theme.ContrastHigh
 		}
 		t := theme.New(o)
-		bar := m3.TitleBar{Title: "Компоненты Material 3", WindowButtons: true, End: []ui.Node{
+		bar := m3.TitleBar{Title: "Компоненты Material 3", WindowButtons: true, Start: []ui.Node{m3.MenuBar{Menus: g.page.Menus()}}, End: []ui.Node{
 			m3.IconButton{Icon: icons.Palette, Label: "Другой исходный цвет", OnClick: func() { g.seed = (g.seed + 1) % len(seeds) }},
 			m3.IconButton{Icon: icons.Contrast, Label: "Высокий контраст", Toggle: true, Selected: g.contrast,
 				OnClick: func() { g.contrast = !g.contrast }},

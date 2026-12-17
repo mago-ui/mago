@@ -101,6 +101,10 @@ type Env struct {
 	// empty if it does not. m3.TitleBar leaves it free and draws no
 	// window buttons of its own.
 	SystemButtons paint.Rect
+	// SystemMenu is set when the system shows the application's menu
+	// (AppMenu) in a menu bar of its own, at the top of the screen on
+	// macOS: m3.MenuBar then takes no room in the window.
+	SystemMenu bool
 	// Maximized is set while the window fills the screen's work area.
 	Maximized bool
 	// Fullscreen is set while the window covers the screen, without its
