@@ -1,0 +1,179 @@
+package x11
+
+import (
+	"image"
+	"image/color"
+	"testing"
+	"time"
+
+	"github.com/jezek/xgb/xproto"
+
+	"github.com/mago-ui/mago/internal/platform"
+)
+
+// next returns the first event of type T that matches, skipping others,
+// or false after timeout.
+func next[T platform.Event](d *Driver, timeout time.Duration, match func(T) bool) (T, bool) {
+	deadline := time.After(timeout)
+	for {
+		select {
+		case e := <-d.Events():
+			if v, ok := e.(T); ok && (match == nil || match(v)) {
+				return v, true
+			}
+		case <-deadline:
+			var zero T
+			return zero, false
+		}
+	}
+}
+
+// TestWindow opens a real window on the session's X server (XWayland
+// will do): configure, the first frame, the frame's pixels on the server
+// (read back from a pixmap the frames go to), a partial update, the
+// title, the cursor, close. The
+// application side runs on Run's main goroutine, so it reports with
+// t.Error and returns.
+func TestWindow(t *testing.T) {
+	if !Available() {
+		t.Skip("no X server")
+	}
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago x11 test", Size: image.Pt(240, 120), MinSize: image.Pt(100, 50)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		w := pw.(*Window)
+		defer w.Close()
+		c, ok := next[platform.ConfigEvent](d, 5*time.Second, nil)
+		if !ok || c.Width <= 0 || c.Scale <= 0 {
+			t.Errorf("config %+v (%v)", c, ok)
+			return
+		}
+		t.Logf("config %dx%d scale %v", c.Width, c.Height, c.Scale)
+		if _, ok := next[platform.FrameEvent](d, 5*time.Second, nil); !ok {
+			t.Error("no first frame")
+			return
+		}
+		b, err := w.Buffer()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		// Frames go to a pixmap the test reads back: a window the
+		// window manager has not shown (a locked screen) has no pixels.
+		pix, _ := xproto.NewPixmapId(d.c)
+		xproto.CreatePixmap(d.c, d.screen.RootDepth, pix, xproto.Drawable(w.id), uint16(b.Width), uint16(b.Height))
+		defer xproto.FreePixmap(d.c, pix)
+		w.target = xproto.Drawable(pix)
+		if len(b.Stale) != 1 || b.Width != c.Width {
+			t.Errorf("first buffer %dx%d stale %v", b.Width, b.Height, b.Stale)
+		}
+		fill := func(r image.Rectangle, px [4]byte) {
+			for y := r.Min.Y; y < r.Max.Y; y++ {
+				for x := r.Min.X; x < r.Max.X; x++ {
+					copy(b.Pix[y*b.Stride+x*4:], px[:])
+				}
+			}
+		}
+		full := image.Rect(0, 0, b.Width, b.Height)
+		fill(full, [4]byte{0x30, 0x60, 0x90, 0})
+		if err := w.Present(nil); err != nil {
+			t.Error(err)
+			return
+		}
+		pixel := func(x, y int) [3]byte {
+			r, err := xproto.GetImage(d.c, xproto.ImageFormatZPixmap, xproto.Drawable(pix), int16(x), int16(y), 1, 1, 0xffffffff).Reply()
+			if err != nil || len(r.Data) < 3 {
+				t.Errorf("GetImage: %v", err)
+				return [3]byte{}
+			}
+			return [3]byte{r.Data[0], r.Data[1], r.Data[2]}
+		}
+		if p := pixel(b.Width/2, b.Height/2); p != [3]byte{0x30, 0x60, 0x90} {
+			t.Errorf("pixel on the server %x", p)
+		}
+		// Only the damage goes: a stripe, the rest keeps its color.
+		b, _ = w.Buffer()
+		if len(b.Stale) != 0 {
+			t.Errorf("second buffer stale %v", b.Stale)
+		}
+		stripe := image.Rect(0, 0, b.Width, 10)
+		fill(full, [4]byte{0xff, 0xff, 0xff, 0}) // outside the damage: must not be sent
+		fill(stripe, [4]byte{0x10, 0x20, 0x30, 0})
+		if err := w.Present([]image.Rectangle{stripe}); err != nil {
+			t.Error(err)
+		}
+		if p, q := pixel(5, 5), pixel(5, 50); p != [3]byte{0x10, 0x20, 0x30} || q != [3]byte{0x30, 0x60, 0x90} {
+			t.Errorf("after a partial update: %x in the stripe, %x below", p, q)
+		}
+		w.SetTitle("заголовок")
+		w.SetCursor(platform.CursorText)
+		var title string
+		d.call(func() {
+			r, err := xproto.GetProperty(d.c, false, w.id, d.atoms["_NET_WM_NAME"], d.atoms["UTF8_STRING"], 0, 64).Reply()
+			if err == nil {
+				title = string(r.Value)
+			}
+		})
+		if title != "заголовок" {
+			t.Errorf("title %q", title)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestClipboard passes text and an image between two connections
+// through the CLIPBOARD selection, one of them large enough for INCR
+// on the reading side to be possible.
+func TestClipboard(t *testing.T) {
+	if !Available() {
+		t.Skip("no X server")
+	}
+	a, b := New(), New()
+	ready, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		_ = b.Run(func() {
+			close(ready)
+			<-done
+		})
+	}()
+	defer close(done)
+	<-ready
+	err := a.Run(func() {
+		if err := a.Clipboard().WriteText("буфер обмена"); err != nil {
+			t.Error(err)
+			return
+		}
+		if s, err := b.Clipboard().ReadText(); err != nil || s != "буфер обмена" {
+			t.Errorf("read %q, %v", s, err)
+		}
+		if s, err := a.Clipboard().ReadText(); s != "буфер обмена" {
+			t.Errorf("own read %q, %v", s, err)
+		}
+		if _, err := b.Clipboard().ReadImage(); err == nil {
+			t.Error("an image from text")
+		}
+		img := image.NewNRGBA(image.Rect(0, 0, 64, 32))
+		img.Set(3, 4, color.NRGBA{200, 10, 20, 255})
+		if err := b.Clipboard().WriteImage(img); err != nil {
+			t.Error(err)
+			return
+		}
+		got, err := a.Clipboard().ReadImage()
+		if err != nil || got.Bounds().Dx() != 64 {
+			t.Errorf("image %v, %v", got, err)
+			return
+		}
+		if r, g, _, _ := got.At(3, 4).RGBA(); r>>8 != 200 || g>>8 != 10 {
+			t.Errorf("pixel %v", got.At(3, 4))
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
