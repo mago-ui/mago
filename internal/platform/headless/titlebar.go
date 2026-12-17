@@ -10,9 +10,10 @@ import (
 // titleBar is what the application asked of a window that draws its own
 // title bar (Options.CustomTitleBar).
 type titleBar struct {
-	systemEdges bool
-	log         TitleBarLog
-	controls    []platform.ControlArea
+	systemEdges   bool
+	systemButtons image.Rectangle
+	log           TitleBarLog
+	controls      []platform.ControlArea
 }
 
 // TitleBarLog lists the requests of a title bar drawn by the
@@ -78,5 +79,16 @@ func (w *Window) Controls() []platform.ControlArea {
 func (w *Window) SetSystemEdges(on bool) {
 	defer w.lock()()
 	w.tb.systemEdges = on
+	w.push(w.config())
+}
+
+// SetSystemButtons plays a system that draws the window's buttons at r
+// over a title bar the application draws, as macOS does; an empty r
+// takes them away.
+func (w *Window) SetSystemButtons(r image.Rectangle) {
+	defer w.lock()()
+	if w.opts.CustomTitleBar {
+		w.tb.systemButtons = r
+	}
 	w.push(w.config())
 }

@@ -1,6 +1,9 @@
 package platform
 
-import "time"
+import (
+	"image"
+	"time"
+)
 
 // Event is one of the event types below.
 type Event interface{ isEvent() }
@@ -21,6 +24,12 @@ type ConfigEvent struct {
 	// bar, the system still resizes the window from its edges: Windows
 	// keeps its frame on the sides and the bottom, and its top edge.
 	SystemEdges bool
+	// SystemButtons is where the system draws the window's buttons over
+	// the content, in physical pixels, when the application draws the
+	// rest of the title bar (the traffic lights on macOS); empty if it
+	// does not. The application leaves that place free and draws no
+	// buttons of its own.
+	SystemButtons image.Rectangle
 }
 
 // FrameEvent says the window is ready for a frame asked by Invalidate. Time

@@ -15,17 +15,19 @@ import (
 // TestTitleBar runs a window that draws its own title bar on the
 // headless driver: the Env gets the frame and learns that the system
 // keeps the edges, the maximize button's area reaches the system in
-// device pixels, and the window menu opens where asked.
+// device pixels, the system's own buttons reach the Env in logical
+// pixels, and the window menu opens where asked.
 func TestTitleBar(t *testing.T) {
 	d := headless.New(headless.Config{})
 	var mu sync.Mutex
 	var frame ui.WindowFrame
 	var edges bool
+	var buttons paint.Rect
 	root := rootFn(func() ui.Node {
 		return ui.Builder(func(cx *ui.Ctx) ui.Node {
 			env := cx.Env()
 			mu.Lock()
-			frame, edges = env.Frame, env.SystemEdges
+			frame, edges, buttons = env.Frame, env.SystemEdges, env.SystemButtons
 			mu.Unlock()
 			return ui.Row(ui.Box{Width: 300, Height: 40},
 				ui.TitleBarControl{Control: ui.ControlMaximize, Child: ui.Box{Width: 48, Height: 40}})
@@ -57,6 +59,9 @@ func TestTitleBar(t *testing.T) {
 
 	w.SetSystemEdges(true)
 	eventually(t, &mu, func() bool { tick(); return edges }, "the system's edges")
+	w.SetSystemButtons(image.Rect(14, 12, 140, 44))
+	eventually(t, &mu, func() bool { tick(); return buttons == paint.Rect{X0: 7, Y0: 6, X1: 70, Y1: 22} },
+		"the system's buttons in logical pixels")
 
 	mu.Lock()
 	f := frame

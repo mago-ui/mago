@@ -232,9 +232,15 @@ func (l *loop) event(e platform.Event) bool {
 			f = frame{l, tb}
 		}
 		edges := f != nil && e.SystemEdges
+		var buttons paint.Rect
+		if r := e.SystemButtons; f != nil && !r.Empty() {
+			buttons = paint.Rect{X0: float32(r.Min.X) / e.Scale, Y0: float32(r.Min.Y) / e.Scale,
+				X1: float32(r.Max.X) / e.Scale, Y1: float32(r.Max.Y) / e.Scale}
+		}
 		if (f == nil) != (env.Frame == nil) || e.Maximized != env.Maximized || e.Fullscreen != env.Fullscreen ||
-			edges != env.SystemEdges {
+			edges != env.SystemEdges || buttons != env.SystemButtons {
 			env.Frame, env.Maximized, env.Fullscreen, env.SystemEdges = f, e.Maximized, e.Fullscreen, edges
+			env.SystemButtons = buttons
 			w.Invalidate()
 		}
 	case platform.FrameEvent:

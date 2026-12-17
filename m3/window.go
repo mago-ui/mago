@@ -72,6 +72,9 @@ type titleBarElem struct {
 	max      bool
 	pressed  bool
 	pressPos paint.Point
+	// The room left for the system's window buttons on the left and on
+	// the right, where the bar runs under them (macOS).
+	free [2]float32
 }
 
 func (e *titleBarElem) Update(cx *ui.Ctx, n ui.Node) {
@@ -86,13 +89,39 @@ func (e *titleBarElem) Update(cx *ui.Ctx, n ui.Node) {
 	kids := append([]ui.Node{}, b.Start...)
 	kids = append(kids, ui.Expanded(ui.Box{Align: ui.Center, Child: center}))
 	kids = append(kids, b.End...)
-	if b.WindowButtons && e.frame != nil {
+	if b.WindowButtons && e.frame != nil && env.SystemButtons.Empty() {
 		kids = append(kids, windowButtons(t, e.frame, e.max))
 	}
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 4, ui.CrossCenter
+	pad := ui.Symmetric(8, 0)
+	pad.Left += e.free[0]
+	pad.Right += e.free[1]
 	cx.SetChildren(ui.Describe(ui.Semantics{Role: ui.RoleGroup, Label: b.Title},
-		ui.Box{Width: ui.Inf, Height: dense(t, 64), Color: b.Color, Padding: ui.Symmetric(8, 0), Align: ui.CenterStart, Child: row}))
+		ui.Box{Width: ui.Inf, Height: dense(t, 64), Color: b.Color, Padding: pad, Align: ui.CenterStart, Child: row}))
+}
+
+// Paint leaves room for the system's window buttons where the bar runs
+// under them: the bar learns where it is only when painted, and builds
+// again when that changes.
+func (e *titleBarElem) Paint(cx *ui.Ctx, l *paint.List) {
+	var free [2]float32
+	if sb := cx.Env().SystemButtons; e.frame != nil && !sb.Empty() {
+		p, s := cx.ToWindow(paint.Point{}), cx.Size()
+		if p.Y < sb.Y1 && p.Y+s.H > sb.Y0 && p.X < sb.X1 && p.X+s.W > sb.X0 {
+			if sb.X0+sb.X1 < 2*p.X+s.W { // nearer the left end
+				free[0] = sb.X1 - p.X
+			} else {
+				free[1] = p.X + s.W - sb.X0
+			}
+		}
+	}
+	if free != e.free {
+		e.free = free
+		cx.Rebuild()
+		cx.Redraw()
+	}
+	cx.PaintChildren(l)
 }
 
 // Event moves the window when a press on the bar's empty space drags,

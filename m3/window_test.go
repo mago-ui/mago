@@ -131,6 +131,42 @@ func TestTitleBar(t *testing.T) {
 	}
 }
 
+// Where the system draws the window buttons over the bar (macOS), the
+// bar leaves them room and draws none of its own.
+func TestTitleBarSystemButtons(t *testing.T) {
+	w := newWin(t, fn(func() ui.Node {
+		return ui.Column(
+			m3.TitleBar{Title: "Верх", WindowButtons: true, Start: []ui.Node{m3.Button{Label: "Назад", OnClick: func() {}}}},
+			m3.TitleBar{Title: "Низ", Start: []ui.Node{m3.Button{Label: "Ниже", OnClick: func() {}}}},
+		)
+	}), 600, 300, false)
+	w.Env().Frame = &fakeFrame{}
+	w.Env().SystemButtons = paint.XYWH(0, 0, 76, 28)
+	w.Invalidate()
+	w.frame()
+	w.frame()
+	if w.find(ui.RoleButton, "Закрыть") != nil {
+		t.Error("own window buttons beside the system's")
+	}
+	if b := w.find(ui.RoleButton, "Назад").Bounds; b.X0 < 76 {
+		t.Errorf("the first item at %v, under the system's buttons", b)
+	}
+	if b := w.find(ui.RoleButton, "Ниже").Bounds; b.X0 >= 76 {
+		t.Errorf("a bar below the buttons moved its items to %v", b)
+	}
+	// They go away in fullscreen: the bar takes the room back.
+	w.Env().SystemButtons = paint.Rect{}
+	w.Invalidate()
+	w.frame()
+	w.frame()
+	if b := w.find(ui.RoleButton, "Назад").Bounds; b.X0 >= 76 {
+		t.Errorf("the first item stays at %v", b)
+	}
+	if w.find(ui.RoleButton, "Закрыть") == nil {
+		t.Error("no window buttons without the system's")
+	}
+}
+
 func TestResizeEdges(t *testing.T) {
 	f := &fakeFrame{}
 	clicks := 0

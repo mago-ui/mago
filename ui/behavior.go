@@ -96,6 +96,11 @@ type Env struct {
 	// edges though the application draws the title bar (Windows):
 	// ResizeEdges then does nothing.
 	SystemEdges bool
+	// SystemButtons is where the system draws the window's buttons over
+	// a title bar the application draws (macOS), in logical pixels;
+	// empty if it does not. m3.TitleBar leaves it free and draws no
+	// window buttons of its own.
+	SystemButtons paint.Rect
 	// Maximized is set while the window fills the screen's work area.
 	Maximized bool
 	// Fullscreen is set while the window covers the screen, without its

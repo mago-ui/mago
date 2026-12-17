@@ -2,8 +2,8 @@
 // input, IME, clipboard, scale, dialogs and system settings. Everything above
 // it (render, text, UI) is written once against these types.
 //
-// Drivers live in subpackages: headless (tests, CI), and later win32, cocoa,
-// wayland and x11.
+// Drivers live in subpackages: headless (tests, CI), win32, cocoa and
+// wayland; x11 comes later.
 //
 // # Threads
 //
