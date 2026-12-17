@@ -10,11 +10,14 @@
 package app
 
 import (
+	"bytes"
+	"cmp"
 	"errors"
 	"image"
 	"log"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mago-ui/mago/internal/gpu/soft"
@@ -95,6 +98,15 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	}
 	ui.SetDesktop(desktop{d})
 	l := &loop{win: ui.NewWindow(root, env), pw: pw, scale: 1}
+	if dr, ok := pw.(platform.Dragger); ok {
+		env.StartDrag = func(dd ui.DragData, onEnd func(ui.DropAction)) error {
+			err := dr.StartDrag(dragMimes(dd), cmp.Or(dd.Actions, ui.DropCopy))
+			if err == nil {
+				l.dragEnd = onEnd
+			}
+			return err
+		}
+	}
 	return l.run(d)
 }
 
@@ -138,6 +150,7 @@ type loop struct {
 	capture   platform.Capture
 	requested bool // a frame was asked for and has not come yet
 	closing   bool // the application asked to close the window
+	dragEnd   func(ui.DropAction)
 }
 
 // desktop gives ui the driver's file chooser and link opening.
@@ -230,6 +243,14 @@ func (l *loop) event(e platform.Event) bool {
 		w.Invalidate()
 	case platform.RelativeMotionEvent:
 		w.Event(ui.RelativeMotionEvent{Delta: paint.Pt(e.DX/s, e.DY/s), Raw: paint.Pt(e.RawDX, e.RawDY), Time: e.Time})
+	case platform.DragEvent:
+		l.drag(e)
+	case platform.DragEndEvent:
+		if f := l.dragEnd; f != nil {
+			l.dragEnd = nil
+			f(e.Action)
+			w.Invalidate()
+		}
 	case platform.SettingsEvent:
 		applySettings(w.Env(), e.Settings)
 		w.Invalidate()
@@ -313,4 +334,58 @@ func (l *loop) syncInput() {
 		l.input = in
 		l.pw.SetTextInput(in)
 	}
+}
+
+// drag hands data dragged over the window to its drop targets and, on a
+// drop, reads the data away from the UI goroutine.
+func (l *loop) drag(e platform.DragEvent) {
+	dr, ok := l.pw.(platform.Dragger)
+	if !ok {
+		return
+	}
+	s := l.scale
+	a := l.win.Drag(ui.DragEvent{Kind: e.Kind, Pos: paint.Pt(e.X/s, e.Y/s), Types: e.Types, Actions: e.Actions})
+	switch e.Kind {
+	case platform.DragEnter, platform.DragMove:
+		dr.AcceptDrop(a)
+	case platform.DragDrop:
+		if a == ui.DropNone {
+			dr.FinishDrop()
+			return
+		}
+		go func() {
+			var list []byte
+			var text string
+			if slices.Contains(e.Types, platform.MimeURIList) {
+				list, _ = dr.ReadDrop(platform.MimeURIList)
+			}
+			for _, m := range []string{platform.MimeText, "text/plain"} {
+				if slices.Contains(e.Types, m) {
+					b, _ := dr.ReadDrop(m)
+					text = string(bytes.ToValidUTF8(b, []byte("\uFFFD")))
+					break
+				}
+			}
+			dr.FinishDrop()
+			d := ui.ParseDrop(list, text)
+			ui.Update(func() { l.win.Dropped(d) })
+		}()
+	}
+}
+
+// dragMimes offers dragged data in the standard MIME types.
+func dragMimes(d ui.DragData) map[string][]byte {
+	m := map[string][]byte{}
+	if len(d.Paths) > 0 {
+		m[platform.MimeURIList] = ui.URIList(d.Paths)
+	}
+	text := d.Text
+	if text == "" {
+		text = strings.Join(d.Paths, "\n")
+	}
+	if text != "" {
+		m[platform.MimeText] = []byte(text)
+		m["text/plain"] = []byte(text)
+	}
+	return m
 }

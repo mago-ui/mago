@@ -46,6 +46,7 @@ type Window struct {
 	granted   platform.CaptureEvent
 	cursorImg image.Image
 	cursorHot image.Point
+	drag      dragState
 }
 
 type buffer struct {

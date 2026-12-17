@@ -263,3 +263,53 @@ func TestCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestDragOut starts a drag on a real window. Without a button held the
+// compositor refuses it and cancels the source: the drag ends with no
+// action, and the connection survives.
+func TestDragOut(t *testing.T) {
+	if !Available() {
+		t.Skip("no Wayland session")
+	}
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago drag test", Size: image.Pt(240, 120)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer pw.Close()
+		if _, ok := next[platform.FrameEvent](d, 5*time.Second, nil); !ok {
+			t.Error("no first frame")
+			return
+		}
+		if _, err := pw.Buffer(); err != nil {
+			t.Error(err)
+			return
+		}
+		_ = pw.Present(nil)
+		dr := pw.(platform.Dragger)
+		if err := dr.StartDrag(map[string][]byte{platform.MimeText: []byte("x")}, platform.DropCopy); err != nil {
+			t.Error(err)
+			return
+		}
+		if e, ok := next[platform.DragEndEvent](d, 2*time.Second, nil); ok {
+			t.Logf("drag ended: %v", e.Action)
+		} else {
+			t.Log("the compositor kept the drag without a button")
+		}
+		dr.AcceptDrop(platform.DropCopy) // nothing over the window: ignored
+		dr.FinishDrop()
+		pw.Invalidate()
+		next[platform.FrameEvent](d, 2*time.Second, nil)
+		d.mu.Lock()
+		fatal := d.fatal
+		d.mu.Unlock()
+		if fatal != nil {
+			t.Errorf("connection failed: %v", fatal)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

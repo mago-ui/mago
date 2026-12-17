@@ -99,6 +99,9 @@ type Env struct {
 	// the window cannot.
 	Fullscreen    bool
 	SetFullscreen func(bool)
+	// StartDrag drags data out of the window (Ctx.StartDrag); nil where
+	// the system cannot.
+	StartDrag func(DragData, func(DropAction)) error
 	// Captured is the input capture the system grants the window now
 	// (Ctx.SetInputCapture asks for one).
 	Captured InputCapture

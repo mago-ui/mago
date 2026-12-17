@@ -142,6 +142,8 @@ func (c *conn) send(obj uint32, op uint16, args ...any) error {
 			}
 		case fd:
 			fds = append(fds, int(v))
+		case nil: // a null string
+			body = binary.LittleEndian.AppendUint32(body, 0)
 		default:
 			return fmt.Errorf("wayland: unsupported argument type %T", a)
 		}

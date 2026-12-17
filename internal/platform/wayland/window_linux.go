@@ -452,6 +452,16 @@ func (w *Window) destroy() {
 	}
 	w.releaseCapture()
 	w.destroyCursorSurface()
+	if d.dnd.win == w {
+		if !d.dnd.dropped {
+			d.pushDrag(platform.DragLeave, 0, 0)
+		}
+		d.dropOffer(d.dnd.offer)
+		d.dnd = dnd{}
+	}
+	if d.drag != nil && d.drag.win == w {
+		d.endDrag(platform.DropNone)
+	}
 	if w.waiting != nil {
 		w.waiting <- acquired{err: errClosed}
 		w.waiting = nil

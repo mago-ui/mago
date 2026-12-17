@@ -69,6 +69,10 @@ type Driver struct {
 
 	offers    map[uint32]*offer
 	selection *offer
+	dnd       dnd
+	dndX      float64
+	dndY      float64
+	drag      *dragOut
 	sources   map[uint32]map[string][]byte
 }
 

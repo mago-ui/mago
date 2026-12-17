@@ -20,8 +20,9 @@ import (
 )
 
 type offer struct {
-	id    uint32
-	mimes []string
+	id      uint32
+	mimes   []string
+	actions uint32 // drag and drop: what the source allows
 }
 
 var textMimes = []string{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"}
@@ -37,18 +38,15 @@ func (d *Driver) dataDeviceEvent(op uint16, r *reader) {
 		o := &offer{id: r.uint()}
 		d.offers[o.id] = o
 		d.c.listen(o.id, d.c.versions[d.dataDevice], func(op uint16, r *reader) {
-			if op == 0 { // offer(mime_type)
+			switch op {
+			case 0: // offer(mime_type)
 				o.mimes = append(o.mimes, r.string())
+			case 1: // source_actions(source_actions)
+				o.actions = r.uint()
 			}
 		})
-	case 1: // enter(serial, surface, x, y, id): drag and drop is not handled
-		r.uint()
-		r.uint()
-		r.fixed()
-		r.fixed()
-		if o := d.offers[r.uint()]; o != nil {
-			d.dropOffer(o)
-		}
+	case 1, 2, 3, 4: // enter, leave, motion, drop
+		d.dndEvent(op, r)
 	case 5: // selection(id or null)
 		id := r.uint()
 		if d.selection != nil && d.selection.id != id {

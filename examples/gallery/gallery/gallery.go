@@ -39,6 +39,7 @@ type Components struct {
 	filters      [3]bool
 	tags         []string
 	history      ui.History // removed tags come back on undo
+	dnd          dnd
 
 	showLib, showProps bool
 	libWidth           float32
@@ -332,6 +333,7 @@ func (g *Components) Build() ui.Node {
 		section("Параметры, выбор, баннер, пустое состояние", g.prefs.section()...),
 		section("Палитра команд", g.paletteSection()...),
 		section("Удалённый экран и терминал", g.remote.section()...),
+		section("Перетаскивание между приложениями", g.dndSection()...),
 		section("Навигация, вкладки и верхние панели", g.nav.section()...),
 		section("Текст с разметкой", g.richText()...),
 	)

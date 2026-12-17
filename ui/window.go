@@ -49,6 +49,12 @@ type Window struct {
 	pressAt     time.Duration
 	pressPos    paint.Point
 	pressClicks int
+
+	// Drag and drop from other applications: the target under the drag,
+	// and the one a drop's data goes to once read.
+	dropOver   *Ctx
+	dropping   *Ctx
+	dropAction DropAction
 }
 
 // NewWindow makes a window for root. env.Fonts must be set; zero fields
@@ -520,6 +526,12 @@ func (w *Window) forget(c *Ctx) {
 	}
 	if w.capture == c {
 		w.capture = nil
+	}
+	if w.dropOver == c {
+		w.dropOver = nil
+	}
+	if w.dropping == c {
+		w.dropping = nil
 	}
 	if i := slices.Index(w.hover, c); i >= 0 {
 		w.hover = slices.Delete(w.hover, i, i+1)
