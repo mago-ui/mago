@@ -345,14 +345,13 @@ func (w *Window) key(code byte, state uint16, pressed bool) {
 		delete(w.pressed, k)
 	}
 	km := d.km
-	// The state is the one before the key: add or take a modifier key's own.
-	mods := km.mods(state)
-	if m := platform.ModifierOf(k); m != 0 {
-		if pressed {
-			mods |= m
-		} else {
-			mods &^= m
-		}
+	// The state is the one before the key, and may lack a modifier the
+	// layout uses for itself (Shift under Ctrl with grp:ctrl_shift_toggle
+	// switches the group): the modifier keys held count too.
+	held := w.heldMods()
+	mods := km.mods(state) | held
+	if m := platform.ModifierOf(k); m != 0 && !pressed && held&m == 0 {
+		mods &^= m // the state before the release still has it
 	}
 	d.q.Push(platform.KeyEvent{Window: w, Key: k, Pressed: pressed, Repeat: repeat,
 		Logical: km.logical(code, state), Mods: mods, Time: d.now()})
@@ -366,6 +365,15 @@ func (w *Window) key(code byte, state uint16, pressed bool) {
 	for _, e := range keyText(d.compose, w, sym) {
 		d.q.Push(e)
 	}
+}
+
+// heldMods returns the modifiers of the modifier keys held.
+func (w *Window) heldMods() platform.Modifiers {
+	var m platform.Modifiers
+	for k := range w.pressed {
+		m |= platform.ModifierOf(k)
+	}
+	return m
 }
 
 func (w *Window) focused(on bool) {
@@ -403,7 +411,7 @@ func (w *Window) button(detail xproto.Button, state uint16, x, y int16, pressed 
 			return
 		}
 		e := platform.ScrollEvent{Window: w, X: float32(x), Y: float32(y), Unit: platform.ScrollLines,
-			Mods: d.km.mods(state), Time: d.now()}
+			Mods: d.km.mods(state) | w.heldMods(), Time: d.now()}
 		switch detail {
 		case 4: // up: shows what is above
 			e.DY = -1
@@ -432,7 +440,7 @@ func (w *Window) button(detail xproto.Button, state uint16, x, y int16, pressed 
 		w.buttons &^= b
 	}
 	d.q.Push(platform.PointerEvent{Window: w, Kind: kind, X: float32(x), Y: float32(y), Button: b,
-		Buttons: w.buttons, Mods: d.km.mods(state), Time: d.now()})
+		Buttons: w.buttons, Mods: d.km.mods(state) | w.heldMods(), Time: d.now()})
 }
 
 func (w *Window) motion(kind platform.PointerKind, state uint16, x, y int16) {
@@ -446,7 +454,7 @@ func (w *Window) motion(kind platform.PointerKind, state uint16, x, y int16) {
 		w.inside = false
 	}
 	w.d.q.Push(platform.PointerEvent{Window: w, Kind: kind, X: float32(x), Y: float32(y), Buttons: w.buttons,
-		Mods: w.d.km.mods(state), Time: w.d.now()})
+		Mods: w.d.km.mods(state) | w.heldMods(), Time: w.d.now()})
 }
 
 // Cursors from the core cursor font (X11/cursorfont.h).
@@ -575,7 +583,7 @@ func (w *Window) Present(damage []image.Rectangle) error {
 		return errors.New("x11: Present without Buffer")
 	}
 	full := image.Rect(0, 0, w.fw, w.fh)
-	if damage == nil || w.fresh || exposed {
+	if damage == nil || w.fresh || exposed && w.target == xproto.Drawable(w.id) { // the window lost pixels
 		damage = []image.Rectangle{full}
 	}
 	w.acquired, w.fresh = false, false

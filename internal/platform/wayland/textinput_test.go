@@ -142,3 +142,15 @@ func composeState(t *testing.T) *xkb.ComposeState {
 	}
 	return tbl.NewState()
 }
+
+func TestKeyMods(t *testing.T) {
+	if m := keyMods(platform.ModNumLock, platform.KeyControlLeft, true); m != platform.ModCtrl|platform.ModNumLock {
+		t.Errorf("Ctrl press: %v", m)
+	}
+	if m := keyMods(platform.ModCtrl, platform.KeyControlLeft, false); m != 0 {
+		t.Errorf("Ctrl release: %v", m)
+	}
+	if m := keyMods(platform.ModShift, platform.KeyA, true); m != platform.ModShift {
+		t.Errorf("A: %v", m)
+	}
+}

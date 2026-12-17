@@ -207,3 +207,17 @@ func keyText(c *xkb.ComposeState, w platform.Window, sym uint32) []platform.Even
 	}
 	return nil
 }
+
+// keyMods returns the modifiers of a key event. The compositor sends the
+// new modifier state after the key: a modifier key's own press is not in
+// it yet, and its release still is.
+func keyMods(m platform.Modifiers, k platform.Key, pressed bool) platform.Modifiers {
+	if own := platform.ModifierOf(k); own != 0 {
+		if pressed {
+			m |= own
+		} else {
+			m &^= own
+		}
+	}
+	return m
+}

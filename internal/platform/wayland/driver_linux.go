@@ -564,8 +564,9 @@ func (d *Driver) key(code uint32, pressed, repeat bool) {
 			logical = 0
 		}
 	}
-	d.q.Push(platform.KeyEvent{Window: w, Key: evdev.Key(code), Pressed: pressed, Repeat: repeat,
-		Logical: logical, Mods: d.mods(), Time: d.now()})
+	k := evdev.Key(code)
+	d.q.Push(platform.KeyEvent{Window: w, Key: k, Pressed: pressed, Repeat: repeat,
+		Logical: logical, Mods: keyMods(d.mods(), k, pressed), Time: d.now()})
 	if !pressed {
 		if code == d.repeatCode {
 			d.stopRepeat()
