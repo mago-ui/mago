@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/draw"
 	"path/filepath"
 	"strings"
 	"unsafe"
@@ -182,27 +181,7 @@ func (w *Window) SetFullscreen(on bool) {
 // setIcon gives the window img as its title bar and taskbar icon. It
 // runs on the window thread.
 func (w *Window) setIcon(img image.Image) {
-	b := img.Bounds()
-	if b.Empty() {
-		return
-	}
-	rgba := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-	draw.Draw(rgba, rgba.Bounds(), img, b.Min, draw.Src)
-	bgra := make([]byte, len(rgba.Pix)) // a 32-bit bitmap: B, G, R, A, straight alpha
-	for i := 0; i < len(bgra); i += 4 {
-		bgra[i], bgra[i+1], bgra[i+2], bgra[i+3] = rgba.Pix[i+2], rgba.Pix[i+1], rgba.Pix[i], rgba.Pix[i+3]
-	}
-	wd, ht := uintptr(b.Dx()), uintptr(b.Dy())
-	color, _, _ := procCreateBitmap.Call(wd, ht, 1, 32, uintptr(unsafe.Pointer(&bgra[0])))
-	maskBits := make([]byte, ((b.Dx()+15)/16*2)*b.Dy()) // all 0: the alpha decides
-	mask, _, _ := procCreateBitmap.Call(wd, ht, 1, 1, uintptr(unsafe.Pointer(&maskBits[0])))
-	defer procDeleteObject.Call(color)
-	defer procDeleteObject.Call(mask)
-	if color == 0 || mask == 0 {
-		return
-	}
-	ii := iconInfo{fIcon: 1, hbmMask: mask, hbmColor: color}
-	icon, _, _ := procCreateIconIndirect.Call(uintptr(unsafe.Pointer(&ii)))
+	icon := iconFromImage(img, true, image.Point{})
 	if icon == 0 {
 		return
 	}

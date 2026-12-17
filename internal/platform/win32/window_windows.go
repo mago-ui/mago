@@ -56,6 +56,7 @@ type Window struct {
 	composing bool
 	placement windowPlacement // where the window was before fullscreen
 	icon      uintptr         // HICON, 0 if none
+	cap       windowCapture
 }
 
 var _ platform.Window = (*Window)(nil)
@@ -206,7 +207,12 @@ func (w *Window) handle(msg uint32, wParam, lParam uintptr) (r uintptr, ok bool)
 			w.waitFrame()
 		}
 		w.d.wakeFrames() // a frame asked while minimized comes now
+		w.applyCapture()
 		return 0, true
+	case wmMove:
+		w.applyCapture()
+	case wmInput:
+		w.rawInput(lParam)
 	case wmDpiChanged:
 		w.mu.Lock()
 		w.scale = float32(wParam&0xffff) / defaultDPI
@@ -248,12 +254,10 @@ func (w *Window) handle(msg uint32, wParam, lParam uintptr) (r uintptr, ok bool)
 			clear(w.pressed) // releases go to the window that has focus now
 		}
 		w.d.q.Push(platform.FocusEvent{Window: w, Focused: msg == wmSetFocus})
+		w.applyCapture()
 	case wmSetCursor:
 		if lParam&0xffff == htClient {
-			w.mu.Lock()
-			c := w.cursor
-			w.mu.Unlock()
-			procSetCursor.Call(cursorHandle(c))
+			w.setCursorNow()
 			return 1, true
 		}
 	case wmKeyDown, wmKeyUp:
@@ -359,12 +363,18 @@ func (w *Window) key(pressed bool, wParam, lParam uintptr) {
 		}
 		k = scanKeys[code]
 	}
+	w.sendKey(k, vk, pressed, pressed && lParam>>30&1 != 0)
+}
+
+// sendKey sends a key event for k, of virtual key vk.
+func (w *Window) sendKey(k platform.Key, vk uintptr, pressed, repeat bool) {
 	if w.pressed == nil {
 		w.pressed = map[platform.Key]bool{}
 	}
 	if !pressed && !w.pressed[k] {
 		return // the press went to the IME (or to another window)
 	}
+	repeat = repeat || pressed && w.pressed[k]
 	if pressed {
 		w.pressed[k] = true
 	} else {
@@ -374,9 +384,13 @@ func (w *Window) key(pressed bool, wParam, lParam uintptr) {
 	if c, _, _ := procMapVirtualKeyW.Call(vk, mapvkVKToChar); c&0x7fffffff >= 0x20 {
 		logical = unicode.ToLower(rune(c & 0x7fffffff)) // the top bit marks dead keys
 	}
+	mods := keyMods()
+	if w.cap.winHeld { // the hook took the Windows key from the system
+		mods |= platform.ModSuper
+	}
 	w.d.q.Push(platform.KeyEvent{
-		Window: w, Key: k, Pressed: pressed, Repeat: pressed && lParam>>30&1 != 0,
-		Logical: logical, Mods: keyMods(), Time: w.now(),
+		Window: w, Key: k, Pressed: pressed, Repeat: repeat,
+		Logical: logical, Mods: mods, Time: w.now(),
 	})
 }
 
@@ -605,7 +619,7 @@ func (w *Window) SetCursor(c platform.Cursor) {
 	w.mu.Unlock()
 	w.d.post(func() {
 		if w.inside {
-			procSetCursor.Call(cursorHandle(c))
+			w.setCursorNow()
 		}
 	})
 }
@@ -740,6 +754,7 @@ func (w *Window) destroy() {
 		w.releasePresenter()
 		w.pmu.Unlock()
 	}
+	w.releaseCapture()
 	procDestroyWindow.Call(w.hwnd)
 	if w.icon != 0 {
 		procDestroyIcon.Call(w.icon)

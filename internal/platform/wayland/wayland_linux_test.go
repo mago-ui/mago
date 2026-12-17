@@ -199,3 +199,67 @@ func TestFullscreenIcon(t *testing.T) {
 		t.Skip(err)
 	}
 }
+
+// TestCapture asks the compositor for every capture on a real window:
+// shortcuts, a locked and a confined pointer, a cursor image, and lets
+// go. What the compositor grants depends on focus and the pointer being
+// over the window, so the test logs it; a protocol error fails it.
+func TestCapture(t *testing.T) {
+	if !Available() {
+		t.Skip("no Wayland session")
+	}
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago capture test", Size: image.Pt(240, 120)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer pw.Close()
+		if _, ok := next[platform.FrameEvent](d, 5*time.Second, nil); !ok {
+			t.Error("no first frame")
+			return
+		}
+		if _, err := pw.Buffer(); err != nil {
+			t.Error(err)
+			return
+		}
+		_ = pw.Present(nil)
+		t.Logf("inhibit %v, constraints %v, relative %v", d.inhibitMgr != 0, d.constraints != 0, d.relMgr != 0)
+		c, ok := pw.(platform.Capturer)
+		if !ok {
+			t.Fatal("the Wayland window cannot capture")
+		}
+		cursor := image.NewRGBA(image.Rect(0, 0, 16, 16))
+		for i := range cursor.Pix {
+			cursor.Pix[i] = 0xff
+		}
+		c.SetCursorImage(cursor, image.Pt(8, 8))
+		c.SetCapture(platform.Capture{Keys: true, Pointer: platform.PointerLock})
+		if e, ok := next[platform.CaptureEvent](d, 2*time.Second, nil); ok {
+			t.Logf("granted: keys %v, pointer %v", e.Keys, e.Pointer)
+			if !e.Keys && e.Pointer == platform.PointerFree {
+				t.Error("a CaptureEvent that grants nothing new")
+			}
+		} else {
+			t.Log("nothing granted: the window has no focus or pointer")
+		}
+		c.SetCapture(platform.Capture{Pointer: platform.PointerConfine, Area: image.Rect(10, 10, 100, 60)})
+		c.SetCapture(platform.Capture{})
+		c.SetCursorImage(nil, image.Point{})
+		// The connection still works: a frame comes.
+		pw.Invalidate()
+		if _, ok := next[platform.FrameEvent](d, 2*time.Second, nil); !ok {
+			t.Log("no frame after the captures (the window is not shown?)")
+		}
+		d.mu.Lock()
+		fatal := d.fatal
+		d.mu.Unlock()
+		if fatal != nil {
+			t.Errorf("connection failed: %v", fatal)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

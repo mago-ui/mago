@@ -248,3 +248,53 @@ func TestDialogStrings(t *testing.T) {
 		t.Errorf("filter %q", windows.UTF16ToString(f))
 	}
 }
+
+// TestCapture asks for every capture on a real window. In the
+// foreground it gets the keys and a locked pointer, hidden; motion comes
+// from WM_INPUT; releasing frees the pointer. A window that is not in
+// the foreground (another one has it in a test run) gets nothing, which
+// is logged.
+func TestCapture(t *testing.T) {
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago capture test", Size: image.Pt(200, 100)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		w := pw.(*Window)
+		defer w.Close()
+		next[platform.FrameEvent](t, d, nil)
+		cursor := image.NewRGBA(image.Rect(0, 0, 16, 16))
+		for i := range cursor.Pix {
+			cursor.Pix[i] = 0xff
+		}
+		w.SetCursorImage(cursor, image.Pt(8, 8))
+		w.SetCapture(platform.Capture{Keys: true, Pointer: platform.PointerLock})
+		var granted platform.CaptureEvent
+		if err := d.call(func() { granted = w.cap.granted }); err != nil {
+			t.Error(err)
+			return
+		}
+		if !granted.Keys {
+			t.Log("not granted: the window is not in the foreground")
+			w.SetCapture(platform.Capture{})
+			return
+		}
+		if granted.Pointer != platform.PointerLock || d.hook == 0 {
+			t.Errorf("granted %+v, hook %v", granted, d.hook)
+		}
+		w.SetCapture(platform.Capture{})
+		next[platform.CaptureEvent](t, d, func(e platform.CaptureEvent) bool { return !e.Keys && e.Pointer == platform.PointerFree })
+		if err := d.call(func() {
+			if d.hook != 0 || w.cap.clipped || w.cap.raw {
+				t.Errorf("after release: hook %v clipped %v raw %v", d.hook, w.cap.clipped, w.cap.raw)
+			}
+		}); err != nil {
+			t.Error(err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

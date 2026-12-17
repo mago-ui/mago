@@ -200,6 +200,17 @@ type Surface struct {
 	Label  string
 	// Background fills the space around the picture.
 	Background paint.Color
+
+	// Capture is the input the surface takes from the system while it
+	// has the focus: the system's shortcuts, the pointer kept inside or
+	// locked. Env.Captured says what the system granted; with the
+	// pointer locked, OnRelative gets its motion, Delta in the
+	// framebuffer's pixels.
+	Capture    InputCapture
+	OnRelative func(RelativeMotionEvent)
+	// Cursor is shown as the pointer over the surface: the remote
+	// machine's cursor. nil leaves the system's.
+	Cursor *CursorImage
 }
 
 // NewElement implements Node.
@@ -216,6 +227,8 @@ type surfaceElem struct {
 func (e *surfaceElem) Update(cx *Ctx, n Node) {
 	e.n = n.(Surface)
 	cx.SetFocusable(true)
+	cx.SetInputCapture(e.n.Capture)
+	cx.SetCursorImage(e.n.Cursor)
 	// A child per tile: the window compares what elements draw, so an
 	// update redraws only the tiles it replaced.
 	var kids []Node
@@ -349,6 +362,15 @@ func (e *surfaceElem) Event(cx *Ctx, ev Event) bool {
 			e.n.OnText(ev.Text)
 			return true
 		}
+	case RelativeMotionEvent:
+		if e.n.OnRelative == nil {
+			return false
+		}
+		if e.scale > 0 {
+			ev.Delta = paint.Pt(ev.Delta.X/e.scale, ev.Delta.Y/e.scale)
+		}
+		e.n.OnRelative(ev)
+		return true
 	case FocusEvent:
 		cx.Redraw()
 	}

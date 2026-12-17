@@ -46,6 +46,9 @@ type Ctx struct {
 	clip      bool
 	hovered   bool
 	cursor    Cursor
+	cursorImg *CursorImage
+
+	inputCapture InputCapture
 }
 
 // Element returns the element.

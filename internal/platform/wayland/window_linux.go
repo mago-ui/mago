@@ -3,11 +3,8 @@ package wayland
 import (
 	"errors"
 	"image"
-	"image/draw"
 	"math"
 	"sync"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/mago-ui/mago/internal/platform"
 )
@@ -58,6 +55,8 @@ type Window struct {
 	text   *platform.TextInputState
 
 	iconBuf uint32 // the icon's wl_buffer, 0 if none
+
+	cap capture
 }
 
 // acquired is the loop's answer to Buffer.
@@ -451,6 +450,8 @@ func (w *Window) destroy() {
 			delete(d.touches, id)
 		}
 	}
+	w.releaseCapture()
+	w.destroyCursorSurface()
 	if w.waiting != nil {
 		w.waiting <- acquired{err: errClosed}
 		w.waiting = nil
@@ -535,36 +536,10 @@ func (w *Window) setIcon(img image.Image) {
 	c, d := w.d.c, w.d
 	b := img.Bounds()
 	size := max(b.Dx(), b.Dy())
-	if size == 0 {
+	buf := d.argbBuffer(img, image.Pt(size, size), image.Pt((size-b.Dx())/2, (size-b.Dy())/2))
+	if buf == 0 {
 		return
 	}
-	sq := image.NewRGBA(image.Rect(0, 0, size, size)) // premultiplied
-	off := image.Pt((size-b.Dx())/2, (size-b.Dy())/2)
-	draw.Draw(sq, b.Sub(b.Min).Add(off), img, b.Min, draw.Src)
-	stride, n := size*4, size*size*4
-	f, err := unix.MemfdCreate("mago-icon", unix.MFD_CLOEXEC)
-	if err != nil {
-		return
-	}
-	defer func() { _ = unix.Close(f) }()
-	if unix.Ftruncate(f, int64(n)) != nil {
-		return
-	}
-	mem, err := unix.Mmap(f, 0, n, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
-	if err != nil {
-		return
-	}
-	for i := 0; i < n; i += 4 { // RGBA → B, G, R, A in memory: ARGB8888
-		mem[i], mem[i+1], mem[i+2], mem[i+3] = sq.Pix[i+2], sq.Pix[i+1], sq.Pix[i], sq.Pix[i+3]
-	}
-	_ = unix.Munmap(mem)
-
-	poolID := c.newObject(1, nil)
-	_ = c.send(d.shm, 0, poolID, fd(f), n) // wl_shm.create_pool
-	buf := c.newObject(1, nil)
-	_ = c.send(poolID, 0, buf, 0, size, size, stride, uint32(0)) // create_buffer(…, format ARGB8888)
-	_ = c.send(poolID, 1)                                        // wl_shm_pool.destroy
-	delete(c.handlers, poolID)
 	icon := c.newObject(1, nil)
 	_ = c.send(d.iconMgr, 1, icon)             // create_icon
 	_ = c.send(icon, 2, buf, 1)                // add_buffer(buffer, scale)

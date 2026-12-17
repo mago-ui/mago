@@ -134,6 +134,8 @@ type loop struct {
 
 	input     *platform.TextInputState
 	cursor    platform.Cursor
+	cursorImg *ui.CursorImage
+	capture   platform.Capture
 	requested bool // a frame was asked for and has not come yet
 	closing   bool // the application asked to close the window
 }
@@ -222,6 +224,12 @@ func (l *loop) event(e platform.Event) bool {
 		return true
 	case platform.QuitRequestEvent:
 		return true
+	case platform.CaptureEvent:
+		env := w.Env()
+		env.Captured = ui.InputCapture{Keys: e.Keys, Pointer: e.Pointer}
+		w.Invalidate()
+	case platform.RelativeMotionEvent:
+		w.Event(ui.RelativeMotionEvent{Delta: paint.Pt(e.DX/s, e.DY/s), Raw: paint.Pt(e.RawDX, e.RawDY), Time: e.Time})
 	case platform.SettingsEvent:
 		applySettings(w.Env(), e.Settings)
 		w.Invalidate()
@@ -273,6 +281,25 @@ func (l *loop) syncInput() {
 	if c := l.win.Cursor(); c != l.cursor {
 		l.cursor = c
 		l.pw.SetCursor(c)
+	}
+	if cp, ok := l.pw.(platform.Capturer); ok {
+		if img := l.win.CursorImage(); img != l.cursorImg {
+			l.cursorImg = img
+			if img == nil {
+				cp.SetCursorImage(nil, image.Point{})
+			} else {
+				cp.SetCursorImage(img.Image, img.Hot)
+			}
+		}
+		ic, r := l.win.InputCapture()
+		c := platform.Capture{Keys: ic.Keys, Pointer: ic.Pointer}
+		if c.Pointer == platform.PointerConfine {
+			c.Area = image.Rect(int(r.X0), int(r.Y0), int(r.X1+0.999), int(r.Y1+0.999))
+		}
+		if c != l.capture {
+			l.capture = c
+			cp.SetCapture(c)
+		}
 	}
 	s, ok := l.win.TextInput()
 	var in *platform.TextInputState

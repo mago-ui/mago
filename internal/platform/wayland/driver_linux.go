@@ -39,6 +39,7 @@ type Driver struct {
 	compositor, shm, wmBase                  uint32
 	decoMgr, fracMgr, viewporter, shapeMgr   uint32
 	tiMgr, ddMgr, iconMgr                    uint32
+	inhibitMgr, constraints, relMgr, relPtr  uint32
 	seat, keyboard, pointer, touch, shapeDev uint32
 	dataDevice                               uint32
 	appID                                    string
@@ -293,6 +294,9 @@ func (d *Driver) setup(msgs <-chan message, errs <-chan error) error {
 	d.shapeMgr = d.bind(registry, "wp_cursor_shape_manager_v1", 1, 1, nil)
 	d.ddMgr = d.bind(registry, "wl_data_device_manager", 1, 3, nil)
 	d.iconMgr = d.bind(registry, "xdg_toplevel_icon_manager_v1", 1, 1, nil)
+	d.inhibitMgr = d.bind(registry, "zwp_keyboard_shortcuts_inhibit_manager_v1", 1, 1, nil)
+	d.constraints = d.bind(registry, "zwp_pointer_constraints_v1", 1, 1, nil)
+	d.relMgr = d.bind(registry, "zwp_relative_pointer_manager_v1", 1, 1, nil)
 	d.seat = d.bind(registry, "wl_seat", 1, 8, d.seatEvent)
 	if d.seat != 0 {
 		// Version 1 is enough: v2 adds actions and input panel requests.
@@ -430,6 +434,9 @@ func (d *Driver) seatEvent(op uint16, r *reader) {
 		if d.shapeMgr != 0 {
 			d.shapeDev = c.newObject(1, nil)
 			_ = c.send(d.shapeMgr, 1, d.shapeDev, d.pointer) // get_pointer
+		}
+		for _, w := range d.windows { // captures asked before the pointer came
+			w.applyCapture()
 		}
 	}
 	if caps&4 != 0 && d.touch == 0 {
@@ -749,7 +756,12 @@ func (d *Driver) applyCursor(w *Window) {
 		return
 	}
 	shape, ok := cursorShapes[w.cursor]
+	k := &w.cap
 	switch {
+	case k.held && k.kind == platform.PointerLock: // a locked pointer is hidden
+		_ = d.c.send(d.pointer, 0, d.ptrSerial, uint32(0), 0, 0) // set_cursor
+	case k.cursor != nil:
+		_ = d.c.send(d.pointer, 0, d.ptrSerial, k.curSurface, k.hot.X, k.hot.Y) // set_cursor
 	case !ok: // CursorNone: no cursor surface
 		_ = d.c.send(d.pointer, 0, d.ptrSerial, uint32(0), 0, 0) // set_cursor
 	case d.shapeDev != 0:

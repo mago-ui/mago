@@ -41,6 +41,11 @@ type Window struct {
 	inside  bool
 	px, py  float32
 	buttons platform.Buttons
+
+	capture   platform.Capture
+	granted   platform.CaptureEvent
+	cursorImg image.Image
+	cursorHot image.Point
 }
 
 type buffer struct {

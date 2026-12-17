@@ -99,6 +99,9 @@ type Env struct {
 	// the window cannot.
 	Fullscreen    bool
 	SetFullscreen func(bool)
+	// Captured is the input capture the system grants the window now
+	// (Ctx.SetInputCapture asks for one).
+	Captured InputCapture
 	// TextScale is how much larger the user wants text, from the
 	// system's settings: 1.5 for 150%; 0 means 1. Themes scale their type
 	// scale by it (theme.Provide).

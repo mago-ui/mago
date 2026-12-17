@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"strings"
 
 	"github.com/mago-ui/mago/m3"
 	"github.com/mago-ui/mago/ui"
+	"github.com/mago-ui/mago/ui/key"
 	"github.com/mago-ui/mago/x/terminal"
 )
 
@@ -20,10 +22,17 @@ type remote struct {
 	term   *terminal.Terminal
 	line   []rune
 	clicks int
+
+	// capture takes the system's keys and locks the pointer while the
+	// screen has the focus; locked motion draws from pen.
+	capture bool
+	pen     image.Point
+	cursor  *ui.CursorImage
 }
 
 func newRemote() *remote {
-	r := &remote{fb: ui.NewFramebuffer(640, 360), term: terminal.New(60, 12)}
+	r := &remote{fb: ui.NewFramebuffer(640, 360), term: terminal.New(60, 12), pen: image.Pt(320, 180),
+		cursor: &ui.CursorImage{Image: crosshair(), Hot: image.Pt(7, 7)}}
 	// Bars of color over a gray ramp, like a test card.
 	cols := []color.RGBA{{230, 230, 230, 255}, {230, 230, 0, 255}, {0, 230, 230, 255}, {0, 230, 0, 255},
 		{230, 0, 230, 255}, {230, 0, 0, 255}, {0, 0, 230, 255}}
@@ -91,13 +100,64 @@ func (r *remote) run(cmd string) {
 }
 
 func (r *remote) section() []ui.Node {
+	var capture ui.InputCapture
+	if r.capture {
+		capture = ui.InputCapture{Keys: true, Pointer: ui.PointerLock}
+	}
 	surface := ui.Box{Width: 480, Height: 270, Child: ui.Surface{Buffer: r.fb, Label: "Удалённый экран",
+		Capture: capture, Cursor: r.cursor,
 		OnPointer: func(p ui.SurfacePointer) {
 			if p.Kind == ui.PointerPress {
 				r.clicks++
+				r.pen = image.Pt(p.X, p.Y)
 				r.fb.Fill(image.Rect(p.X-6, p.Y-6, p.X+6, p.Y+6), color.RGBA{0, 0, 0, 255})
 			}
+		},
+		// The right Ctrl gives the keys and the pointer back, as the
+		// host key of a virtual machine does.
+		OnKey: func(k ui.KeyEvent) {
+			if k.Pressed && k.Key == key.ControlRight {
+				r.capture = false
+			}
+		},
+		OnRelative: func(m ui.RelativeMotionEvent) {
+			r.pen = r.pen.Add(image.Pt(int(m.Delta.X), int(m.Delta.Y)))
+			r.pen.X, r.pen.Y = min(max(r.pen.X, 0), 639), min(max(r.pen.Y, 0), 359)
+			r.fb.Fill(image.Rect(r.pen.X-2, r.pen.Y-2, r.pen.X+2, r.pen.Y+2), color.RGBA{20, 20, 20, 255})
 		}}}
+	status := ui.Builder(func(cx *ui.Ctx) ui.Node {
+		got := cx.Env().Captured
+		text := "Захват выключен."
+		switch {
+		case r.capture && (got.Keys || got.Pointer != ui.PointerFree):
+			text = fmt.Sprintf("Система отдала: клавиши %v, указатель %v. Правый Ctrl — вернуть.", yesNo(got.Keys), yesNo(got.Pointer == ui.PointerLock))
+		case r.capture:
+			text = "Щёлкните по экрану: захват действует, пока у него фокус."
+		}
+		return m3.Text{Text: text}
+	})
+	row := ui.Row(m3.Switch{Checked: r.capture, Label: "Захватить ввод", OnChange: func(v bool) { r.capture = v }}, status)
+	row.Gap, row.Cross = 12, ui.CrossCenter
 	term := ui.Box{Width: 660, Height: 260, Child: terminal.View{Term: r.term, Label: "Терминал", OnInput: r.input}}
-	return []ui.Node{surface, m3.Text{Text: "Щелчок рисует на удалённом экране; терминал — игрушечная оболочка."}, term}
+	return []ui.Node{surface, row,
+		m3.Text{Text: "Щелчок рисует на удалённом экране, в захвате рисует движение мыши; терминал — игрушечная оболочка."}, term}
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "да"
+	}
+	return "нет"
+}
+
+// crosshair is the remote machine's cursor of the demo: a white cross
+// with a black edge, seen on any picture.
+func crosshair() image.Image {
+	img := image.NewRGBA(image.Rect(0, 0, 15, 15))
+	black, white := image.NewUniform(color.Black), image.NewUniform(color.White)
+	draw.Draw(img, image.Rect(6, 0, 9, 15), black, image.Point{}, draw.Src)
+	draw.Draw(img, image.Rect(0, 6, 15, 9), black, image.Point{}, draw.Src)
+	draw.Draw(img, image.Rect(7, 1, 8, 14), white, image.Point{}, draw.Src)
+	draw.Draw(img, image.Rect(1, 7, 14, 8), white, image.Point{}, draw.Src)
+	return img
 }

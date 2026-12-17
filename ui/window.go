@@ -276,6 +276,14 @@ func (w *Window) Event(e Event) {
 		if e.Pressed && e.Key == key.Tab && (e.Has(0) || e.Has(key.ModShift)) {
 			w.moveFocus(e.Has(key.ModShift))
 		}
+	case RelativeMotionEvent:
+		w.now = e.Time
+		if w.focus != nil {
+			if h, ok := w.focus.el.(Handler); ok {
+				h.Event(w.focus, e)
+				w.needBuild = true
+			}
+		}
 	case TextEvent, PreeditEvent, DeleteSurroundingEvent:
 		if w.focus != nil {
 			if h, ok := w.focus.el.(Handler); ok {
@@ -426,20 +434,30 @@ func (w *Window) send(c *Ctx, e Event) {
 
 // Cursor returns the pointer shape the hovered elements ask for.
 func (w *Window) Cursor() Cursor {
-	if c := w.capture; c != nil {
-		for ; c != nil; c = c.parent {
-			if c.cursor != CursorDefault {
-				return c.cursor
-			}
-		}
-		return CursorDefault
-	}
-	for _, c := range w.hover {
-		if c.cursor != CursorDefault {
-			return c.cursor
-		}
+	if c := w.cursorOwner(); c != nil {
+		return c.cursor
 	}
 	return CursorDefault
+}
+
+// cursorOwner returns the element that decides the cursor: the nearest
+// one under the pointer (or holding it) that sets a shape or an image.
+func (w *Window) cursorOwner() *Ctx {
+	sets := func(c *Ctx) bool { return c.cursor != CursorDefault || c.cursorImg != nil }
+	if c := w.capture; c != nil {
+		for ; c != nil; c = c.parent {
+			if sets(c) {
+				return c
+			}
+		}
+		return nil
+	}
+	for _, c := range w.hover {
+		if sets(c) {
+			return c
+		}
+	}
+	return nil
 }
 
 // Focus.

@@ -30,6 +30,7 @@ type Driver struct {
 	settings platform.Settings
 	vsync    chan struct{} // wakes the frame goroutine
 	callWake chan struct{} // wakes a window thread waiting for a frame
+	hook     uintptr       // the low-level keyboard hook, on the window thread
 }
 
 // The window class is registered once per process; its procedure goes to
