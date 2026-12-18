@@ -77,13 +77,13 @@ func Run(o Options, root ui.Component) error {
 }
 
 func run(d platform.Driver, o Options, root ui.Component) error {
-	var reload <-chan struct{}
+	var reload *hot.Conn
 	if hot.Enabled() {
 		if s, ok := hot.Load(); ok && s.Window.Width > 0 && s.Window.Height > 0 {
 			o.Width, o.Height, o.Fullscreen = s.Window.Width, s.Window.Height, s.Window.Fullscreen
 		}
-		if r, err := hot.Connect(); err == nil {
-			reload = r
+		if h, err := hot.Connect(); err == nil {
+			reload = h
 		} else {
 			log.Printf("app: mago run: %v", err)
 		}
@@ -128,7 +128,9 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 			return err
 		}
 	}
-	l.reload = reload
+	if reload != nil {
+		l.hot, l.reload = reload, reload.Reload()
+	}
 	return l.run(d)
 }
 
@@ -174,6 +176,7 @@ type loop struct {
 	requested bool                   // a frame was asked for and has not come yet
 	closing   bool                   // the application asked to close the window
 	dragEnd   func(ui.DropAction)
+	hot       *hot.Conn        // the connection to mago run, nil without it
 	reload    <-chan struct{}  // mago run rebuilt the program: save and quit
 	menuBar   platform.AppMenu // the system's menu bar, if it has one
 	menus     []platform.Menu  // the menus it shows
@@ -343,6 +346,9 @@ func (l *loop) frame(t time.Duration) {
 	l.r.Render(soft.Target{Pix: b.Pix, Stride: b.Stride, Width: b.Width, Height: b.Height}, list, regions)
 	if err := l.pw.Present(damage); err != nil {
 		log.Printf("app: present: %v", err)
+	}
+	if l.hot != nil {
+		l.hot.Ready()
 	}
 }
 

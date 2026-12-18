@@ -59,17 +59,24 @@ func TestConnect(t *testing.T) {
 	defer ln.Close()
 	t.Setenv(EnvAddr, ln.Addr().String())
 	t.Setenv(EnvToken, "secret")
-	reload, err := Connect()
+	h, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
+	reload := h.Reload()
 	c, err := ln.Accept()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if tok, _ := bufio.NewReader(c).ReadString('\n'); tok != "secret\n" {
+	r := bufio.NewReader(c)
+	if tok, _ := r.ReadString('\n'); tok != "secret\n" {
 		t.Errorf("token %q", tok)
+	}
+	h.Ready()
+	h.Ready() // once
+	if line, _ := r.ReadString('\n'); line != "ready\n" {
+		t.Errorf("ready %q", line)
 	}
 	select {
 	case <-reload:

@@ -30,17 +30,22 @@ file of its module changes, it builds it again and restarts it: the
 window keeps its size, and values the program keeps with ui.Keep come
 back. A failed build leaves the running program as it is. The command
 ends when the program does; Ctrl+C stops both.
+
+The builds leave out the symbol table and debug information, which
+makes linking faster: run the program under a debugger with go build.
 `
 
 // runConfig is what tests change.
 type runConfig struct {
-	poll     time.Duration // how often files are checked
-	settle   time.Duration // quiet after a change before the build
-	quitWait time.Duration // how long a program gets to save and quit
-	stop     <-chan struct{}
+	poll      time.Duration // how often files are checked
+	settle    time.Duration // quiet after a change before the build
+	quitWait  time.Duration // how long a program gets to save and quit
+	readyWait time.Duration // how long a restart waits for the window's first frame before it reports
+	stop      <-chan struct{}
 }
 
-var defaultRunConfig = runConfig{poll: 200 * time.Millisecond, settle: 100 * time.Millisecond, quitWait: 3 * time.Second}
+var defaultRunConfig = runConfig{poll: 100 * time.Millisecond, settle: 50 * time.Millisecond, quitWait: 3 * time.Second,
+	readyWait: 5 * time.Second}
 
 func cmdRun(args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -88,6 +93,14 @@ type runner struct {
 	ln    net.Listener
 	token string
 	conns chan net.Conn // programs that connected, by token
+	ready chan net.Conn // programs whose window showed its first frame
+
+	// The restart being timed: from the first change saved to the new
+	// window's first frame.
+	timing  bool
+	savedAt time.Time
+	built   time.Duration
+	started time.Time
 
 	child   *exec.Cmd
 	conn    net.Conn      // the running program's connection, nil before it connects
@@ -117,7 +130,7 @@ func newRunner(cfg runConfig, pkg string, args []string, stdout, stderr io.Write
 	tok := make([]byte, 16)
 	_, _ = rand.Read(tok)
 	r := &runner{cfg: cfg, pkg: pkg, args: args, root: filepath.Dir(gomod), dir: dir, stdout: stdout, stderr: stderr,
-		ln: ln, token: hex.EncodeToString(tok), conns: make(chan net.Conn, 4)}
+		ln: ln, token: hex.EncodeToString(tok), conns: make(chan net.Conn, 4), ready: make(chan net.Conn, 4)}
 	go r.accept()
 	return r, nil
 }
@@ -137,13 +150,23 @@ func (r *runner) accept() {
 		}
 		go func() {
 			_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
-			line, err := bufio.NewReader(c).ReadString('\n')
+			br := bufio.NewReader(c)
+			line, err := br.ReadString('\n')
 			if err != nil || strings.TrimSpace(line) != r.token {
 				c.Close()
 				return
 			}
 			_ = c.SetReadDeadline(time.Time{})
 			r.conns <- c
+			for {
+				line, err := br.ReadString('\n')
+				if err != nil {
+					return
+				}
+				if strings.TrimSpace(line) == "ready" {
+					r.ready <- c
+				}
+			}
 		}()
 	}
 }
@@ -161,7 +184,7 @@ func (r *runner) binary(gen int) string {
 func (r *runner) build() (string, bool) {
 	r.gen++
 	bin := r.binary(r.gen)
-	cmd := exec.Command("go", "build", "-o", bin, r.pkg)
+	cmd := exec.Command("go", "build", "-ldflags=-s -w", "-buildvcs=false", "-o", bin, r.pkg)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil {
@@ -231,6 +254,8 @@ func (r *runner) loop() int {
 	}
 	tick := time.NewTicker(r.cfg.poll)
 	defer tick.Stop()
+	slow := time.NewTimer(time.Hour) // a program that never says it is ready
+	slow.Stop()
 	var changedAt time.Time // the first change not built yet
 	for {
 		var exited <-chan struct{}
@@ -245,6 +270,19 @@ func (r *runner) loop() int {
 				r.conn.Close()
 			}
 			r.conn = c
+		case c := <-r.ready:
+			if c == r.conn && r.timing {
+				r.timing = false
+				slow.Stop()
+				fmt.Fprintf(r.stderr, "mago run: rebuilt in %v, window updated %v after the save\n",
+					r.built.Round(10*time.Millisecond), time.Since(r.savedAt).Round(10*time.Millisecond))
+			}
+		case <-slow.C:
+			if r.timing {
+				r.timing = false
+				fmt.Fprintf(r.stderr, "mago run: rebuilt in %v, restarted %v after the save\n",
+					r.built.Round(10*time.Millisecond), r.started.Sub(r.savedAt).Round(10*time.Millisecond))
+			}
 		case <-exited: // the program ended by itself: the window closed, or it failed
 			r.child = nil
 			var ee *exec.ExitError
@@ -255,10 +293,15 @@ func (r *runner) loop() int {
 		case <-tick.C:
 			now := r.scan()
 			if !sameFiles(files, now) {
-				files = now
 				if changedAt.IsZero() {
+					// The save: the newest change of a file, not when the
+					// scan saw it.
 					changedAt = time.Now()
+					if t := changedTime(files, now); !t.IsZero() && t.Before(changedAt) {
+						changedAt = t
+					}
 				}
+				files = now
 				continue // build when the files are quiet
 			}
 			if changedAt.IsZero() || time.Since(changedAt) < r.cfg.settle {
@@ -275,8 +318,8 @@ func (r *runner) loop() int {
 				fmt.Fprintf(r.stderr, "mago run: %v\n", err)
 				return 1
 			}
-			fmt.Fprintf(r.stderr, "mago run: rebuilt in %v, restarted in %v\n",
-				built.Round(10*time.Millisecond), time.Since(start).Round(10*time.Millisecond))
+			r.timing, r.savedAt, r.built, r.started = true, start, built, time.Now()
+			slow.Reset(r.cfg.readyWait)
 			_ = os.Remove(r.binary(r.gen - 1))
 		}
 	}
@@ -317,6 +360,18 @@ func (r *runner) scan() map[string]fileStamp {
 		return nil
 	})
 	return files
+}
+
+// changedTime returns the newest modification of the files that changed
+// or appeared from a to b; zero if only files went away.
+func changedTime(a, b map[string]fileStamp) time.Time {
+	var t time.Time
+	for k, v := range b {
+		if a[k] != v && v.mod.After(t) {
+			t = v.mod
+		}
+	}
+	return t
 }
 
 func sameFiles(a, b map[string]fileStamp) bool {

@@ -56,6 +56,9 @@ func main() {
 		panic(err)
 	}
 	fmt.Fprintln(c, os.Getenv("MAGO_HOT_TOKEN"))
+	if msg != "three" { // the third one never says it is ready
+		fmt.Fprintln(c, "ready")
+	}
 	bufio.NewReader(c).ReadString('\n')
 	b, _ := json.Marshal(map[string]map[string]int{"kept": {"count": count + 1}})
 	os.WriteFile(os.Getenv("MAGO_HOT_STATE"), b, 0o600)
@@ -81,7 +84,8 @@ func TestRunReload(t *testing.T) {
 	var out, errOut syncBuffer
 	stop := make(chan struct{})
 	code := make(chan int, 1)
-	cfg := runConfig{poll: 30 * time.Millisecond, settle: 50 * time.Millisecond, quitWait: 2 * time.Second, stop: stop}
+	cfg := runConfig{poll: 30 * time.Millisecond, settle: 50 * time.Millisecond, quitWait: 2 * time.Second,
+		readyWait: 300 * time.Millisecond, stop: stop}
 	go func() { code <- runWith(cfg, nil, &out, &errOut) }()
 	wait := func(buf *syncBuffer, s string) {
 		t.Helper()
@@ -96,7 +100,7 @@ func TestRunReload(t *testing.T) {
 	time.Sleep(100 * time.Millisecond) // the program connects
 	write("main.go", fmt.Sprintf(fakeApp, "two"))
 	wait(&out, "two count 1")
-	wait(&errOut, "restarted in")
+	wait(&errOut, "window updated ")
 
 	// A broken build leaves the program running.
 	time.Sleep(100 * time.Millisecond)
@@ -110,6 +114,7 @@ func TestRunReload(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	write("main.go", fmt.Sprintf(fakeApp, "three"))
 	wait(&out, "three count 2")
+	wait(&errOut, "restarted ") // without a ready, after readyWait
 
 	close(stop)
 	select {

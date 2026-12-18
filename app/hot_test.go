@@ -54,7 +54,8 @@ func TestHotReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if tok, _ := bufio.NewReader(c).ReadString('\n'); tok != "t\n" {
+	r := bufio.NewReader(c)
+	if tok, _ := r.ReadString('\n'); tok != "t\n" {
 		t.Errorf("token %q", tok)
 	}
 	var w *headless.Window
@@ -65,6 +66,9 @@ func TestHotReload(t *testing.T) {
 		d.Tick()
 		return w != nil && count == 41
 	}, "the window and the kept count")
+	if line, _ := r.ReadString('\n'); line != "ready\n" {
+		t.Errorf("after the first frame: %q", line)
+	}
 	if pw, ph, _ := w.Size(); pw != 600 || ph != 400 {
 		t.Errorf("window %dx%d, want the saved 300x200 at scale 2", pw, ph)
 	}

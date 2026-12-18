@@ -6,7 +6,8 @@
 // The command passes the program three variables: the address it
 // listens on (MAGO_HOT), a token the program sends back when it
 // connects (MAGO_HOT_TOKEN) and the file the state goes to
-// (MAGO_HOT_STATE). It writes "reload" on the connection when the
+// (MAGO_HOT_STATE). The program writes "ready" on the connection once its
+// window shows its first frame; the command writes "reload" when the
 // program must quit.
 package hot
 
@@ -120,9 +121,15 @@ func Save(w Window) error {
 	return os.WriteFile(path, b, 0o600)
 }
 
-// Connect connects to mago run; the channel closes when it asks the
-// program to save its state and quit.
-func Connect() (<-chan struct{}, error) {
+// Conn is the connection to mago run.
+type Conn struct {
+	c      net.Conn
+	reload chan struct{}
+	ready  sync.Once
+}
+
+// Connect connects to mago run.
+func Connect() (*Conn, error) {
 	c, err := net.Dial("tcp", os.Getenv(EnvAddr))
 	if err != nil {
 		return nil, err
@@ -131,16 +138,25 @@ func Connect() (<-chan struct{}, error) {
 		c.Close()
 		return nil, err
 	}
-	reload := make(chan struct{})
+	h := &Conn{c: c, reload: make(chan struct{})}
 	go func() {
-		defer c.Close()
 		sc := bufio.NewScanner(c)
 		for sc.Scan() {
 			if strings.TrimSpace(sc.Text()) == "reload" {
-				close(reload)
+				close(h.reload)
 				return
 			}
 		}
 	}()
-	return reload, nil
+	return h, nil
+}
+
+// Reload closes when mago run asks the program to save its state and
+// quit.
+func (h *Conn) Reload() <-chan struct{} { return h.reload }
+
+// Ready tells mago run the window shows its first frame, once: the
+// command measures a restart up to it.
+func (h *Conn) Ready() {
+	h.ready.Do(func() { _, _ = h.c.Write([]byte("ready\n")) })
 }
