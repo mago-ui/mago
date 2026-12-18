@@ -39,6 +39,8 @@ type Window struct {
 	exposed    bool // the server lost pixels the next Present must send
 	cfg        platform.ConfigEvent
 	cursor     platform.Cursor
+	dropData   map[string][]byte   // the data of the last drop, until FinishDrop
+	dropAccept platform.DropAction // the application's answer to the drag over the window
 
 	// pmu guards the frame, drawn on the application's goroutine.
 	pmu      sync.Mutex
@@ -116,6 +118,7 @@ func (w *Window) create() error {
 	a := d.atoms
 	w.setAtoms("WM_PROTOCOLS", xproto.AtomAtom, a["WM_DELETE_WINDOW"], a["_NET_WM_PING"])
 	w.setAtoms("_NET_WM_WINDOW_TYPE", xproto.AtomAtom, a["_NET_WM_WINDOW_TYPE_NORMAL"])
+	w.setAtomsRaw("XdndAware", xproto.AtomAtom, xdndVersion) // takes drops
 	w.setTitle(w.opts.Title)
 	appID := w.opts.AppID
 	if appID == "" {

@@ -45,7 +45,18 @@ func (g *Components) dndSection() []ui.Node {
 			Child: ui.Box{Width: 480, Height: 96, Color: fill, Radius: t.Shape.Medium, BorderWidth: 1, BorderColor: border,
 				Padding: ui.All(16), Child: m3.Text{Text: text, Style: m3.BodyMedium, Color: c.OnSurfaceVariant}}}
 	})
-	source := dragOut{child: m3.AssistChip{Label: "Тащите меня в другое приложение", Icon: icons.OpenInNew, OnClick: func() {}},
+	// Drawn as an assist chip, without the chip's button: a button would
+	// take the press, and the drag would never start.
+	chip := ui.Builder(func(cx *ui.Ctx) ui.Node {
+		t := theme.Of(cx)
+		c := t.Colors
+		row := ui.Row(m3.Icon{Icon: icons.OpenInNew, Size: 18, Color: c.Primary},
+			m3.Text{Text: "Тащите меня в другое приложение", Style: m3.LabelLarge, Color: c.OnSurface})
+		row.Gap, row.Cross = 8, ui.CrossCenter
+		return ui.Box{Height: 32, Radius: t.Shape.Small, BorderWidth: 1, BorderColor: c.Outline,
+			Padding: ui.Insets{Left: 8, Right: 16}, Align: ui.CenterStart, Child: row}
+	})
+	source := dragOut{child: chip,
 		data: ui.DragData{Text: "Привет из Mago"}, onEnd: func(a ui.DropAction) {
 			s.ended = map[ui.DropAction]string{ui.DropNone: "отменено", ui.DropCopy: "скопировано", ui.DropMove: "перенесено"}[a]
 		}}

@@ -57,6 +57,9 @@ type Driver struct {
 	imEvents <-chan imdbus.Event
 	imWin    *Window // the window whose field has the input method's focus
 
+	in  *dndIn  // a drag over the windows
+	out *dndOut // a drag the application started
+
 	clip    clipOwner
 	reads   map[xproto.Atom]*selRead // selection reads by property
 	desktop *portal.Desktop          // nil without a session bus
@@ -94,7 +97,10 @@ var atomNames = []string{
 	"_NET_WM_STATE_MAXIMIZED_HORZ", "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_HIDDEN",
 	"_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WM_MOVERESIZE", "_MOTIF_WM_HINTS",
 	"_GTK_SHOW_WINDOW_MENU", "CLIPBOARD", "TARGETS", "INCR", "TEXT", "text/plain;charset=utf-8",
-	"image/png", "MAGO_SELECTION",
+	"image/png", "MAGO_SELECTION", "MAGO_DND",
+	"XdndAware", "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished",
+	"XdndSelection", "XdndTypeList", "XdndActionCopy", "XdndActionMove", "XdndActionLink", "XdndActionAsk",
+	"XdndActionPrivate", "text/uri-list", "text/plain",
 }
 
 // Run connects, runs main on a new goroutine and handles events until
@@ -520,11 +526,22 @@ func (d *Driver) event(ev xgb.Event) {
 		}
 	case xproto.ButtonReleaseEvent:
 		d.time, d.rootX, d.rootY = e.Time, e.RootX, e.RootY
+		if d.out != nil && !d.out.dropped {
+			if e.Detail == 1 {
+				d.dragRelease()
+			}
+			return
+		}
 		if w := d.windows[e.Event]; w != nil {
 			w.button(e.Detail, e.State, e.EventX, e.EventY, false)
 		}
 	case xproto.MotionNotifyEvent:
 		d.rootX, d.rootY = e.RootX, e.RootY
+		if d.out != nil { // the drag out takes the pointer
+			d.time = e.Time
+			d.dragMotion(e.RootX, e.RootY)
+			return
+		}
 		if w := d.windows[e.Event]; w != nil {
 			w.motion(platform.PointerMove, e.State, e.EventX, e.EventY)
 		}
@@ -595,6 +612,9 @@ func (d *Driver) event(ev xgb.Event) {
 }
 
 func (d *Driver) clientMessage(e xproto.ClientMessageEvent) {
+	if e.Format == 32 && d.xdnd(e) {
+		return
+	}
 	w := d.windows[e.Window]
 	if w == nil || e.Type != d.atoms["WM_PROTOCOLS"] || e.Format != 32 {
 		return

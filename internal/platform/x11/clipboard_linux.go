@@ -15,11 +15,23 @@ import (
 // clipOwner is what the application put on the clipboard, by target.
 type clipOwner struct{ data map[xproto.Atom][]byte }
 
-// selRead is a read of the clipboard in progress.
+// selRead is a read of a selection in progress, into a property of the
+// helper window.
 type selRead struct {
-	done chan []byte // nil data: none in that type
-	incr bool        // the data comes in INCR chunks
+	done func([]byte) // nil data: none in that type
+	incr bool         // the data comes in INCR chunks
 	buf  []byte
+}
+
+// convert asks the owner of a selection for its data as target, into
+// prop; done gets the data, or nil. Loop goroutine.
+func (d *Driver) convert(selection, target, prop xproto.Atom, t xproto.Timestamp, done func([]byte)) bool {
+	if d.reads[prop] != nil {
+		return false
+	}
+	d.reads[prop] = &selRead{done: done}
+	xproto.ConvertSelection(d.c, d.helper, selection, target, prop, t)
+	return true
 }
 
 // clipboard is the CLIPBOARD selection.
@@ -45,13 +57,9 @@ func (d *Driver) read(target string) ([]byte, error) {
 			owned = true
 			return
 		}
-		prop := d.atoms["MAGO_SELECTION"]
-		if d.reads[prop] != nil {
+		if !d.convert(d.atoms["CLIPBOARD"], t, d.atoms["MAGO_SELECTION"], d.time, func(b []byte) { done <- b }) {
 			err = errBusy
-			return
 		}
-		d.reads[prop] = &selRead{done: done}
-		xproto.ConvertSelection(d.c, d.helper, d.atoms["CLIPBOARD"], t, prop, d.time)
 	}); e != nil {
 		return nil, e
 	}
@@ -93,15 +101,25 @@ func (d *Driver) atom(name string) xproto.Atom {
 func (d *Driver) finishRead(prop xproto.Atom, data []byte) {
 	if r := d.reads[prop]; r != nil {
 		delete(d.reads, prop)
-		r.done <- data
+		r.done(data)
 	}
 }
 
-// selectionNotify is the owner's answer to ConvertSelection.
+// selectionNotify is the owner's answer to ConvertSelection. A refusal
+// names no property: it ends the read of that selection.
 func (d *Driver) selectionNotify(e xproto.SelectionNotifyEvent) {
-	prop := d.atoms["MAGO_SELECTION"]
+	if e.Requestor != d.helper {
+		return
+	}
+	prop := e.Property
+	if prop == 0 {
+		prop = d.atoms["MAGO_SELECTION"]
+		if e.Selection == d.atoms["XdndSelection"] {
+			prop = d.atoms["MAGO_DND"]
+		}
+	}
 	r := d.reads[prop]
-	if r == nil || e.Requestor != d.helper {
+	if r == nil {
 		return
 	}
 	if e.Property == 0 { // refused: no data of that type
@@ -123,9 +141,9 @@ func (d *Driver) selectionNotify(e xproto.SelectionNotifyEvent) {
 // selectionProperty takes the chunks of an INCR transfer: each new value
 // of the property is one, and an empty one ends it.
 func (d *Driver) selectionProperty(e xproto.PropertyNotifyEvent) {
-	prop := d.atoms["MAGO_SELECTION"]
+	prop := e.Atom
 	r := d.reads[prop]
-	if r == nil || !r.incr || e.Atom != prop || e.State != xproto.PropertyNewValue {
+	if r == nil || !r.incr || e.State != xproto.PropertyNewValue {
 		return
 	}
 	p, err := xproto.GetProperty(d.c, true, d.helper, prop, xproto.GetPropertyTypeAny, 0, 1<<28).Reply()
@@ -155,25 +173,33 @@ func (d *Driver) owner() bool {
 	return err == nil && r.Owner == d.helper
 }
 
-// selectionRequest answers another client asking for the clipboard.
-// Data larger than one request is refused (no INCR sending yet).
+// selectionRequest answers another client asking for the clipboard, or
+// for the data of a drag out. Data larger than one request is refused
+// (no INCR sending yet).
 func (d *Driver) selectionRequest(e xproto.SelectionRequestEvent) {
 	prop := e.Property
 	if prop == 0 {
 		prop = e.Target // obsolete clients
 	}
 	reply := xproto.SelectionNotifyEvent{Time: e.Time, Requestor: e.Requestor, Selection: e.Selection, Target: e.Target, Property: prop}
+	var source map[xproto.Atom][]byte
+	switch e.Selection {
+	case d.atoms["CLIPBOARD"]:
+		source = d.clip.data
+	case d.atoms["XdndSelection"]:
+		source = d.dragSource()
+	}
 	switch {
-	case e.Selection != d.atoms["CLIPBOARD"] || d.clip.data == nil:
+	case source == nil:
 		reply.Property = 0
 	case e.Target == d.atoms["TARGETS"]:
 		targets := []uint32{uint32(d.atoms["TARGETS"])}
-		for t := range d.clip.data {
+		for t := range source {
 			targets = append(targets, uint32(t))
 		}
 		xproto.ChangeProperty(d.c, xproto.PropModeReplace, e.Requestor, prop, xproto.AtomAtom, 32, uint32(len(targets)), u32s(targets...))
 	default:
-		data, ok := d.clip.data[e.Target]
+		data, ok := source[e.Target]
 		if !ok || len(data)+64 > d.maxReq {
 			reply.Property = 0
 			break
