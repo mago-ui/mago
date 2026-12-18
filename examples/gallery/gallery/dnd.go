@@ -53,8 +53,9 @@ func (g *Components) dndSection() []ui.Node {
 		row := ui.Row(m3.Icon{Icon: icons.OpenInNew, Size: 18, Color: c.Primary},
 			m3.Text{Text: "Тащите меня в другое приложение", Style: m3.LabelLarge, Color: c.OnSurface})
 		row.Gap, row.Cross = 8, ui.CrossCenter
-		return ui.Box{Height: 32, Radius: t.Shape.Small, BorderWidth: 1, BorderColor: c.Outline,
+		chip := ui.Box{Height: 32, Radius: t.Shape.Small, BorderWidth: 1, BorderColor: c.Outline,
 			Padding: ui.Insets{Left: 8, Right: 16}, Align: ui.CenterStart, Child: row}
+		return ui.Box{Height: 48, Align: ui.CenterStart, Child: chip} // the chip's 48 dp target
 	})
 	source := dragOut{child: chip,
 		data: ui.DragData{Text: "Привет из Mago"}, onEnd: func(a ui.DropAction) {
