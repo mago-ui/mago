@@ -16,7 +16,7 @@ func TestRun(t *testing.T) {
 		{args: nil, code: 2, stderr: "Usage:"},
 		{args: []string{"version"}, code: 0, stdout: "mago "},
 		{args: []string{"help"}, code: 0, stdout: "Usage:"},
-		{args: []string{"build"}, code: 1, stderr: "not implemented"},
+		{args: []string{"ship"}, code: 1, stderr: "not implemented"},
 		{args: []string{"new"}, code: 2, stderr: "Usage: mago new"},
 		{args: []string{"bogus"}, code: 2, stderr: `unknown command "bogus"`},
 	}
