@@ -14,6 +14,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	"github.com/mago-ui/mago/internal/platform"
+	"github.com/mago-ui/mago/internal/platform/imdbus"
 	"github.com/mago-ui/mago/internal/platform/portal"
 	"github.com/mago-ui/mago/internal/platform/xkb"
 )
@@ -51,6 +52,10 @@ type Driver struct {
 
 	cursorFont xproto.Font
 	cursors    map[platform.Cursor]xproto.Cursor
+
+	im       imdbus.Context // the input method; nil if none
+	imEvents <-chan imdbus.Event
+	imWin    *Window // the window whose field has the input method's focus
 
 	clip    clipOwner
 	reads   map[xproto.Atom]*selRead // selection reads by property
@@ -128,6 +133,8 @@ func (d *Driver) Run(main func()) error {
 	if t, _, err := xkb.LoadCompose(xkb.ComposeEnv{}); err == nil {
 		d.compose = t.NewState()
 	}
+	d.openIM()
+	defer d.closeIM()
 
 	events := make(chan xgb.Event, 1024)
 	closed := make(chan error, 1)
@@ -160,6 +167,12 @@ func (d *Driver) Run(main func()) error {
 			d.event(ev)
 		case <-d.wake:
 			d.runCalls()
+		case e, ok := <-d.imEvents:
+			if !ok { // the input method went away
+				d.imEvents, d.im, d.imWin = nil, nil, nil
+				break
+			}
+			d.imEvent(e)
 		case <-tick:
 			d.frames()
 		case err := <-closed:

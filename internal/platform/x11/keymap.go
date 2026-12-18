@@ -89,6 +89,20 @@ func (k *keymap) setModifiers(keycodes []byte, perMod int) {
 	}
 }
 
+// codeOf returns a keycode that gives keysym s without modifiers or with
+// Shift, or 0.
+func (k *keymap) codeOf(s uint32) byte {
+	if k == nil || k.per == 0 {
+		return 0
+	}
+	for i, x := range k.syms {
+		if x == s && i%k.per < 2 {
+			return k.first + byte(i/k.per)
+		}
+	}
+	return 0
+}
+
 // keysym returns the keysym a keycode gives in a state: the core
 // modifiers in its low byte and the XKB group in bits 13 and 14.
 func (k *keymap) keysym(code byte, state uint16) uint32 {

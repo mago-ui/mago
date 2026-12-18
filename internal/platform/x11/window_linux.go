@@ -48,8 +48,12 @@ type Window struct {
 	acquired bool
 	band     []byte // reused for PutImage
 
+	text *platform.TextInputState // the focused text field; nil if none
+
 	// Loop goroutine only.
 	pressed map[platform.Key]bool
+	imTook  map[platform.Key]bool // keys the input method took
+	preedit bool                  // the input method's preedit is shown
 	buttons platform.Buttons
 	inside  bool
 }
@@ -243,6 +247,7 @@ func (w *Window) resized(width, height int) {
 	w.w, w.h = width, height
 	w.mu.Unlock()
 	w.configure()
+	w.placeIM() // the window may have moved
 }
 
 func (w *Window) setMapped(on bool) {
@@ -327,8 +332,17 @@ func (w *Window) put(rs []image.Rectangle) {
 // Keyboard.
 
 func (w *Window) key(code byte, state uint16, pressed bool) {
-	d := w.d
 	k := evdev.Key(uint32(code) - 8) // X keycodes are evdev + 8
+	if k == platform.KeyNone || w.imKey(code, state, pressed, k) {
+		return
+	}
+	w.keyToApp(code, state, pressed)
+}
+
+// keyToApp sends a key to the application, with the text it types.
+func (w *Window) keyToApp(code byte, state uint16, pressed bool) {
+	d := w.d
+	k := evdev.Key(uint32(code) - 8)
 	if k == platform.KeyNone {
 		return
 	}
@@ -394,6 +408,7 @@ func (w *Window) focused(on bool) {
 		}
 	}
 	d.q.Push(platform.FocusEvent{Window: w, Focused: on})
+	w.applyIM()
 }
 
 // Pointer.
@@ -535,10 +550,22 @@ func (w *Window) SetCursor(c platform.Cursor) {
 	})
 }
 
-// SetTextInput implements platform.Window. Input methods on X11 (IBus
-// and Fcitx over D-Bus, XIM) are not done: keys type through the layout
-// and Compose.
-func (w *Window) SetTextInput(*platform.TextInputState) {}
+// SetTextInput implements platform.Window: the input method (Fcitx 5 or
+// IBus) composes in the field while it has the focus; without one, keys
+// type through the layout and Compose.
+func (w *Window) SetTextInput(s *platform.TextInputState) {
+	w.mu.Lock()
+	same := s == nil && w.text == nil || s != nil && w.text != nil && *s == *w.text
+	if s != nil {
+		c := *s
+		s = &c
+	}
+	w.text = s
+	w.mu.Unlock()
+	if !same {
+		w.d.post(w.applyIM)
+	}
+}
 
 // Native implements platform.Window: no GPU surface yet (the Vulkan
 // surface needs a libxcb connection, ADR 0002).
@@ -619,6 +646,10 @@ func (w *Window) destroy() {
 	delete(w.d.windows, w.id)
 	if w.d.focus == w {
 		w.d.focus = nil
+	}
+	if w.d.imWin == w {
+		w.imOff()
+		w.d.imWin = nil
 	}
 	xproto.FreeGC(w.d.c, w.gc)
 	xproto.DestroyWindow(w.d.c, w.id)

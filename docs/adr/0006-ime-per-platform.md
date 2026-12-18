@@ -1,6 +1,6 @@
 # 0006. IME — родной протокол каждой ОС, кандидаты рисует приложение
 
-- **Статус:** Предложено. Проверены IBus (Linux), Wayland `text-input-v3` (KDE + fcitx5) и IMM32 (Windows); macOS — нет.
+- **Статус:** Предложено. Проверены IBus (Linux), Wayland `text-input-v3` (KDE + fcitx5), X11 через Fcitx 5 по D-Bus (Pinyin, 2026-12-18) и IMM32 (Windows); macOS — нет.
 - **Дата:** 2026-12-08
 - **Прототипы:** `spikes/ime/ibus`, `spikes/window -scene ime`
 
