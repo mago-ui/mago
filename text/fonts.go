@@ -76,6 +76,21 @@ func (fs *Fonts) AddSystem() error {
 	return nil
 }
 
+// FamilyFor returns the family of the font that draws r in the default
+// style, through the fallback chain; ok is false if no font has r, and
+// it shows as a box.
+func (fs *Fonts) FamilyFor(r rune) (family string, ok bool) {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	fs.query(&Style{})
+	ff := fs.fm.ResolveFace(r)
+	if ff == nil {
+		return "", false
+	}
+	_, ok = ff.NominalGlyph(r)
+	return ff.Font.Describe().Family, ok
+}
+
 // SetFallback replaces the fallback chain: families tried, in order,
 // after the style's family.
 func (fs *Fonts) SetFallback(families ...string) {

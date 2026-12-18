@@ -41,15 +41,20 @@ type appInfo struct {
 	Name, ID, Icon, Version string
 }
 
-// readAppInfo reads the flat "key: value" lines of mago.yaml.
+// readAppInfo reads mago.yaml.
 func readAppInfo(path string) (appInfo, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return appInfo{}, err
 	}
 	defer f.Close()
+	return parseAppInfo(f)
+}
+
+// parseAppInfo reads the flat "key: value" lines of mago.yaml.
+func parseAppInfo(r io.Reader) (appInfo, error) {
 	var a appInfo
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" || strings.HasPrefix(line, "#") {
