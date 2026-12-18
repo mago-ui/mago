@@ -39,6 +39,8 @@ type App struct {
 
 // Build implements ui.Component.
 func (a *App) Build() ui.Node {
+	// Under mago run the count lives through the restarts after an edit.
+	ui.Keep("count", &a.count)
 	return ui.Builder(func(cx *ui.Ctx) ui.Node {
 		// A Material 3 theme from the system's accent color and color
 		// scheme; it follows them as they change.

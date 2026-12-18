@@ -66,7 +66,7 @@ func cmdNew(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "mago new: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "\nCreated %s. Next:\n\n  cd %s\n  go run .\n  go test ./...\n", p.Name, p.Name)
+	fmt.Fprintf(stdout, "\nCreated %s. Next:\n\n  cd %s\n  mago run      # restarts as you edit\n  go test ./...\n", p.Name, p.Name)
 	return 0
 }
 

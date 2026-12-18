@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/mago-ui/mago/internal/gpu/soft"
+	"github.com/mago-ui/mago/internal/hot"
 	"github.com/mago-ui/mago/internal/platform"
 	"github.com/mago-ui/mago/internal/platform/native"
 	"github.com/mago-ui/mago/paint"
@@ -59,6 +60,10 @@ type Options struct {
 
 // Run opens the window, shows root in it and returns when the window is
 // closed. On macOS it must be called from the main goroutine.
+//
+// Under mago run the window opens at the size the previous run had, and
+// values kept with ui.Keep come back; when the command rebuilds the
+// program, Run saves them and returns.
 func Run(o Options, root ui.Component) error {
 	d, err := native.New()
 	if err != nil {
@@ -72,6 +77,17 @@ func Run(o Options, root ui.Component) error {
 }
 
 func run(d platform.Driver, o Options, root ui.Component) error {
+	var reload <-chan struct{}
+	if hot.Enabled() {
+		if s, ok := hot.Load(); ok && s.Window.Width > 0 && s.Window.Height > 0 {
+			o.Width, o.Height, o.Fullscreen = s.Window.Width, s.Window.Height, s.Window.Fullscreen
+		}
+		if r, err := hot.Connect(); err == nil {
+			reload = r
+		} else {
+			log.Printf("app: mago run: %v", err)
+		}
+	}
 	// The font index takes a while on the first run; open the window
 	// meanwhile.
 	fonts := text.NewFonts()
@@ -112,6 +128,7 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 			return err
 		}
 	}
+	l.reload = reload
 	return l.run(d)
 }
 
@@ -157,6 +174,7 @@ type loop struct {
 	requested bool                   // a frame was asked for and has not come yet
 	closing   bool                   // the application asked to close the window
 	dragEnd   func(ui.DropAction)
+	reload    <-chan struct{}  // mago run rebuilt the program: save and quit
 	menuBar   platform.AppMenu // the system's menu bar, if it has one
 	menus     []platform.Menu  // the menus it shows
 }
@@ -205,6 +223,16 @@ func (l *loop) run(d platform.Driver) error {
 		case <-ui.Updates():
 		case <-timer.C:
 			l.requestFrame()
+		case <-l.reload:
+			w, h, s := l.pw.Size()
+			if s <= 0 {
+				s = 1
+			}
+			if err := hot.Save(hot.Window{Width: float32(w) / s, Height: float32(h) / s, Fullscreen: l.win.Env().Fullscreen}); err != nil {
+				log.Printf("app: mago run: %v", err)
+			}
+			l.pw.Close()
+			return nil
 		}
 		if l.win.NeedsFrame() {
 			l.requestFrame()
