@@ -16,6 +16,11 @@
 //		w.Snapshot("saved")
 //	}
 //
+// Menu chooses items of the application's menu by their labels, in the
+// drawn menu bar or the system's (Options.SystemMenu); DropFiles and
+// DropText drop data from another application on a widget; Dragged and
+// EndDrag see and end what the application drags out.
+//
 // Text is set in the Noto Sans that the package carries (OFL), so
 // snapshots come out the same on every machine; Options.Fonts gives
 // others, such as the application's own.
@@ -36,6 +41,7 @@ import (
 	"time"
 
 	"github.com/mago-ui/mago/internal/gpu/soft"
+	"github.com/mago-ui/mago/internal/platform"
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/text"
 	"github.com/mago-ui/mago/theme"
@@ -89,6 +95,9 @@ type Options struct {
 	Fonts *text.Fonts
 	// Testdata is the folder of snapshots, "testdata" if empty.
 	Testdata string
+	// SystemMenu plays a system with a menu bar of its own (macOS): the
+	// application's menu (ui.AppMenu) is not drawn in the window.
+	SystemMenu bool
 }
 
 // Window is a window in a test. Its time starts at 0 and moves 16 ms a
@@ -100,6 +109,10 @@ type Window struct {
 	o      Options
 	now    time.Duration
 	pixels *paint.List
+	// The drag out the application started, until EndDrag.
+	dragging bool
+	dragData ui.DragData
+	dragEnd  func(ui.DropAction)
 }
 
 // FrameInterval is the time between two frames.
@@ -134,8 +147,12 @@ func New(t testing.TB, root ui.Component, o Options) *Window {
 	b.CaretBlink = 0 // a caret that blinks makes snapshots flaky
 	c := theme.Default(o.Dark).Colors
 	env := &ui.Env{Fonts: fs, Behavior: b, Dark: o.Dark, ReduceMotion: o.ReduceMotion, TextScale: o.TextScale,
-		Locale: o.Locale, Background: c.Surface, TextColor: c.OnSurface}
+		Locale: o.Locale, Background: c.Surface, TextColor: c.OnSurface, SystemMenu: o.SystemMenu}
 	w := &Window{Window: ui.NewWindow(root, env), t: t, o: o}
+	env.StartDrag = func(d ui.DragData, onEnd func(ui.DropAction)) error {
+		w.dragging, w.dragData, w.dragEnd = true, d, onEnd
+		return nil
+	}
 	w.Window.Resize(ui.Size{W: o.Width, H: o.Height}, o.Scale)
 	w.Frame()
 	return w
@@ -338,6 +355,104 @@ func (w *Window) act(n *ui.SemNode, a ui.Action) {
 		w.t.Fatalf("magotest: %v %q does not take the action", n.Role, n.Label)
 	}
 	w.Frame()
+}
+
+// Menu chooses an item of the application's menu (ui.AppMenu) by the
+// labels on the way to it, as the user reads them: Menu("Файл",
+// "Создать"), Menu("Вид", "Тема", "Тёмная"). It runs as the system's
+// menu bar or the drawn one would; the test fails if the item is
+// missing or disabled.
+func (w *Window) Menu(path ...string) {
+	w.t.Helper()
+	items := []platform.MenuItem{}
+	for _, m := range w.SystemMenus() {
+		if len(path) > 0 && m.Title == path[0] {
+			items = m.Items
+			break
+		}
+	}
+	if len(path) < 2 || len(items) == 0 {
+		w.t.Fatalf("magotest: no menu %q", path)
+	}
+	for i, label := range path[1:] {
+		var it *platform.MenuItem
+		for j := range items {
+			if items[j].Title == label {
+				it = &items[j]
+				break
+			}
+		}
+		switch {
+		case it == nil:
+			w.t.Fatalf("magotest: no menu item %q in %q", label, path[:i+1])
+		case it.Disabled:
+			w.t.Fatalf("magotest: the menu item %q is disabled", path[:i+2])
+		case i == len(path)-2:
+			if it.Items != nil {
+				w.t.Fatalf("magotest: %q is a submenu", path)
+			}
+			w.MenuAction(it.ID)
+			w.Frame()
+			return
+		}
+		items = it.Items
+	}
+}
+
+// Dragged returns the data the application dragged out with
+// Ctx.StartDrag; ok is false if no drag is going on. EndDrag ends it.
+func (w *Window) Dragged() (d ui.DragData, ok bool) { return w.dragData, w.dragging }
+
+// EndDrag ends the drag out as another application's drop would, with
+// the action it did (DropNone for a refused or canceled drag).
+func (w *Window) EndDrag(a ui.DropAction) {
+	w.t.Helper()
+	if !w.dragging {
+		w.t.Fatal("magotest: EndDrag without a drag")
+	}
+	f := w.dragEnd
+	w.dragging, w.dragData, w.dragEnd = false, ui.DragData{}, nil
+	if f != nil {
+		f(a)
+	}
+	w.Frame()
+}
+
+// DropFiles drops files from another application on a widget (its drop
+// target), offering copy and move; it returns what the target did,
+// DropNone if it refused them.
+func (w *Window) DropFiles(n *ui.SemNode, paths ...string) ui.DropAction {
+	w.t.Helper()
+	return w.drop(n, []string{platform.MimeURIList}, platform.URIList(paths), "")
+}
+
+// DropText drops text from another application on a widget.
+func (w *Window) DropText(n *ui.SemNode, s string) ui.DropAction {
+	w.t.Helper()
+	return w.drop(n, []string{platform.MimeText, "text/plain"}, nil, s)
+}
+
+// drop plays a drag over a widget from another application: it enters,
+// moves, and drops where the target accepts.
+func (w *Window) drop(n *ui.SemNode, types []string, list []byte, s string) ui.DropAction {
+	w.t.Helper()
+	if n == nil {
+		w.t.Fatal("magotest: drop on nil")
+	}
+	p := center(n)
+	e := ui.DragEvent{Pos: p, Types: types, Actions: ui.DropCopy | ui.DropMove}
+	for _, k := range []ui.DragKind{ui.DragEnter, ui.DragMove} {
+		e.Kind = k
+		w.Window.Drag(e)
+		w.Frame()
+	}
+	e.Kind = ui.DragDrop
+	a := w.Window.Drag(e)
+	if a != ui.DropNone {
+		w.Window.Dropped(ui.ParseDrop(list, s))
+	}
+	w.Frame()
+	return a
 }
 
 // Image draws the last frame into an image, in device pixels.
