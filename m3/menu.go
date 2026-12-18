@@ -1,6 +1,8 @@
 package m3
 
 import (
+	"time"
+
 	"github.com/mago-ui/mago/m3/icons"
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/theme"
@@ -24,73 +26,149 @@ type menuItem struct {
 	selected, disable bool
 	divider           bool // a line before the item
 	onClick           func()
+	sub               []menuItem // a submenu, opening beside the item
 }
 
 // menu builds the M3 menu of items: the popup content of dropdowns. The
 // selected item takes the focus when it opens.
-func menu(t *theme.Theme, items []menuItem) ui.Node {
-	c := &t.Colors
-	var kids []ui.Node
-	focus := 0
-	for i, it := range items {
-		if it.divider && i > 0 {
-			kids = append(kids, ui.Pad(ui.Insets{Top: 8, Bottom: 8}, Divider{}))
-		}
-		if it.selected {
-			focus = len(kids)
-		}
-		kids = append(kids, ui.Describe(ui.Semantics{Role: ui.RoleMenuItem, Selected: it.selected, Disabled: it.disable},
-			ui.Clickable{OnClick: it.onClick, Disabled: it.disable, Content: func(s ui.Interaction) ui.Node {
-				// Only dropdowns (M3 select) mark an item selected: their
-				// token fills it with surface-container-highest.
-				var bg paint.Color
-				if it.selected {
-					bg = c.SurfaceContainerHighest
-				}
-				fg := enabledColor(t, c.OnSurface, it.disable)
-				var row []ui.Node
-				if !it.icon.IsZero() {
-					row = append(row, Icon{Icon: it.icon, Color: enabledColor(t, c.OnSurfaceVariant, it.disable)})
-				}
-				row = append(row, ui.Expanded(Text{Text: it.label, Style: LabelLarge, Color: fg, MaxLines: 1}))
-				if it.trailing != "" {
-					row = append(row, Text{Text: it.trailing, Style: LabelLarge, Color: enabledColor(t, c.OnSurfaceVariant, it.disable)})
-				}
-				r := ui.Row(row...)
-				r.Gap, r.Cross = 12, ui.CrossCenter
-				return surface{color: bg, content: c.OnSurface, state: s, opacity: t.State, disabled: it.disable,
-					child: ui.Box{Width: ui.Inf, Height: dense(t, 48), Padding: ui.Symmetric(12, 0), Align: ui.CenterStart, Child: r}}
-			}}))
-	}
-	return menuList{items: kids, focus: focus, t: t}
-}
+func menu(t *theme.Theme, items []menuItem) ui.Node { return menuList{specs: items, t: t} }
 
 // menuList lays out menu items one under another, all as wide as the
 // widest (and at least the width asked for: a dropdown's), on the menu
-// container. Up and Down move the focus between them.
+// container. Up and Down move the focus between them; an item with a
+// submenu opens it on a click, on the pointer resting on it, or with the
+// arrow toward its side.
 type menuList struct {
-	items []ui.Node
-	focus int
+	specs []menuItem
 	t     *theme.Theme
+	// close, for a submenu, closes it: Left (Right in a right-to-left
+	// locale) does.
+	close func()
 }
 
-func (menuList) NewElement() ui.Element { return &menuElem{} }
+func (menuList) NewElement() ui.Element { return &menuElem{open: -1, refocus: -1} }
 
 type menuElem struct {
 	n       menuList
 	mounted bool
+	open    int   // the item whose submenu is open, -1 for none
+	refocus int   // the item to focus once its submenu closed, -1 for none
+	focusIn bool  // move the focus into the open submenu (opened by a key)
+	kid     []int // the child of each item
 }
 
 const menuPad = 8
 
 func (e *menuElem) Update(cx *ui.Ctx, n ui.Node) {
 	e.n = n.(menuList)
-	cx.SetChildren(e.n.items...)
-	if !e.mounted && cx.Len() > 0 {
+	t := e.n.t
+	c := &t.Colors
+	rtl := ui.LocaleOf(cx).RTL
+	icon := false
+	for _, it := range e.n.specs {
+		icon = icon || !it.icon.IsZero()
+	}
+	if e.open >= len(e.n.specs) {
+		e.open = -1
+	}
+	var kids []ui.Node
+	focus := 0
+	e.kid = e.kid[:0]
+	for i, it := range e.n.specs {
+		if it.divider && i > 0 {
+			kids = append(kids, ui.Pad(ui.Insets{Top: 8, Bottom: 8}, Divider{}))
+		}
+		if it.selected {
+			focus = len(kids)
+		}
+		e.kid = append(e.kid, len(kids))
+		click := it.onClick
+		if it.sub != nil {
+			click = func() {
+				if e.open == i {
+					e.open = -1
+				} else {
+					e.open, e.focusIn = i, true
+				}
+				cx.Rebuild()
+			}
+		}
+		row := ui.Describe(ui.Semantics{Role: ui.RoleMenuItem, Selected: it.selected, Disabled: it.disable},
+			ui.Clickable{OnClick: click, Disabled: it.disable, Content: func(s ui.Interaction) ui.Node {
+				// Only dropdowns (M3 select) mark an item selected: their
+				// token fills it with surface-container-highest.
+				var bg paint.Color
+				if it.selected || it.sub != nil && e.open == i {
+					bg = c.SurfaceContainerHighest
+				}
+				fg := enabledColor(t, c.OnSurface, it.disable)
+				var row []ui.Node
+				switch {
+				case !it.icon.IsZero():
+					row = append(row, Icon{Icon: it.icon, Color: enabledColor(t, c.OnSurfaceVariant, it.disable)})
+				case icon: // line the labels up with the items that have icons
+					row = append(row, ui.Box{Width: 24, Height: 24})
+				}
+				row = append(row, ui.Expanded(Text{Text: it.label, Style: LabelLarge, Color: fg, MaxLines: 1}))
+				if it.trailing != "" {
+					row = append(row, Text{Text: it.trailing, Style: LabelLarge, Color: enabledColor(t, c.OnSurfaceVariant, it.disable)})
+				}
+				if it.sub != nil {
+					arrow := icons.ChevronRight
+					if rtl {
+						arrow = icons.ChevronLeft
+					}
+					row = append(row, Icon{Icon: arrow, Color: enabledColor(t, c.OnSurfaceVariant, it.disable)})
+				}
+				r := ui.Row(row...)
+				r.Gap, r.Cross = 12, ui.CrossCenter
+				return surface{color: bg, content: c.OnSurface, state: s, opacity: t.State, disabled: it.disable,
+					child: ui.Box{Width: ui.Inf, Height: dense(t, 48), Padding: ui.Symmetric(12, 0), Align: ui.CenterStart, Child: r}}
+			}})
+		if it.sub == nil {
+			kids = append(kids, row)
+			continue
+		}
+		closeSub := func() {
+			if e.open == i {
+				e.open, e.refocus = -1, i
+				cx.Rebuild()
+			}
+		}
+		kids = append(kids, ui.Popup{Open: e.open == i && !it.disable, Child: row, OnDismiss: closeSub, Exit: menuExit,
+			Content: appear{dur: 100 * time.Millisecond, child: menuList{specs: it.sub, t: t, close: closeSub}},
+			Place: func(win, s ui.Size, a paint.Rect) paint.Point {
+				x := a.X1 // beside the item, the first items level
+				if rtl {
+					x = a.X0 - s.W
+				}
+				if x+s.W > win.W || x < 0 {
+					x = a.X0 - s.W
+					if rtl {
+						x = a.X1
+					}
+				}
+				y := a.Y0 - menuPad
+				return paint.Pt(max(min(x, win.W-s.W), 0), max(min(y, win.H-s.H), 0))
+			}})
+	}
+	cx.SetChildren(kids...)
+	switch {
+	case !e.mounted && cx.Len() > 0:
+		// A menu takes the focus as it opens; a submenu only when a key
+		// opened it (the pointer resting on its item leaves the focus).
 		e.mounted = true
-		if !cx.Child(min(e.n.focus, cx.Len()-1)).FocusFirst() {
+		if e.n.close == nil && !cx.Child(min(focus, cx.Len()-1)).FocusFirst() {
 			cx.FocusFirst()
 		}
+	case e.focusIn && e.open >= 0:
+		e.focusIn = false
+		if p := cx.Child(e.kid[e.open]); p.Len() > 1 {
+			p.Child(1).FocusFirst()
+		}
+	case e.refocus >= 0 && e.refocus < len(e.kid):
+		cx.Child(e.kid[e.refocus]).FocusFirst()
+		e.refocus = -1
 	}
 }
 
@@ -123,9 +201,43 @@ func (e *menuElem) Paint(cx *ui.Ctx, l *paint.List) {
 // Semantics implements ui.Semanticer.
 func (e *menuElem) Semantics(*ui.Ctx) ui.Semantics { return ui.Semantics{Role: ui.RoleMenu} }
 
+// item returns the item at a point of the menu, -1 for none.
+func (e *menuElem) item(cx *ui.Ctx, p paint.Point) int {
+	if p.X < 0 || p.X >= cx.Size().W {
+		return -1
+	}
+	for i, k := range e.kid {
+		c := cx.Child(k)
+		if y := c.Pos().Y; p.Y >= y && p.Y < y+c.Size().H {
+			return i
+		}
+	}
+	return -1
+}
+
 // Event moves the focus with Up, Down, Home and End, skipping disabled
-// items and wrapping around.
+// items and wrapping around; opens and closes submenus with the arrows
+// across, and as the pointer rests on items.
 func (e *menuElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	if p, ok := ev.(ui.PointerEvent); ok {
+		if p.Kind != ui.PointerMove {
+			return false
+		}
+		i := e.item(cx, p.Pos)
+		if i < 0 || i == e.open {
+			return false
+		}
+		switch {
+		case e.n.specs[i].sub != nil && !e.n.specs[i].disable:
+			e.open = i
+		case e.open >= 0:
+			e.open = -1
+		default:
+			return false
+		}
+		cx.Rebuild()
+		return false
+	}
 	k, ok := ev.(ui.KeyEvent)
 	if !ok || !k.Pressed || !k.Has(0) {
 		return false
@@ -136,6 +248,27 @@ func (e *menuElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 		if cx.Child(i).FocusWithin() {
 			cur = i
 		}
+	}
+	into, out := key.Right, key.Left
+	if ui.LocaleOf(cx).RTL {
+		into, out = out, into
+	}
+	switch k.Key {
+	case into:
+		for i, kid := range e.kid {
+			if kid == cur && e.n.specs[i].sub != nil && !e.n.specs[i].disable && e.open != i {
+				e.open, e.focusIn = i, true
+				cx.Rebuild()
+				return true
+			}
+		}
+		return false
+	case out:
+		if e.n.close == nil {
+			return false // a top menu: the menu bar goes to the next menu
+		}
+		e.n.close()
+		return true
 	}
 	step, from := 1, cur
 	switch k.Key {

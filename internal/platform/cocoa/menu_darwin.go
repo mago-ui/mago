@@ -32,8 +32,12 @@ func (d *Driver) mainMenu(menus []platform.Menu) objc.ID {
 		return en
 	}
 	add := func(menu objc.ID, title, action, key string, mask uint) objc.ID {
+		var act objc.SEL // none for a submenu's item
+		if action != "" {
+			act = sel(action)
+		}
 		it := class("NSMenuItem").Send(sel("alloc")).Send(sel("initWithTitle:action:keyEquivalent:"),
-			nsString(title), sel(action), nsString(key))
+			nsString(title), act, nsString(key))
 		if mask != 0 {
 			it.Send(sel("setKeyEquivalentModifierMask:"), mask)
 		}
@@ -41,10 +45,23 @@ func (d *Driver) mainMenu(menus []platform.Menu) objc.ID {
 		return it.Send(sel("autorelease"))
 	}
 	separator := func(menu objc.ID) { menu.Send(sel("addItem:"), class("NSMenuItem").Send(sel("separatorItem"))) }
-	// own adds an item of the application.
-	own := func(menu objc.ID, it platform.MenuItem) {
+	// own adds an item of the application, with its submenu.
+	var own func(menu objc.ID, it platform.MenuItem)
+	own = func(menu objc.ID, it platform.MenuItem) {
 		if it.Divider {
 			separator(menu)
+		}
+		if it.Items != nil {
+			m := add(menu, it.Title, "", "", 0)
+			sub := class("NSMenu").Send(sel("alloc")).Send(sel("initWithTitle:"), nsString(it.Title))
+			sub.Send(sel("setAutoenablesItems:"), false)
+			for _, s := range it.Items {
+				own(sub, s)
+			}
+			m.Send(sel("setSubmenu:"), sub)
+			m.Send(sel("setEnabled:"), !it.Disabled)
+			release(sub)
+			return
 		}
 		key := keyEquivalent(it.Rune, it.Key)
 		m := add(menu, it.Title, "menuItem:", key, 0)

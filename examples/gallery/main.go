@@ -43,7 +43,7 @@ func (g *Gallery) Build() ui.Node {
 			o.Contrast = theme.ContrastHigh
 		}
 		t := theme.New(o)
-		bar := m3.TitleBar{Title: "Компоненты Material 3", WindowButtons: true, Start: []ui.Node{m3.MenuBar{Menus: g.page.Menus()}}, End: []ui.Node{
+		bar := m3.TitleBar{Title: "Компоненты Material 3", WindowButtons: true, Start: []ui.Node{m3.MenuBar{Menus: g.menus(dark)}}, End: []ui.Node{
 			m3.IconButton{Icon: icons.Palette, Label: "Другой исходный цвет", OnClick: func() { g.seed = (g.seed + 1) % len(seeds) }},
 			m3.IconButton{Icon: icons.Contrast, Label: "Высокий контраст", Toggle: true, Selected: g.contrast,
 				OnClick: func() { g.contrast = !g.contrast }},
@@ -61,4 +61,19 @@ func (g *Gallery) Build() ui.Node {
 		})
 		return ui.Shortcuts{Keys: g.page.Shortcuts(), Child: m3.ResizeEdges{Child: theme.Animated(t, body)}}
 	})
+}
+
+// menus are the gallery's menus with a View menu of the theme controls.
+func (g *Gallery) menus(dark bool) []ui.Menu {
+	ms := g.page.Menus()
+	view := ui.Menu{Label: "Вид", Items: []ui.MenuItem{
+		{Label: "Тема", Items: []ui.MenuItem{
+			{Label: "Как в системе", Checked: !g.darkSet, Do: func() { g.darkSet = false }},
+			{Label: "Светлая", Checked: g.darkSet && !dark, Do: func() { g.dark, g.darkSet = false, true }},
+			{Label: "Тёмная", Checked: g.darkSet && dark, Do: func() { g.dark, g.darkSet = true, true }},
+		}},
+		{Label: "Высокий контраст", Checked: g.contrast, Do: func() { g.contrast = !g.contrast }},
+		{Label: "Другой исходный цвет", Do: func() { g.seed = (g.seed + 1) % len(seeds) }, Divider: true},
+	}}
+	return append(ms[:len(ms)-1:len(ms)-1], view, ms[len(ms)-1]) // before Help
 }

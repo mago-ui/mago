@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"slices"
+	"reflect"
 	"testing"
 
 	"github.com/mago-ui/mago/internal/platform"
@@ -41,7 +41,7 @@ func TestAppMenu(t *testing.T) {
 		{ID: 1, Title: "Экспорт", Rune: 'e', Key: key.E, Mods: key.ModCtrl | key.ModShift, Disabled: true},
 		{ID: 2, Title: "Выйти", Rune: 'q', Key: key.Q, Mods: key.ModCtrl, Divider: true, Role: platform.RoleQuit},
 	}
-	if !slices.Equal(m[0].Items, want) {
+	if !reflect.DeepEqual(m[0].Items, want) {
 		t.Errorf("items\n%+v\nwant\n%+v", m[0].Items, want)
 	}
 	if a := m[1].Items[2]; a.ID != 5 || a.Title != "О программе" || a.Role != platform.RoleAbout || a.Rune != 0 {
@@ -102,5 +102,38 @@ func TestMenuItemText(t *testing.T) {
 		if _, ok := commandNames[c]; !ok {
 			t.Errorf("command %d has no name", c)
 		}
+	}
+}
+
+func TestAppSubmenu(t *testing.T) {
+	var ran []string
+	run := func(s string) func() { return func() { ran = append(ran, s) } }
+	h := newHarness(t, fn(func() Node {
+		return AppMenu{Menus: []Menu{
+			{Label: "Вид", Items: []MenuItem{
+				{Label: "Масштаб", Items: []MenuItem{
+					{Label: "Крупнее", Keys: Shortcut{Rune: '=', Key: key.Equal, Primary: true}, Do: run("in")},
+					{Label: "Мельче", Do: run("out")},
+				}},
+				{Label: "Панель", Do: run("panel")},
+			}},
+			{Label: "Окно", Items: []MenuItem{{Label: "Свернуть", Do: run("min")}}},
+		}, Child: Box{}}
+	}), 200, 100)
+	m := h.w.SystemMenus()
+	zoom := m[0].Items[0]
+	if zoom.ID != 0 || len(zoom.Items) != 2 || zoom.Items[0].ID != 1 || zoom.Items[1].ID != 2 ||
+		m[0].Items[1].ID != 3 || m[1].Items[0].ID != 4 {
+		t.Fatalf("ids %+v", m)
+	}
+	if zoom.Items[0].Rune != '=' || zoom.Rune != 0 {
+		t.Errorf("keys: %+v", zoom)
+	}
+	for _, id := range []int{0, 2, 3, 4} { // the submenu's own item runs nothing
+		h.w.MenuAction(id)
+	}
+	h.key(key.Equal, '=', key.ModCtrl)
+	if want := []string{"out", "panel", "min", "in"}; !reflect.DeepEqual(ran, want) {
+		t.Errorf("ran %v, want %v", ran, want)
 	}
 }

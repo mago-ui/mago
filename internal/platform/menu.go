@@ -35,6 +35,8 @@ type MenuItem struct {
 	Disabled bool
 	Checked  bool
 	Role     MenuRole
+	// Items make the item a submenu.
+	Items []MenuItem
 }
 
 // MenuRole is the standard meaning of a menu item, for systems that put

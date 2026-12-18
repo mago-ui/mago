@@ -32,6 +32,9 @@ type MenuItem struct {
 	Checked  bool
 	// Divider puts a line before the item.
 	Divider bool
+	// Items make the item a submenu: it opens them beside it and runs
+	// nothing itself.
+	Items []MenuItem
 }
 
 // Text returns the item's label in the language of l.
@@ -134,12 +137,28 @@ func (w *Window) menuKey(e KeyEvent) bool {
 	if w.appMenu == nil || !w.appMenu.mounted || w.env.SystemMenu || !e.Pressed {
 		return false
 	}
-	for _, m := range w.menus {
-		for _, it := range m.Items {
-			if it.Do != nil && !it.Disabled && it.Shortcut().Matches(e, w.env.Behavior) {
+	var find func([]MenuItem) bool
+	find = func(items []MenuItem) bool {
+		for _, it := range items {
+			if it.Disabled {
+				continue
+			}
+			if it.Items != nil {
+				if find(it.Items) {
+					return true
+				}
+				continue
+			}
+			if it.Do != nil && it.Shortcut().Matches(e, w.env.Behavior) {
 				w.runMenuItem(it)
 				return true
 			}
+		}
+		return false
+	}
+	for _, m := range w.menus {
+		if find(m.Items) {
+			return true
 		}
 	}
 	if e.Key == key.F10 && e.Has(0) && w.env.Behavior.OS != "darwin" && w.onMenuKey != nil {
@@ -151,20 +170,26 @@ func (w *Window) menuKey(e KeyEvent) bool {
 }
 
 // SystemMenus describes the window's AppMenu to the system's menu bar;
-// item IDs count the items of all menus in order.
+// item IDs count the items of all menus in order, each submenu's after
+// its item.
 func (w *Window) SystemMenus() []platform.Menu {
 	if w.appMenu == nil || !w.appMenu.mounted {
 		return nil
 	}
 	b := w.env.Behavior
 	id := 0
-	out := make([]platform.Menu, len(w.menus))
-	for i, m := range w.menus {
-		out[i].Title = m.Label
-		for _, it := range m.Items {
+	var items func([]MenuItem) []platform.MenuItem
+	items = func(in []MenuItem) []platform.MenuItem {
+		var out []platform.MenuItem
+		for _, it := range in {
 			p := platform.MenuItem{ID: id, Title: it.Text(w.env.Locale), Divider: it.Divider,
 				Disabled: it.Disabled, Checked: it.Checked}
 			id++
+			if it.Items != nil {
+				p.Items = items(it.Items)
+				out = append(out, p)
+				continue
+			}
 			switch it.Command {
 			case CommandAbout:
 				p.Role = platform.RoleAbout
@@ -180,8 +205,13 @@ func (w *Window) SystemMenus() []platform.Menu {
 					p.Mods |= b.Shortcut
 				}
 			}
-			out[i].Items = append(out[i].Items, p)
+			out = append(out, p)
 		}
+		return out
+	}
+	out := make([]platform.Menu, len(w.menus))
+	for i, m := range w.menus {
+		out[i] = platform.Menu{Title: m.Label, Items: items(m.Items)}
 	}
 	return out
 }
@@ -191,11 +221,25 @@ func (w *Window) MenuAction(id int) {
 	if w.appMenu == nil || !w.appMenu.mounted || id < 0 {
 		return
 	}
+	var find func([]MenuItem) bool
+	find = func(items []MenuItem) bool {
+		for _, it := range items {
+			if id == 0 {
+				if it.Items == nil {
+					w.runMenuItem(it)
+				}
+				return true
+			}
+			id--
+			if find(it.Items) {
+				return true
+			}
+		}
+		return false
+	}
 	for _, m := range w.menus {
-		if id < len(m.Items) {
-			w.runMenuItem(m.Items[id])
+		if find(m.Items) {
 			return
 		}
-		id -= len(m.Items)
 	}
 }
