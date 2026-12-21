@@ -52,8 +52,9 @@ const (
 
 // kbdLLHookStruct is KBDLLHOOKSTRUCT.
 type kbdLLHookStruct struct {
-	vkCode, scanCode, flags, time uint32
-	extraInfo                     uintptr
+	vkCode, scanCode, flags uint32
+	_                       uint32  // time
+	_                       uintptr // dwExtraInfo
 }
 
 // rawInputDevice is RAWINPUTDEVICE.

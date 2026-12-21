@@ -409,14 +409,14 @@ type MenuItem struct {
 	Divider  bool // a line before the item
 }
 
-func menuItems(cx *ui.Ctx, items []MenuItem, close func()) []menuItem {
+func menuItems(cx *ui.Ctx, items []MenuItem, dismiss func()) []menuItem {
 	out := make([]menuItem, len(items))
 	for i, it := range items {
 		click := it.OnClick
 		out[i] = menuItem{label: it.Label, icon: it.Icon, trailing: keysLabel(cx, it.Shortcut, it.Keys), disable: it.Disabled,
 			divider: it.Divider, onClick: func() {
-				if close != nil {
-					close()
+				if dismiss != nil {
+					dismiss()
 				}
 				if click != nil {
 					click()
@@ -468,10 +468,10 @@ type contextElem struct {
 func (e *contextElem) Update(cx *ui.Ctx, n ui.Node) {
 	m := n.(ContextMenu)
 	t := theme.Of(cx)
-	close := func() { e.open = false }
+	dismiss := func() { e.open = false }
 	at := e.at
-	cx.SetChildren(ui.Popup{Open: e.open, Child: m.Child, OnDismiss: close, Exit: menuExit,
-		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(cx, m.Items, close))},
+	cx.SetChildren(ui.Popup{Open: e.open, Child: m.Child, OnDismiss: dismiss, Exit: menuExit,
+		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(cx, m.Items, dismiss))},
 		Place: func(win, s ui.Size, _ paint.Rect) paint.Point {
 			x, y := at.X, at.Y
 			if x+s.W > win.W {
@@ -752,7 +752,7 @@ func (e *hoverWatchElem) Update(cx *ui.Ctx, n ui.Node) {
 	cx.SetChildren(e.n.child)
 }
 
-func (e *hoverWatchElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+func (e *hoverWatchElem) Event(_ *ui.Ctx, ev ui.Event) bool {
 	if p, ok := ev.(ui.PointerEvent); ok && (p.Kind == ui.PointerEnter || p.Kind == ui.PointerLeave) {
 		e.n.on(p.Kind == ui.PointerEnter)
 	}

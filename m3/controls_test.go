@@ -156,7 +156,7 @@ func TestSwitch(t *testing.T) {
 func TestSlider(t *testing.T) {
 	v, ended := 2.0, 0
 	disabled := false
-	var w *win
+	var w *win //nolint:staticcheck // the closure uses w
 	w = newWin(t, fn(func() ui.Node {
 		return ui.Box{Width: 220, Child: m3.Slider{Label: "Качество", Value: v, Min: 0, Max: 10, Step: 1,
 			OnChange: func(x float64) { v = x }, OnChangeEnd: func(float64) { ended++ }, Disabled: disabled}}

@@ -199,7 +199,7 @@ func (w *Window) StartDrag(data map[string][]byte, actions platform.DropAction) 
 					_, _ = wf.Write(b)
 					_ = wf.Close()
 				}()
-			case 2: // cancelled
+			case 2: // canceled
 				if d.drag == out {
 					d.endDrag(platform.DropNone)
 				}

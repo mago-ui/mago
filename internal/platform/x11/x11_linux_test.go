@@ -112,7 +112,7 @@ func TestWindow(t *testing.T) {
 		w.SetTitle("заголовок")
 		w.SetCursor(platform.CursorText)
 		var title string
-		d.call(func() {
+		_ = d.call(func() {
 			r, err := xproto.GetProperty(d.c, false, w.id, d.atoms["_NET_WM_NAME"], d.atoms["UTF8_STRING"], 0, 64).Reply()
 			if err == nil {
 				title = string(r.Value)

@@ -5,6 +5,7 @@ import (
 	"debug/macho"
 	"debug/pe"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,6 +62,7 @@ func TestBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	downloadModules(t, repo)
 	t.Setenv("GOPROXY", "off")
 	t.Setenv("GOFLAGS", "")
 	t.Chdir(t.TempDir())
@@ -119,7 +121,7 @@ func TestBuild(t *testing.T) {
 		case *pe.OptionalHeader32:
 			sub = h.Subsystem
 		}
-		f.Close()
+		_ = f.Close()
 		if sub != pe.IMAGE_SUBSYSTEM_WINDOWS_GUI {
 			t.Errorf("%s: subsystem %d, not a GUI program", arch, sub)
 		}
@@ -138,6 +140,22 @@ func TestBuild(t *testing.T) {
 	if f, err := macho.Open(app + "MacOS/hello"); err != nil || f.Cpu != macho.CpuArm64 {
 		t.Errorf("the program: %v", err)
 	} else {
-		f.Close()
+		if got := minOS(f); got != minMacOS || !strings.Contains(string(plist), "<string>"+got+"</string>") {
+			t.Errorf("the program needs macOS %s, Info.plist says %s", got, minMacOS)
+		}
+		_ = f.Close()
 	}
+}
+
+// minOS reads the oldest macOS a program runs on from its
+// LC_BUILD_VERSION: the command, its size, the platform, then the
+// version as xxxx.yy.zz.
+func minOS(f *macho.File) string {
+	for _, l := range f.Loads {
+		if b := l.Raw(); len(b) >= 16 && f.ByteOrder.Uint32(b) == 0x32 {
+			v := f.ByteOrder.Uint32(b[12:])
+			return fmt.Sprintf("%d.%d", v>>16, v>>8&0xff)
+		}
+	}
+	return ""
 }

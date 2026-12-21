@@ -7,7 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
+	pathpkg "path"
 	"runtime"
 	"strconv"
 	"strings"
@@ -64,7 +64,7 @@ func systemDoctorEnv() doctorEnv {
 		dial: func(network, addr string) error {
 			c, err := net.Dial(network, addr)
 			if err == nil {
-				c.Close()
+				_ = c.Close()
 			}
 			return err
 		},
@@ -140,7 +140,7 @@ func doctor(e doctorEnv, out io.Writer) int {
 }
 
 // versionAtLeast compares Go versions such as "1.27.2" and "1.27".
-func versionAtLeast(v, min string) bool {
+func versionAtLeast(v, least string) bool {
 	parse := func(s string) [3]int {
 		var n [3]int
 		for i, p := range strings.SplitN(s, ".", 3) {
@@ -153,7 +153,7 @@ func versionAtLeast(v, min string) bool {
 		}
 		return n
 	}
-	a, b := parse(v), parse(min)
+	a, b := parse(v), parse(least)
 	for i := range a {
 		if a[i] != b[i] {
 			return a[i] > b[i]
@@ -229,8 +229,8 @@ func checkSession(e doctorEnv) finding {
 	force := e.getenv("MAGO_PLATFORM")
 	if wl := e.getenv("WAYLAND_DISPLAY"); wl != "" && force != "x11" {
 		path := wl
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(e.getenv("XDG_RUNTIME_DIR"), wl)
+		if !pathpkg.IsAbs(path) {
+			path = pathpkg.Join(e.getenv("XDG_RUNTIME_DIR"), wl)
 		}
 		if e.stat(path) != nil {
 			return finding{fail, "WAYLAND_DISPLAY is " + wl + ", but its socket is missing", "Run the program inside the graphical session"}

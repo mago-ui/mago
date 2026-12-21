@@ -74,19 +74,13 @@ const (
 
 type ncCalcSizeParams struct {
 	rgrc [3]rect
-	pos  uintptr
+	_    uintptr // lppos
 }
 
 var (
 	_ platform.TitleBar         = (*Window)(nil)
 	_ platform.TitleBarControls = (*Window)(nil)
 )
-
-// custom reports whether the window draws its title bar now: not while
-// fullscreen, where it has no frame at all.
-func (w *Window) custom() bool {
-	return w.opts.CustomTitleBar && windowLong(w.hwnd, gwlStyle)&wsCaption != 0
-}
 
 // frameThickness is the height of the resize border at the window's DPI.
 func (w *Window) frameThickness() int32 {

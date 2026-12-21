@@ -16,22 +16,22 @@ func start(cmd *exec.Cmd, cols, rows int) (*PTY, error) {
 	}
 	fd := int(ptmx.Fd())
 	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil { // unlockpt
-		ptmx.Close()
+		_ = ptmx.Close()
 		return nil, fmt.Errorf("pty: unlock: %w", err)
 	}
 	n, err := unix.IoctlGetInt(fd, unix.TIOCGPTN) // ptsname
 	if err != nil {
-		ptmx.Close()
+		_ = ptmx.Close()
 		return nil, fmt.Errorf("pty: name: %w", err)
 	}
 	tty, err := os.OpenFile(fmt.Sprintf("/dev/pts/%d", n), os.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
-		ptmx.Close()
+		_ = ptmx.Close()
 		return nil, err
 	}
 	defer tty.Close()
 	if err := resize(ptmx, cols, rows); err != nil {
-		ptmx.Close()
+		_ = ptmx.Close()
 		return nil, err
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
@@ -40,7 +40,7 @@ func start(cmd *exec.Cmd, cols, rows int) (*PTY, error) {
 	}
 	cmd.SysProcAttr.Setsid, cmd.SysProcAttr.Setctty, cmd.SysProcAttr.Ctty = true, true, 0
 	if err := cmd.Start(); err != nil {
-		ptmx.Close()
+		_ = ptmx.Close()
 		return nil, err
 	}
 	return &PTY{File: ptmx, Cmd: cmd}, nil

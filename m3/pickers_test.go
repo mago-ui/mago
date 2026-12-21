@@ -47,11 +47,11 @@ func TestSearchField(t *testing.T) {
 	w.click(center(f))
 	w.Event(ui.TextEvent{Text: "srv"})
 	w.frame()
-	clear := w.find(ui.RoleButton, "Очистить")
-	if q != "srv" || clear == nil {
-		t.Fatalf("typed %q, clear %v", q, clear)
+	clr := w.find(ui.RoleButton, "Очистить")
+	if q != "srv" || clr == nil {
+		t.Fatalf("typed %q, clear %v", q, clr)
 	}
-	w.click(center(clear))
+	w.click(center(clr))
 	if q != "" || w.find(ui.RoleTextField, "Поиск").Value != "" {
 		t.Errorf("clear left %q", q)
 	}

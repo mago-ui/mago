@@ -1,11 +1,12 @@
 package portal
 
 import (
-	"github.com/godbus/dbus/v5"
 	"image/color"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/godbus/dbus/v5"
 
 	"github.com/mago-ui/mago/internal/platform"
 )

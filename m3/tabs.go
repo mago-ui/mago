@@ -1,9 +1,10 @@
 package m3
 
 import (
-	"github.com/mago-ui/mago/ui/key"
 	"strings"
 	"time"
+
+	"github.com/mago-ui/mago/ui/key"
 
 	"github.com/mago-ui/mago/m3/icons"
 	"github.com/mago-ui/mago/motion"
@@ -110,7 +111,7 @@ func (b Tabs) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 			sem.Description = strings.TrimPrefix(sem.Description+"; "+name+": Delete", "; ")
 		}
 		layer := fg
-		var item ui.Node = ui.Describe(sem, ui.Clickable{OnClick: click, Disabled: tab.Disabled, Content: func(s ui.Interaction) ui.Node {
+		var item = ui.Describe(sem, ui.Clickable{OnClick: click, Disabled: tab.Disabled, Content: func(s ui.Interaction) ui.Node {
 			return surface{content: layer, state: s, opacity: t.State, focus: c.Secondary, disabled: tab.Disabled,
 				child: ui.Box{Height: h, MinWidth: 90, Padding: pad, Align: ui.Center, Child: body}}
 		}})

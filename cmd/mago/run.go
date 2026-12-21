@@ -124,7 +124,7 @@ func newRunner(cfg runConfig, pkg string, args []string, stdout, stderr io.Write
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		os.RemoveAll(dir)
+		_ = os.RemoveAll(dir)
 		return nil, err
 	}
 	tok := make([]byte, 16)
@@ -136,9 +136,9 @@ func newRunner(cfg runConfig, pkg string, args []string, stdout, stderr io.Write
 }
 
 func (r *runner) close() {
-	r.ln.Close()
+	_ = r.ln.Close()
 	r.kill()
-	os.RemoveAll(r.dir)
+	_ = os.RemoveAll(r.dir)
 }
 
 // accept takes the connections of the programs that bring the token.
@@ -153,7 +153,7 @@ func (r *runner) accept() {
 			br := bufio.NewReader(c)
 			line, err := br.ReadString('\n')
 			if err != nil || strings.TrimSpace(line) != r.token {
-				c.Close()
+				_ = c.Close()
 				return
 			}
 			_ = c.SetReadDeadline(time.Time{})
@@ -235,7 +235,7 @@ func (r *runner) restart(bin string) error {
 			case <-time.After(r.cfg.quitWait):
 				fmt.Fprintln(r.stderr, "mago run: the program did not quit; it is stopped")
 			}
-			r.conn.Close()
+			_ = r.conn.Close()
 		}
 		r.kill()
 	}
@@ -267,7 +267,7 @@ func (r *runner) loop() int {
 			return 130
 		case c := <-r.conns:
 			if r.conn != nil {
-				r.conn.Close()
+				_ = r.conn.Close()
 			}
 			r.conn = c
 		case c := <-r.ready:

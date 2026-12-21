@@ -62,10 +62,10 @@ func TestDoctor(t *testing.T) {
 
 	// Each missing thing, with its status and exit code.
 	for _, c := range []struct {
-		name   string
-		break_ func()
-		want   string
-		code   int
+		name    string
+		breakIt func()
+		want    string
+		code    int
 	}{
 		{"old Go", func() { e.goVersion = func() (string, error) { return "go1.26.4", nil } }, "✗ Go 1.26.4 is older", 1},
 		{"no Go", func() { e.goVersion = func() (string, error) { return "", errors.New("not found") } }, "✗ Go is not installed", 1},
@@ -94,7 +94,7 @@ func TestDoctor(t *testing.T) {
 		{"Windows", func() { e.goos = "windows"; env["WAYLAND_DISPLAY"] = "" }, "✓ Fonts", 0},
 	} {
 		e, env, files, names = fakeDoctor()
-		c.break_()
+		c.breakIt()
 		out, code := runDoctor(e)
 		if !strings.Contains(out, c.want) || code != c.code {
 			t.Errorf("%s: exit %d, want %d and %q in\n%s", c.name, code, c.code, c.want, out)

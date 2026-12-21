@@ -1,8 +1,9 @@
 package ui
 
 import (
-	"github.com/mago-ui/mago/internal/platform"
 	"time"
+
+	"github.com/mago-ui/mago/internal/platform"
 
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/text"

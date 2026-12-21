@@ -1,0 +1,2 @@
+# The same bytes on every OS: templates, golden files and gofmt compare them.
+* text=auto eol=lf

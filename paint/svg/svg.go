@@ -371,13 +371,13 @@ func parseColor(v string) (paint.Color, bool) {
 		return 0, false
 	}
 	if strings.HasPrefix(v, "rgb") {
-		open, close := strings.Index(v, "("), strings.LastIndex(v, ")")
-		if open < 0 || close < open {
+		open, end := strings.Index(v, "("), strings.LastIndex(v, ")")
+		if open < 0 || end < open {
 			return 0, false
 		}
 		var ch [4]float64
 		ch[3] = 1
-		parts := strings.FieldsFunc(v[open+1:close], func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
+		parts := strings.FieldsFunc(v[open+1:end], func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
 		if len(parts) < 3 {
 			return 0, false
 		}
@@ -388,7 +388,7 @@ func parseColor(v string) (paint.Color, bool) {
 				return 0, false
 			}
 			if strings.HasSuffix(p, "%") {
-				f = f / 100
+				f /= 100
 				if i < 3 {
 					f *= 255
 				}
@@ -407,13 +407,13 @@ func parseTransform(v string) paint.Affine {
 	m := paint.Identity
 	for v = strings.TrimSpace(v); v != ""; v = strings.TrimSpace(v) {
 		open := strings.Index(v, "(")
-		close := strings.Index(v, ")")
-		if open < 0 || close < open {
+		end := strings.Index(v, ")")
+		if open < 0 || end < open {
 			break
 		}
 		name := strings.TrimSpace(strings.Trim(v[:open], ","))
-		args := numbers(v[open+1 : close])
-		v = v[close+1:]
+		args := numbers(v[open+1 : end])
+		v = v[end+1:]
 		arg := func(i int, def float32) float32 {
 			if i < len(args) {
 				return args[i]

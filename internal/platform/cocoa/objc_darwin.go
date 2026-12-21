@@ -14,17 +14,27 @@ import (
 // there, so that Run, called from main, runs on it.
 func init() { runtime.LockOSThread() }
 
-// CoreGraphics geometry; the type names make the Objective-C type
+// Geometry and ranges; the type names make the Objective-C type
 // encodings of the methods that take them.
 type (
+	// CGPoint is CoreGraphics' point.
 	CGPoint struct{ X, Y float64 }
-	CGSize  struct{ Width, Height float64 }
-	CGRect  struct {
+	// CGSize is CoreGraphics' size.
+	CGSize struct{ Width, Height float64 }
+	// CGRect is CoreGraphics' rectangle.
+	CGRect struct {
 		Origin CGPoint
 		Size   CGSize
 	}
 	_NSRange struct{ Location, Length uint }
 )
+
+// objcSuper is struct objc_super: a receiver, and the class where the
+// search for the method starts.
+type objcSuper struct {
+	receiver objc.ID
+	class    objc.Class
+}
 
 const nsNotFound = 1<<63 - 1 // NSNotFound: NSIntegerMax
 
@@ -43,6 +53,8 @@ var (
 
 	dispatchAsyncF func(queue, ctx, fn uintptr)
 	pthreadMainNP  func() int32
+
+	objcMsgSendSuper func(super *objcSuper, cmd objc.SEL, arg objc.ID) uintptr
 
 	dispatchMainQ uintptr // &_dispatch_main_q: dispatch_get_main_queue()
 	srgb          uintptr // the sRGB color space, or device RGB
@@ -97,6 +109,11 @@ func loadFrameworks() error {
 	purego.RegisterLibFunc(&cgAssociateMouseAndMouseCursorPosn, cg, "CGAssociateMouseAndMouseCursorPosition")
 	purego.RegisterLibFunc(&dispatchAsyncF, sys, "dispatch_async_f")
 	purego.RegisterLibFunc(&pthreadMainNP, sys, "pthread_main_np")
+	libobjc, err := open("/usr/lib/libobjc.A.dylib")
+	if err != nil {
+		return err
+	}
+	purego.RegisterLibFunc(&objcMsgSendSuper, libobjc, "objc_msgSendSuper")
 	if dispatchMainQ, err = purego.Dlsym(sys, "_dispatch_main_q"); err != nil {
 		return fmt.Errorf("cocoa: the main dispatch queue: %w", err)
 	}

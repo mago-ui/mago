@@ -75,7 +75,7 @@ func TestTooltipKeys(t *testing.T) {
 	plain := width("linux", ui.Shortcut{})
 	mac := width("darwin", ui.Shortcut{Command: ui.CommandSave})
 	lin := width("linux", ui.Shortcut{Command: ui.CommandSave})
-	if plain == 0 || !(plain < mac && mac < lin) {
+	if plain == 0 || plain >= mac || mac >= lin {
 		t.Errorf("tooltip widths: plain %d, «(⌘S)» %d, «(Ctrl+S)» %d", plain, mac, lin)
 	}
 }

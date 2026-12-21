@@ -79,7 +79,7 @@ func check(service, account string) error {
 }
 
 func unavailable(err error) error {
-	return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	return fmt.Errorf("%w: %w", ErrUnavailable, err)
 }
 
 // label names an item in the store's own window.

@@ -1,6 +1,7 @@
 package magotest_test
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -72,7 +73,7 @@ func TestMenusAndDrops(t *testing.T) {
 	if a := w.DropFiles(zone, "/tmp/a b.txt", "/tmp/c"); a != ui.DropCopy {
 		t.Errorf("drop files: %v", a)
 	}
-	if !slices.Equal(f.dropped.Paths, []string{"/tmp/a b.txt", "/tmp/c"}) {
+	if !slices.Equal(f.dropped.Paths, []string{filepath.FromSlash("/tmp/a b.txt"), filepath.FromSlash("/tmp/c")}) {
 		t.Errorf("dropped %+v", f.dropped)
 	}
 	w.DropText(zone, "текст")

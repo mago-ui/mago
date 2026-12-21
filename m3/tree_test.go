@@ -54,7 +54,7 @@ func (a *treeApp) Build() ui.Node {
 		OnExpand:   func(k string, o bool) { a.open[k] = o },
 		OnSelect:   func(k string) { a.sel = k },
 		OnActivate: func(k string) { a.activated = append(a.activated, k) },
-		CanDrop:    func(drag, target string, pos m3.DropPos) bool { return target != "c" },
+		CanDrop:    func(_, target string, _ m3.DropPos) bool { return target != "c" },
 		OnDrop: func(drag, target string, pos m3.DropPos) {
 			a.drops = append(a.drops, fmt.Sprintf("%s %s %d", drag, target, pos))
 		},

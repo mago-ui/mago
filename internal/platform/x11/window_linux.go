@@ -38,7 +38,6 @@ type Window struct {
 	closed     bool
 	exposed    bool // the server lost pixels the next Present must send
 	cfg        platform.ConfigEvent
-	cursor     platform.Cursor
 	dropData   map[string][]byte   // the data of the last drop, until FinishDrop
 	dropAccept platform.DropAction // the application's answer to the drag over the window
 

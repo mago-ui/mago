@@ -90,9 +90,9 @@ func TestTitleBar(t *testing.T) {
 	}
 	// The maximize button is known to the system, where it is drawn.
 	areas := w.WindowControls()
-	if max := w.find(ui.RoleButton, "Развернуть"); len(areas) != 1 || areas[0].Control != ui.ControlMaximize ||
-		areas[0].Rect != max.Bounds {
-		t.Errorf("controls %v, button %v", areas, max.Bounds)
+	if btn := w.find(ui.RoleButton, "Развернуть"); len(areas) != 1 || areas[0].Control != ui.ControlMaximize ||
+		areas[0].Rect != btn.Bounds {
+		t.Errorf("controls %v, button %v", areas, btn.Bounds)
 	}
 	// A press on a button in the bar is the button's.
 	w.press(center(w.find(ui.RoleButton, "Меню")))

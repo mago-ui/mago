@@ -36,6 +36,10 @@ Flags:
   -o dir       where the builds go, one folder each (default dist)
 `
 
+// minMacOS is the oldest macOS the programs run on: the one Go's linker
+// builds for. A test compares it with a built program.
+const minMacOS = "13.0"
+
 // appInfo is what mago.yaml says.
 type appInfo struct {
 	Name, ID, Icon, Version string
@@ -184,7 +188,7 @@ func (b *builder) gobuild(goos, arch, file string, ldflags string) error {
 	var o bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &o, &o
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("go build: %v\n%s", err, o.String())
+		return fmt.Errorf("go build: %w\n%s", err, o.String())
 	}
 	return nil
 }
@@ -269,7 +273,7 @@ func (b *builder) darwin(dir, arch string) error {
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>` + esc(b.info.Version) + `</string>
 	<key>CFBundleVersion</key><string>` + esc(b.info.Version) + `</string>
-	<key>LSMinimumSystemVersion</key><string>11.0</string>
+	<key>LSMinimumSystemVersion</key><string>` + minMacOS + `</string>
 	<key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

@@ -49,7 +49,7 @@ func TestDragAndDrop(t *testing.T) {
 		w := pw.(*Window)
 		defer w.Close()
 		data := map[string][]byte{platform.MimeURIList: platform.URIList(paths), platform.MimeText: []byte("текст")}
-		src.call(func() {
+		_ = src.call(func() {
 			w.buttons = platform.ButtonLeft
 			src.beginDrag(w, data, platform.DropCopy|platform.DropMove)
 			src.out.rx, src.out.ry = 10, 10
@@ -67,7 +67,7 @@ func TestDragAndDrop(t *testing.T) {
 		target.AcceptDrop(platform.DropCopy)
 		var accepted bool
 		for start := time.Now(); !accepted && time.Since(start) < 5*time.Second; time.Sleep(20 * time.Millisecond) {
-			src.call(func() {
+			_ = src.call(func() {
 				accepted = src.out.accepted
 				if !accepted {
 					src.dragTo(target.id, xdndVersion)
@@ -78,7 +78,7 @@ func TestDragAndDrop(t *testing.T) {
 			t.Error("the source never saw the target accept")
 			return
 		}
-		src.call(src.dragRelease)
+		_ = src.call(src.dragRelease)
 		drop, ok := next[platform.DragEvent](dst, 5*time.Second, func(e platform.DragEvent) bool { return e.Kind == platform.DragDrop })
 		if !ok {
 			t.Error("no drop")
@@ -98,7 +98,7 @@ func TestDragAndDrop(t *testing.T) {
 
 		// A target that takes nothing: the release leaves it, and the
 		// drag ends with no action.
-		src.call(func() {
+		_ = src.call(func() {
 			w.buttons = platform.ButtonLeft
 			src.beginDrag(w, map[string][]byte{platform.MimeText: []byte("нет")}, platform.DropCopy)
 			src.dragTo(target.id, xdndVersion)
@@ -109,7 +109,7 @@ func TestDragAndDrop(t *testing.T) {
 		}
 		target.AcceptDrop(platform.DropNone)
 		time.Sleep(100 * time.Millisecond) // the status of the first position
-		src.call(src.dragRelease)
+		_ = src.call(src.dragRelease)
 		if _, ok := next[platform.DragEvent](dst, 5*time.Second, func(e platform.DragEvent) bool { return e.Kind == platform.DragLeave }); !ok {
 			t.Error("no DragLeave at the target")
 		}

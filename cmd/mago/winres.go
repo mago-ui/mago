@@ -54,7 +54,7 @@ const windowsManifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 // manifestVersion turns a version into the manifest's four numbers.
 func manifestVersion(v string) string {
 	var n [4]int
-	fmt.Sscanf(v, "%d.%d.%d.%d", &n[0], &n[1], &n[2], &n[3])
+	_, _ = fmt.Sscanf(v, "%d.%d.%d.%d", &n[0], &n[1], &n[2], &n[3])
 	return fmt.Sprintf("%d.%d.%d.%d", n[0], n[1], n[2], n[3])
 }
 

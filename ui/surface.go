@@ -76,14 +76,14 @@ func (f *Framebuffer) Update(x, y int, src image.Image) {
 			return premul(p[0], p[1], p[2], p[3])
 		}
 		r, g, bl, a := src.At(sx, sy).RGBA()
-		return uint32(a>>8)<<24 | uint32(r>>8)<<16 | uint32(g>>8)<<8 | uint32(bl>>8)
+		return a>>8<<24 | r>>8<<16 | g>>8<<8 | bl>>8
 	})
 }
 
 // Fill paints r with c, as remote protocols send solid rectangles.
 func (f *Framebuffer) Fill(r image.Rectangle, c color.Color) {
 	cr, cg, cb, ca := c.RGBA()
-	p := uint32(ca>>8)<<24 | uint32(cr>>8)<<16 | uint32(cg>>8)<<8 | uint32(cb>>8)
+	p := ca>>8<<24 | cr>>8<<16 | cg>>8<<8 | cb>>8
 	f.update(r, func(int, int) uint32 { return p })
 }
 

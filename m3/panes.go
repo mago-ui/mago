@@ -242,12 +242,12 @@ func (e *panesElem) closeFloating() bool {
 // divider makes the handle that resizes side pane i.
 func (e *panesElem) divider(cx *ui.Ctx, i int, sign float32) paneDivider {
 	p := e.n.Panes[i]
-	max := p.MaxWidth
-	if max == 0 {
-		max = 4096
+	most := p.MaxWidth
+	if most == 0 {
+		most = 4096
 	}
 	return paneDivider{
-		label: p.Label, width: e.width(i), min: p.MinWidth, max: max, sign: sign, t: e.t, handle: !e.n.Flush,
+		label: p.Label, width: e.width(i), min: p.MinWidth, max: most, sign: sign, t: e.t, handle: !e.n.Flush,
 		set: func(w float32) {
 			e.widths[p.Key] = w
 			cx.Relayout()

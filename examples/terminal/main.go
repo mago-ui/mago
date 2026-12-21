@@ -27,17 +27,17 @@ func main() {
 		log.Fatal(err)
 	}
 	term := terminal.New(80, 24)
-	term.OnReply = func(b []byte) { p.Write(b) }
+	term.OnReply = func(b []byte) { _, _ = p.Write(b) }
 	go func() {
-		io.Copy(term, p)
-		os.Exit(0) // the shell ended
+		_, _ = io.Copy(term, p) // ends with an error when the shell does
+		os.Exit(0)              // the shell ended
 	}()
 	root := fn(func() ui.Node {
 		return ui.Builder(func(cx *ui.Ctx) ui.Node {
 			t := theme.New(theme.Options{Dark: cx.Env().Dark})
 			return theme.Provide(t, terminal.View{Term: term, Label: "Терминал",
-				OnInput:  func(b []byte) { p.Write(b) },
-				OnResize: func(cols, rows int) { p.Resize(cols, rows) }})
+				OnInput:  func(b []byte) { _, _ = p.Write(b) },
+				OnResize: func(cols, rows int) { _ = p.Resize(cols, rows) }})
 		})
 	})
 	if err := app.Run(app.Options{Title: "Терминал", Width: 900, Height: 560}, root); err != nil {

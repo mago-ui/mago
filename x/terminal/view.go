@@ -560,7 +560,7 @@ func (r *viewRowElem) Update(_ *ui.Ctx, n ui.Node) { r.n = n.(viewRow) }
 
 func (r *viewRowElem) Layout(_ *ui.Ctx, c ui.Constraints) ui.Size { return c.Min }
 
-func (r *viewRowElem) Paint(cx *ui.Ctx, l *paint.List) {
+func (r *viewRowElem) Paint(_ *ui.Ctx, l *paint.List) {
 	e := r.n.e
 	y := e.line(r.n.i)
 	line := e.n.Term.Line(y)

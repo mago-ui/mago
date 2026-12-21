@@ -106,11 +106,8 @@ func (s *listSrc) count() int           { return s.n.Count }
 func (s *listSrc) extent() float32      { return s.n.ItemHeight }
 func (s *listSrc) gap() float32         { return s.n.Gap }
 func (s *listSrc) bar() paint.Color     { return s.n.BarColor }
-func (s *listSrc) scroller() *ListScroller {
-	return s.n.Scroller
-}
-func (s *listSrc) node(i int) Node { return s.n.Item(i) }
-func (s *listSrc) key(i int) any   { return itemKey(s.n.Key, i) }
+func (s *listSrc) node(i int) Node      { return s.n.Item(i) }
+func (s *listSrc) key(i int) any        { return itemKey(s.n.Key, i) }
 func itemKey(f func(int) any, i int) any {
 	if f != nil {
 		return f(i)

@@ -83,7 +83,7 @@ func TestConnect(t *testing.T) {
 		t.Fatal("reload before asked")
 	case <-time.After(50 * time.Millisecond):
 	}
-	c.Write([]byte("reload\n"))
+	_, _ = c.Write([]byte("reload\n"))
 	select {
 	case <-reload:
 	case <-time.After(2 * time.Second):

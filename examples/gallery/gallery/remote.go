@@ -89,7 +89,7 @@ func (r *remote) run(cmd string) {
 		r.term.WriteString("\x1b[1;34mbin\x1b[0m  \x1b[1;32mconnect.sh\x1b[0m  notes.txt  \x1b[4mREADME\x1b[0m\r\n")
 	case "colors":
 		for i := range 16 {
-			r.term.WriteString(fmt.Sprintf("\x1b[48;5;%dm  ", i))
+			fmt.Fprintf(r.term, "\x1b[48;5;%dm  ", i)
 		}
 		r.term.WriteString("\x1b[0m\r\n┌──────────┐\r\n│ \x1b[38;2;255;140;0mtruecolor\x1b[0m│\r\n└──────────┘\r\n")
 	case "clear":

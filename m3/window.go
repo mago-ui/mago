@@ -285,7 +285,7 @@ func (e *edgeHandleElem) Layout(_ *ui.Ctx, c ui.Constraints) ui.Size { return c.
 
 func (e *edgeHandleElem) Paint(*ui.Ctx, *paint.List) {}
 
-func (e *edgeHandleElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+func (e *edgeHandleElem) Event(_ *ui.Ctx, ev ui.Event) bool {
 	p, ok := ev.(ui.PointerEvent)
 	if !ok || p.Kind != ui.PointerPress || p.Button != ui.ButtonLeft {
 		return false

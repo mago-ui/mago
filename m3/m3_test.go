@@ -43,6 +43,8 @@ func testFonts(t testing.TB) *text.Fonts {
 				t.Fatal(err)
 			}
 		}
+		// The same fonts and looks on every OS.
+		fs.SetFallback(text.DefaultFallback("linux")...)
 		fonts = fs
 	})
 	return fonts
@@ -59,7 +61,7 @@ type win struct {
 }
 
 func newWin(t testing.TB, root ui.Component, w, h float32, dark bool) *win {
-	env := &ui.Env{Fonts: testFonts(t), Dark: dark}
+	env := &ui.Env{Fonts: testFonts(t), Dark: dark, Behavior: ui.BehaviorFor("linux")}
 	ww := &win{Window: ui.NewWindow(root, env)}
 	ww.Resize(ui.Size{W: w, H: h}, 1)
 	ww.frame()

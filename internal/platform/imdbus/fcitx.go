@@ -41,19 +41,19 @@ func openFcitx(program, display string) (Context, error) {
 	var uuid []byte
 	args := []struct{ K, V string }{{"program", program}, {"display", display}}
 	if err := conn.Object(fcitxName, fcitxPath).Call(fcitxIM+".CreateInputContext", 0, args).Store(&path, &uuid); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	f := &fcitx{conn: conn, ic: conn.Object(fcitxName, path), events: make(chan Event, 64)}
 	if err := conn.AddMatchSignal(dbus.WithMatchObjectPath(path), dbus.WithMatchInterface(fcitxIC)); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	signals := make(chan *dbus.Signal, 64)
 	conn.Signal(signals)
 	go f.route(signals, path)
 	if err := f.call("SetCapability", uint64(fcitxCapPreedit|fcitxCapFormattedPreedit|fcitxCapClientUnfocusCommit)); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	return f, nil

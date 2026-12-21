@@ -156,7 +156,7 @@ func (e *barTitleElem) Update(cx *ui.Ctx, n ui.Node) {
 	cx.SetChildren(b.child)
 }
 
-func (e *barTitleElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+func (e *barTitleElem) Event(_ *ui.Ctx, ev ui.Event) bool {
 	if p, ok := ev.(ui.PointerEvent); ok && (p.Kind == ui.PointerEnter || p.Kind == ui.PointerMove) && e.onEnter != nil {
 		e.onEnter()
 	}

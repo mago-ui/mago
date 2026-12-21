@@ -44,7 +44,7 @@ func TestDesktop(t *testing.T) {
 	f := &fakeDesktop{}
 	SetDesktop(f)
 	var paths []string
-	ChooseFiles(OpenOptions{Title: "Ключ"}, func(p []string, err error) { paths = p })
+	ChooseFiles(OpenOptions{Title: "Ключ"}, func(p []string, _ error) { paths = p })
 	if paths != nil {
 		t.Fatal("done ran before the UI goroutine's turn")
 	}

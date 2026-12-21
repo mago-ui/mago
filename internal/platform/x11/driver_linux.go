@@ -637,3 +637,14 @@ func (d *Driver) sendToRoot(w xproto.Window, typ xproto.Atom, data ...uint32) {
 	xproto.SendEvent(d.c, false, d.screen.Root,
 		xproto.EventMaskSubstructureNotify|xproto.EventMaskSubstructureRedirect, string(ev.Bytes()))
 }
+
+// readXauth reads the user's Xauthority file.
+func readXauth() []byte {
+	path := os.Getenv("XAUTHORITY")
+	if path == "" {
+		home, _ := os.UserHomeDir()
+		path = home + "/.Xauthority"
+	}
+	b, _ := os.ReadFile(path)
+	return b
+}

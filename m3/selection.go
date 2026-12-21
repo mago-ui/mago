@@ -142,7 +142,7 @@ type checkElem struct {
 	anim markAnim
 }
 
-func (e *checkElem) Update(cx *ui.Ctx, n ui.Node) { e.n = n.(checkMark) }
+func (e *checkElem) Update(_ *ui.Ctx, n ui.Node) { e.n = n.(checkMark) }
 
 func (e *checkElem) Layout(_ *ui.Ctx, c ui.Constraints) ui.Size {
 	return c.Constrain(ui.Size{W: 18, H: 18})
@@ -218,7 +218,7 @@ type radioElem struct {
 	anim markAnim
 }
 
-func (e *radioElem) Update(cx *ui.Ctx, n ui.Node) { e.n = n.(radioMark) }
+func (e *radioElem) Update(_ *ui.Ctx, n ui.Node) { e.n = n.(radioMark) }
 
 func (e *radioElem) Layout(_ *ui.Ctx, c ui.Constraints) ui.Size {
 	return c.Constrain(ui.Size{W: 20, H: 20})

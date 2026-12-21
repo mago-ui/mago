@@ -37,7 +37,7 @@ func (SideSheet) NewElement() ui.Element { return newComposite() }
 // corners on its inner side; the headline title-large on-surface-variant.
 const sideSheetWidth = 256
 
-func (s SideSheet) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
+func (s SideSheet) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	c := &t.Colors
 	sheet := s.body(t)
 	// The standard sheet: a divider on its start edge, toward the

@@ -26,7 +26,11 @@ func registerClasses() error {
 					return
 				}
 			}
-			self.SendSuper(cmd, ev)
+			// Not self.SendSuper: it starts from the class of the object,
+			// which key-value observing replaces with a subclass of
+			// ours, and would call this method again without end.
+			super := objcSuper{self, objc.GetClass("NSApplication")}
+			objcMsgSendSuper(&super, cmd, ev)
 		}},
 	})
 	if err != nil {

@@ -97,9 +97,9 @@ func (l *library) tree() m3.Tree[string] {
 		Expanded:   func(id string) bool { return l.open[id] },
 		OnExpand:   func(id string, open bool) { l.open[id] = open },
 		OnSelect:   func(id string) { l.selected = id },
-		OnActivate: func(id string) {},
+		OnActivate: func(string) {},
 		// Hosts go into folders only; folders stay at the top two levels.
-		CanDrop: func(drag, target string, pos m3.DropPos) bool {
+		CanDrop: func(_, target string, pos m3.DropPos) bool {
 			_, folder := l.kids[target]
 			if pos == m3.DropInto {
 				return folder

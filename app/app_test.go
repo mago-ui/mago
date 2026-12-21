@@ -19,7 +19,7 @@ func (f rootFn) Build() ui.Node { return f() }
 // eventually waits for cond, checked under mu.
 func eventually(t *testing.T, mu *sync.Mutex, cond func() bool, what string) {
 	t.Helper()
-	for range 200 {
+	for range 3000 { // the first run on a machine indexes its fonts
 		mu.Lock()
 		ok := cond()
 		mu.Unlock()

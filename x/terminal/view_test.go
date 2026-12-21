@@ -38,14 +38,12 @@ func testFonts(t testing.TB) *text.Fonts {
 				t.Fatal(err)
 			}
 		}
+		// The same fonts and looks on every OS.
+		fs.SetFallback(text.DefaultFallback("linux")...)
 		fonts = fs
 	})
 	return fonts
 }
-
-type fn func() ui.Node
-
-func (f fn) Build() ui.Node { return f() }
 
 type harness struct {
 	*ui.Window

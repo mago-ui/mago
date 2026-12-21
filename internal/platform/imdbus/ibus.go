@@ -86,28 +86,28 @@ func OpenIBus(addr, program string) (Context, error) {
 		return nil, err
 	}
 	if err := conn.Auth(nil); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	if err := conn.Hello(); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	var path dbus.ObjectPath
 	if err := conn.Object(ibusName, ibusPath).Call(ibusName+".CreateInputContext", 0, program).Store(&path); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, fmt.Errorf("imdbus: CreateInputContext: %w", err)
 	}
 	b := &ibus{conn: conn, ic: conn.Object(ibusName, path), events: make(chan Event, 64)}
 	if err := conn.AddMatchSignal(dbus.WithMatchObjectPath(path), dbus.WithMatchInterface(ibusIC)); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	signals := make(chan *dbus.Signal, 64)
 	conn.Signal(signals)
 	go b.route(signals, path)
 	if err := b.call("SetCapabilities", uint32(ibusCapPreedit|ibusCapFocus)); err != nil {
-		b.Close()
+		_ = b.Close()
 		return nil, err
 	}
 	return b, nil

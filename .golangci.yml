@@ -24,8 +24,16 @@ linters:
         # Win32 calls report through their return value; the error is
         # GetLastError, set or not.
         - (*golang.org/x/sys/windows.LazyProc).Call
+        # Documented never to fail.
+        - (*github.com/mago-ui/mago/x/terminal.Terminal).Write
+        - (*github.com/mago-ui/mago/x/terminal.Terminal).WriteString
     misspell:
       locale: US
+  exclusions:
+    rules:
+      # Cleanup on the way out: nothing to do about its error.
+      - linters: [errcheck]
+        source: '^\s*defer .*\.(Close|Remove|RemoveAll)\('
 
 formatters:
   enable:

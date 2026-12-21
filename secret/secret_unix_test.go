@@ -127,7 +127,7 @@ func (f *fakeService) ReadAlias(name string) (dbus.ObjectPath, *dbus.Error) {
 	return fakeColl, nil
 }
 
-func (f *fakeService) CreateCollection(_ map[string]dbus.Variant, alias string) (dbus.ObjectPath, dbus.ObjectPath, *dbus.Error) {
+func (f *fakeService) CreateCollection(_ map[string]dbus.Variant, _ string) (dbus.ObjectPath, dbus.ObjectPath, *dbus.Error) {
 	return noPrompt, f.newPrompt(dbus.MakeVariant(fakeColl), func() { f.noColl, f.locked = false, false }), nil
 }
 

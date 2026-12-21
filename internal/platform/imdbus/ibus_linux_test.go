@@ -21,7 +21,7 @@ func newSession(t *testing.T, engine string) *session {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { c.Close() })
+	t.Cleanup(func() { _ = c.Close() })
 	if err := c.FocusIn(); err != nil {
 		t.Fatal(err)
 	}

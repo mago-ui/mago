@@ -16,12 +16,11 @@ import (
 // form is a small application: a host name, a checkbox, Save and Ctrl+S,
 // and a snackbar that says it saved.
 type form struct {
-	host    string
-	keep    bool
-	saved   []string
-	snack   bool
-	dark    bool
-	updates int
+	host  string
+	keep  bool
+	saved []string
+	snack bool
+	dark  bool
 }
 
 func (f *form) save() { f.saved, f.snack = append(f.saved, f.host), true }

@@ -25,7 +25,7 @@ func TestShell(t *testing.T) {
 	term := terminal.New(77, 19)
 	done := make(chan struct{})
 	go func() {
-		io.Copy(term, p)
+		_, _ = io.Copy(term, p)
 		close(done)
 	}()
 	waitFor := func(s string) {
@@ -46,7 +46,7 @@ func TestShell(t *testing.T) {
 	if err := p.Resize(100, 30); err != nil {
 		t.Fatal(err)
 	}
-	io.WriteString(p, "\n")
+	_, _ = io.WriteString(p, "\n")
 	waitFor("30 100")
-	p.Cmd.Wait()
+	_ = p.Cmd.Wait()
 }

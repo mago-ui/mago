@@ -8,6 +8,7 @@ import (
 	"image"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -235,8 +236,12 @@ func filterString(fs []platform.FileFilter) []uint16 {
 		b.WriteByte(0)
 	}
 	b.WriteByte(0)
-	return windows.StringToUTF16(b.String()) // and one more NUL
+	return utf16z(b.String())
 }
+
+// utf16z encodes s, which may hold NULs (windows.StringToUTF16 panics
+// on them), and ends it with one.
+func utf16z(s string) []uint16 { return append(utf16.Encode([]rune(s)), 0) }
 
 func utf16Ptr(s string) *uint16 {
 	if s == "" {
@@ -307,7 +312,7 @@ func (g dialogs) SaveFile(o platform.SaveOptions) (string, error) {
 	var err error
 	callErr := g.d.call(func() {
 		buf := make([]uint16, maxDialogPathsBuffer)
-		copy(buf, windows.StringToUTF16(o.Name))
+		copy(buf[:len(buf)-1], utf16.Encode([]rune(o.Name)))
 		ofn := openFileName{structSize: uint32(unsafe.Sizeof(openFileName{})), owner: g.d.owner(),
 			file: &buf[0], maxFile: uint32(len(buf)), initialDir: utf16Ptr(o.Dir), title: utf16Ptr(o.Title),
 			flags: ofnExplorer | ofnOverwritePrompt | ofnPathMustExist | ofnNoChangeDir}

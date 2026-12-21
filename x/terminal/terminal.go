@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -155,7 +156,7 @@ func (t *Terminal) Write(p []byte) (int, error) {
 		t.replies = &replies
 	}
 	if len(t.pending) > 0 {
-		p2 := append(t.pending, p...)
+		p2 := slices.Concat(t.pending, p)
 		t.pending = nil
 		t.feed(p2)
 	} else {

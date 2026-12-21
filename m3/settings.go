@@ -92,7 +92,7 @@ func (e *settingsElem) Update(cx *ui.Ctx, n ui.Node) {
 
 	// The header, as M3's full-screen dialogs have it: close at the
 	// start, the title (or the search field), search at the end.
-	var middle ui.Node = ui.Describe(ui.Semantics{Role: ui.RoleHeading},
+	var middle = ui.Describe(ui.Semantics{Role: ui.RoleHeading},
 		Text{Text: d.Title, Style: TitleLarge, Color: c.OnSurface, MaxLines: 1})
 	if e.searching {
 		middle = autofocus{child: TextField{Kind: OutlinedField, Value: &e.query, Placeholder: searchLabel,

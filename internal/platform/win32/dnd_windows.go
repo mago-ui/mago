@@ -496,7 +496,7 @@ var dataObjectVtbl = [...]uintptr{
 		*out = stgMedium{tymed: tymedHGlobal, handle: h}
 		return sOK
 	}),
-	windows.NewCallback(func(this uintptr, in *formatEtc, out *stgMedium) uintptr { return eNotImpl }), // GetDataHere
+	windows.NewCallback(func(_ uintptr, _ *formatEtc, _ *stgMedium) uintptr { return eNotImpl }), // GetDataHere
 	windows.NewCallback(func(this uintptr, in *formatEtc) uintptr { // QueryGetData
 		o, ok := comFindAs[*dataObject](this)
 		if !ok || in == nil {
@@ -507,13 +507,13 @@ var dataObjectVtbl = [...]uintptr{
 		}
 		return sOK
 	}),
-	windows.NewCallback(func(this uintptr, in, out *formatEtc) uintptr { // GetCanonicalFormatEtc
+	windows.NewCallback(func(_ uintptr, _, out *formatEtc) uintptr { // GetCanonicalFormatEtc
 		if out != nil {
 			out.ptd = 0
 		}
 		return eNotImpl
 	}),
-	windows.NewCallback(func(this uintptr, f *formatEtc, m *stgMedium, release uintptr) uintptr { return eNotImpl }), // SetData
+	windows.NewCallback(func(_ uintptr, _ *formatEtc, _ *stgMedium, _ uintptr) uintptr { return eNotImpl }), // SetData
 	windows.NewCallback(func(this uintptr, dir uintptr, out *uintptr) uintptr { // EnumFormatEtc
 		o, ok := comFindAs[*dataObject](this)
 		if !ok || out == nil {
@@ -526,9 +526,9 @@ var dataObjectVtbl = [...]uintptr{
 			uintptr(unsafe.Pointer(out)))
 		return hr
 	}),
-	windows.NewCallback(func(this, f, advf, sink, conn uintptr) uintptr { return oleEAdviseNotSupported }), // DAdvise
-	windows.NewCallback(func(this, conn uintptr) uintptr { return oleEAdviseNotSupported }),                // DUnadvise
-	windows.NewCallback(func(this, out uintptr) uintptr { return oleEAdviseNotSupported }),                 // EnumDAdvise
+	windows.NewCallback(func(_, _, _, _, _ uintptr) uintptr { return oleEAdviseNotSupported }), // DAdvise
+	windows.NewCallback(func(_, _ uintptr) uintptr { return oleEAdviseNotSupported }),          // DUnadvise
+	windows.NewCallback(func(_, _ uintptr) uintptr { return oleEAdviseNotSupported }),          // EnumDAdvise
 }
 
 func (o *dataObject) find(f *formatEtc) ([]byte, bool) {
@@ -599,7 +599,7 @@ var dropSourceVtbl = [...]uintptr{
 		}
 		return sOK
 	}),
-	windows.NewCallback(func(this, effect uintptr) uintptr { return dragdropSUseDefaultCursors }), // GiveFeedback
+	windows.NewCallback(func(_, _ uintptr) uintptr { return dragdropSUseDefaultCursors }), // GiveFeedback
 }
 
 // StartDrag implements platform.Dragger with DoDragDrop, which runs the

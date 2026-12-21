@@ -28,6 +28,28 @@ func TestNewProject(t *testing.T) {
 	}
 }
 
+// downloadModules fills the module cache with all that go mod tidy looks
+// at, the tests of Mago's dependencies too, so that the project is then
+// made offline. It works on a copy: the command may add to go.sum.
+func downloadModules(t *testing.T, repo string) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, f := range []string{"go.mod", "go.sum"} {
+		b, err := os.ReadFile(filepath.Join(repo, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("go", "mod", "download", "all")
+	cmd.Dir = dir
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go mod download: %v\n%s", err, b)
+	}
+}
+
 // TestNew makes a project from the checkout, offline, and vets, tests
 // and builds it as its user would.
 func TestNew(t *testing.T) {
@@ -38,6 +60,7 @@ func TestNew(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	downloadModules(t, repo)
 	t.Setenv("GOPROXY", "off")
 	t.Setenv("GOFLAGS", "")
 	t.Chdir(t.TempDir())

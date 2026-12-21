@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -114,7 +115,7 @@ func TestDragAndDrop(t *testing.T) {
 	mu.Lock()
 	got := drops[0]
 	mu.Unlock()
-	if !slices.Equal(got.Paths, []string{"/home/u/a b.txt", "/tmp/c"}) || len(got.URIs) != 3 || got.Action != ui.DropCopy {
+	if !slices.Equal(got.Paths, []string{filepath.FromSlash("/home/u/a b.txt"), filepath.FromSlash("/tmp/c")}) || len(got.URIs) != 3 || got.Action != ui.DropCopy {
 		t.Errorf("drop %+v", got)
 	}
 	if !w.DropFinished() {

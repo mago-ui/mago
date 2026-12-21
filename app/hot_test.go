@@ -75,7 +75,7 @@ func TestHotReload(t *testing.T) {
 	mu.Lock()
 	count++
 	mu.Unlock()
-	c.Write([]byte("reload\n"))
+	_, _ = c.Write([]byte("reload\n"))
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}

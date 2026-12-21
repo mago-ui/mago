@@ -3,7 +3,6 @@ package x11
 import (
 	"encoding/binary"
 	"encoding/hex"
-	"os"
 	"strconv"
 	"strings"
 )
@@ -24,18 +23,18 @@ func displayNumber(display string) (string, bool) {
 // then the address, the display number, the protocol name and its data,
 // each a big-endian length and bytes.
 func xauthCookie(file []byte, number, hostname string) string {
-	var any string
+	var other string // of another host name
 	for len(file) >= 2 {
 		family := binary.BigEndian.Uint16(file)
 		file = file[2:]
 		var fields [4][]byte
 		for i := range fields {
 			if len(file) < 2 {
-				return any
+				return other
 			}
 			n := int(binary.BigEndian.Uint16(file))
 			if len(file) < 2+n {
-				return any
+				return other
 			}
 			fields[i], file = file[2:2+n], file[2+n:]
 		}
@@ -47,22 +46,11 @@ func xauthCookie(file []byte, number, hostname string) string {
 		switch {
 		case family == wild, family == local && addr == hostname:
 			return hex.EncodeToString(data)
-		case family == local && any == "":
-			any = hex.EncodeToString(data) // XWayland writes another host name
+		case family == local && other == "":
+			other = hex.EncodeToString(data) // XWayland writes another host name
 		}
 	}
-	return any
-}
-
-// readXauth reads the user's Xauthority file.
-func readXauth() []byte {
-	path := os.Getenv("XAUTHORITY")
-	if path == "" {
-		home, _ := os.UserHomeDir()
-		path = home + "/.Xauthority"
-	}
-	b, _ := os.ReadFile(path)
-	return b
+	return other
 }
 
 // parseXftScale finds Xft.dpi in X resources and returns it over 96.

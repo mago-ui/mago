@@ -13,7 +13,6 @@ import (
 
 type prefsApp struct {
 	open, dark, wrap bool
-	page, picked     int
 	dismissed        int
 }
 

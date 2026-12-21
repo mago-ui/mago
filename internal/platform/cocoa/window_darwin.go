@@ -644,27 +644,29 @@ func (w *Window) applyTextInput(changedField bool) {
 // Cursor.
 
 // cursorSelectors are the NSCursor class methods of each shape, the
-// first one the system has; some are private and may be missing.
+// first one the system has. The private diagonal ones have no public
+// counterpart before macOS 15. No other private ones: NSCursor says it
+// responds to _moveCursor, and throws when it is called.
 var cursorSelectors = map[platform.Cursor][]string{
 	platform.CursorDefault:      {"arrowCursor"},
 	platform.CursorText:         {"IBeamCursor"},
 	platform.CursorPointer:      {"pointingHandCursor"},
 	platform.CursorCrosshair:    {"crosshairCursor"},
-	platform.CursorMove:         {"_moveCursor", "openHandCursor"},
+	platform.CursorMove:         {"openHandCursor"},
 	platform.CursorGrab:         {"openHandCursor"},
 	platform.CursorGrabbing:     {"closedHandCursor"},
 	platform.CursorNotAllowed:   {"operationNotAllowedCursor"},
-	platform.CursorWait:         {"_waitCursor", "arrowCursor"},
-	platform.CursorProgress:     {"_waitCursor", "arrowCursor"},
-	platform.CursorHelp:         {"_helpCursor", "arrowCursor"},
+	platform.CursorWait:         {"arrowCursor"},
+	platform.CursorProgress:     {"arrowCursor"},
+	platform.CursorHelp:         {"arrowCursor"},
 	platform.CursorResizeEW:     {"resizeLeftRightCursor"},
 	platform.CursorResizeNS:     {"resizeUpDownCursor"},
 	platform.CursorResizeNESW:   {"_windowResizeNorthEastSouthWestCursor", "crosshairCursor"},
 	platform.CursorResizeNWSE:   {"_windowResizeNorthWestSouthEastCursor", "crosshairCursor"},
 	platform.CursorResizeColumn: {"columnResizeCursor", "resizeLeftRightCursor"},
 	platform.CursorResizeRow:    {"rowResizeCursor", "resizeUpDownCursor"},
-	platform.CursorZoomIn:       {"zoomInCursor", "_zoomInCursor", "arrowCursor"},
-	platform.CursorZoomOut:      {"zoomOutCursor", "_zoomOutCursor", "arrowCursor"},
+	platform.CursorZoomIn:       {"zoomInCursor", "arrowCursor"},
+	platform.CursorZoomOut:      {"zoomOutCursor", "arrowCursor"},
 }
 
 func nsCursor(c platform.Cursor) objc.ID {
@@ -763,7 +765,7 @@ func (w *Window) SetTextInput(s *platform.TextInputState) {
 // layer the software renderer presents to.
 func (w *Window) Native() platform.Native {
 	var layer objc.ID
-	w.d.call(func() {
+	_ = w.d.call(func() {
 		if w.metal == 0 && w.view != 0 {
 			w.metal = retain(class("CAMetalLayer").Send(sel("layer")))
 			w.view.Send(sel("setLayer:"), w.metal)
@@ -926,7 +928,7 @@ func (w *Window) Minimize() {
 
 // ShowMenu implements platform.TitleBar. macOS windows have no window
 // menu: nothing opens.
-func (w *Window) ShowMenu(x, y int) {}
+func (w *Window) ShowMenu(_, _ int) {}
 
 // SetFullscreen implements platform.Fullscreener: the window gets a
 // space of its own, as the green button does.

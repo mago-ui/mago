@@ -86,7 +86,7 @@ func (e *popupElem) Update(cx *Ctx, n Node) {
 	hadFocus := e.open && len(cx.kids) > 1 && cx.kids[1].FocusWithin()
 	before := cx.w.focus // the content may move the focus as it mounts
 	e.n = np
-	var anchor Node = np.Child
+	var anchor = np.Child
 	if anchor == nil {
 		anchor = Box{}
 	}

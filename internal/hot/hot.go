@@ -135,7 +135,7 @@ func Connect() (*Conn, error) {
 		return nil, err
 	}
 	if _, err := c.Write([]byte(os.Getenv(EnvToken) + "\n")); err != nil {
-		c.Close()
+		_ = c.Close()
 		return nil, err
 	}
 	h := &Conn{c: c, reload: make(chan struct{})}

@@ -272,11 +272,11 @@ func (w *Window) DoubleClick(n *ui.SemNode) {
 		w.t.Fatal("magotest: DoubleClick on nil")
 	}
 	p := center(n)
-	w.Window.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: p, Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: p, Time: w.now})
 	for i := 1; i <= 2; i++ {
-		w.Window.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: p, Button: ui.ButtonLeft, Buttons: ui.ButtonLeft,
+		w.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: p, Button: ui.ButtonLeft, Buttons: ui.ButtonLeft,
 			Clicks: i, Time: w.now})
-		w.Window.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: p, Button: ui.ButtonLeft, Time: w.now})
+		w.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: p, Button: ui.ButtonLeft, Time: w.now})
 	}
 	w.Frame()
 }
@@ -284,39 +284,39 @@ func (w *Window) DoubleClick(n *ui.SemNode) {
 // ClickAt moves the mouse to p (window coordinates) and clicks button
 // there.
 func (w *Window) ClickAt(p paint.Point, button ui.Buttons) {
-	w.Window.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: p, Time: w.now})
-	w.Window.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: p, Button: button, Buttons: button, Clicks: 1, Time: w.now})
-	w.Window.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: p, Button: button, Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: p, Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: p, Button: button, Buttons: button, Clicks: 1, Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: p, Button: button, Time: w.now})
 	w.Frame()
 }
 
 // Hover moves the mouse over a widget.
 func (w *Window) Hover(n *ui.SemNode) {
-	w.Window.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: center(n), Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: center(n), Time: w.now})
 	w.Frame()
 }
 
 // Drag presses the left button at from, moves to to in steps, and lets
 // go there.
 func (w *Window) Drag(from, to paint.Point) {
-	w.Window.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: from, Time: w.now})
-	w.Window.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: from, Button: ui.ButtonLeft, Buttons: ui.ButtonLeft,
+	w.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: from, Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: from, Button: ui.ButtonLeft, Buttons: ui.ButtonLeft,
 		Clicks: 1, Time: w.now})
 	const steps = 8
 	for i := 1; i <= steps; i++ {
 		f := float32(i) / steps
 		p := paint.Pt(from.X+(to.X-from.X)*f, from.Y+(to.Y-from.Y)*f)
-		w.Window.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: p, Buttons: ui.ButtonLeft, Time: w.now})
+		w.Event(ui.PointerEvent{Kind: ui.PointerMove, Pos: p, Buttons: ui.ButtonLeft, Time: w.now})
 		w.Frame()
 	}
-	w.Window.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: to, Button: ui.ButtonLeft, Time: w.now})
+	w.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: to, Button: ui.ButtonLeft, Time: w.now})
 	w.Frame()
 }
 
 // Scroll turns the wheel over a widget by d logical pixels (positive
 // down and to the right).
 func (w *Window) Scroll(n *ui.SemNode, d paint.Point) {
-	w.Window.Event(ui.ScrollEvent{Pos: center(n), Delta: d, Time: w.now})
+	w.Event(ui.ScrollEvent{Pos: center(n), Delta: d, Time: w.now})
 	w.Frame()
 }
 
@@ -327,15 +327,15 @@ func (w *Window) Press(k key.Code, mods ...key.Modifiers) {
 	for _, x := range mods {
 		m |= x
 	}
-	w.Window.Event(ui.KeyEvent{Key: k, Pressed: true, Mods: m, Time: w.now})
-	w.Window.Event(ui.KeyEvent{Key: k, Mods: m, Time: w.now})
+	w.Event(ui.KeyEvent{Key: k, Pressed: true, Mods: m, Time: w.now})
+	w.Event(ui.KeyEvent{Key: k, Mods: m, Time: w.now})
 	w.Frame()
 }
 
 // Type types text into the focused widget, as an input method commits
 // it.
 func (w *Window) Type(s string) {
-	w.Window.Event(ui.TextEvent{Text: s})
+	w.Event(ui.TextEvent{Text: s})
 	w.Frame()
 }
 
@@ -449,7 +449,7 @@ func (w *Window) drop(n *ui.SemNode, types []string, list []byte, s string) ui.D
 	e.Kind = ui.DragDrop
 	a := w.Window.Drag(e)
 	if a != ui.DropNone {
-		w.Window.Dropped(ui.ParseDrop(list, s))
+		w.Dropped(ui.ParseDrop(list, s))
 	}
 	w.Frame()
 	return a

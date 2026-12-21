@@ -246,7 +246,7 @@ func (e *editRowElem) Update(cx *ui.Ctx, n ui.Node) {
 		if value == "" {
 			value, hint = e.n.Placeholder, e.n.Placeholder
 		}
-		var row ui.Node = ui.Describe(ui.Semantics{Label: e.n.Headline, Value: semValue, Description: hint, Password: e.n.Password},
+		var row = ui.Describe(ui.Semantics{Label: e.n.Headline, Value: semValue, Description: hint, Password: e.n.Password},
 			ui.Clickable{OnClick: e.start, Disabled: e.n.Disabled, Content: func(s ui.Interaction) ui.Node {
 				return listRow(t, s, rowSpec{lead: e.n.Leading, head: e.n.Headline, sup: value, clickable: true, disabled: e.n.Disabled,
 					trailing: ui.Describe(ui.Semantics{Hidden: true}, Icon{Icon: icons.Edit, Color: enabledColor(t, t.Colors.OnSurfaceVariant, e.n.Disabled)})})

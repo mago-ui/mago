@@ -45,7 +45,7 @@ func StartIBus(t testing.TB) string {
 	for start := time.Now(); time.Since(start) < 30*time.Second; time.Sleep(50 * time.Millisecond) {
 		if c, err := dbus.Dial(addr); err == nil {
 			ok := c.Auth(nil) == nil && c.Hello() == nil
-			c.Close()
+			_ = c.Close()
 			if ok {
 				return addr
 			}

@@ -76,13 +76,14 @@ func (h *History) Redo() bool {
 	return true
 }
 
-// CanUndo and CanRedo report whether there is a step to take; menus
-// disable their items without one.
+// CanUndo reports whether there is a step to undo; menus disable their
+// items without one.
 func (h *History) CanUndo() bool { return len(h.undo) > 0 }
+
+// CanRedo reports whether there is a step to redo.
 func (h *History) CanRedo() bool { return len(h.redo) > 0 }
 
-// UndoLabel and RedoLabel name the step Undo and Redo would take, "" if
-// none.
+// UndoLabel names the step Undo would take, "" if none.
 func (h *History) UndoLabel() string {
 	if n := len(h.undo); n > 0 {
 		return h.undo[n-1].Label
@@ -90,6 +91,7 @@ func (h *History) UndoLabel() string {
 	return ""
 }
 
+// RedoLabel names the step Redo would take, "" if none.
 func (h *History) RedoLabel() string {
 	if n := len(h.redo); n > 0 {
 		return h.redo[n-1].Label
