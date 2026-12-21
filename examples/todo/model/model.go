@@ -1,19 +1,10 @@
-// Package model is the domain logic of the todo example, taken from spike 1.6
-// (spikes/api/model).
+// Package model is the data of the todo example and the rules for it,
+// without any user interface.
 package model
 
 import (
 	"strings"
 	"unicode/utf8"
-)
-
-// Tab is a top-level screen.
-type Tab int
-
-// Tabs.
-const (
-	TabTodo Tab = iota
-	TabSettings
 )
 
 // Todo is one task.
@@ -42,17 +33,6 @@ func (f Filter) Match(t Todo) bool {
 		return t.Done
 	}
 	return true
-}
-
-// Visible returns the tasks that pass the filter.
-func Visible(items []Todo, f Filter) []Todo {
-	var out []Todo
-	for _, t := range items {
-		if f.Match(t) {
-			out = append(out, t)
-		}
-	}
-	return out
 }
 
 // Left counts unfinished tasks.
@@ -93,25 +73,25 @@ const (
 
 // Settings is the user profile edited by the settings form.
 type Settings struct {
-	Name     string
-	Email    string
-	Theme    Theme
-	Seed     Seed
-	Notify   bool
-	FontSize float64
+	Name      string
+	Email     string
+	Theme     Theme
+	Seed      Seed
+	Notify    bool
+	TextScale float64 // 1 is the system's size
 }
 
 // DefaultSettings are the saved settings at startup.
-func DefaultSettings() Settings { return Settings{Name: "Гофер", FontSize: 14} }
+func DefaultSettings() Settings { return Settings{Name: "Gopher", TextScale: 1} }
 
 // ValidateName returns an error message or "".
 func ValidateName(s string) string {
 	s = strings.TrimSpace(s)
 	switch {
 	case s == "":
-		return "Введите имя"
+		return "Enter a name"
 	case utf8.RuneCountInString(s) > 40:
-		return "Не длиннее 40 символов"
+		return "At most 40 characters"
 	}
 	return ""
 }
@@ -120,7 +100,7 @@ func ValidateName(s string) string {
 func ValidateEmail(s string) string {
 	at := strings.IndexByte(s, '@')
 	if at < 1 || !strings.Contains(s[at+1:], ".") {
-		return "Нужен адрес вида name@example.com"
+		return "An address such as name@example.com"
 	}
 	return ""
 }
@@ -133,7 +113,7 @@ func (s Settings) Valid() bool {
 // Status is the line under the settings form.
 func Status(dirty bool) string {
 	if dirty {
-		return "Есть несохранённые изменения"
+		return "There are unsaved changes"
 	}
-	return "Все изменения сохранены"
+	return "All changes are saved"
 }

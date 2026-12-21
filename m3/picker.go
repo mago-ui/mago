@@ -210,9 +210,9 @@ type PickerDialog[K comparable] struct {
 	Items        []PickItem[K]
 	Selected     K
 	Placeholder  string
-	ConfirmLabel string // «Выбрать» by default
-	CancelLabel  string // «Отмена» by default
-	EmptyText    string // «Ничего не найдено» by default
+	ConfirmLabel string // "Choose" by default
+	CancelLabel  string // "Cancel" by default
+	EmptyText    string // "Nothing found" by default
 	Note         string // a hint at the bottom
 	OnPick       func(K)
 	OnDismiss    func()
@@ -293,8 +293,8 @@ func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 	// scrolls, text buttons at the bottom end.
 	headline := ui.Describe(ui.Semantics{Role: ui.RoleHeading}, Text{Text: p.Title, Style: HeadlineSmall, Color: c.OnSurface})
 	actions := ui.Row(
-		Button{Kind: TextButton, Label: orText(p.CancelLabel, "Отмена"), OnClick: p.OnDismiss},
-		Button{Kind: TextButton, Label: orText(p.ConfirmLabel, "Выбрать"), OnClick: pick, Disabled: !e.has},
+		Button{Kind: TextButton, Label: word(cx, p.CancelLabel, "Cancel", "Отмена"), OnClick: p.OnDismiss},
+		Button{Kind: TextButton, Label: word(cx, p.ConfirmLabel, "Choose", "Выбрать"), OnClick: pick, Disabled: !e.has},
 	)
 	actions.Gap, actions.Main = 8, ui.MainEnd
 	search := autofocus{child: TextField{Kind: OutlinedField, Value: &e.query, Placeholder: p.Placeholder,
@@ -317,7 +317,7 @@ func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 	var body ui.Node = ui.Box{Height: h, Child: list.node()}
 	if len(rows) == 0 {
 		body = ui.Box{Width: ui.Inf, Height: h, Align: ui.Center,
-			Child: Text{Text: orText(p.EmptyText, "Ничего не найдено"), Style: BodyMedium, Color: c.OnSurfaceVariant}}
+			Child: Text{Text: word(cx, p.EmptyText, "Nothing found", "Ничего не найдено"), Style: BodyMedium, Color: c.OnSurfaceVariant}}
 	}
 	kids := []ui.Node{
 		ui.Pad(ui.Insets{Left: 24, Right: 24, Top: 24, Bottom: 16}, headline),

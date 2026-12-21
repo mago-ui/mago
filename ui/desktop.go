@@ -14,7 +14,7 @@ type (
 	OpenOptions = platform.OpenOptions
 	// SaveOptions configure ChooseSaveFile; Name is the suggested name.
 	SaveOptions = platform.SaveOptions
-	// FileFilter is one entry of a dialog's file type list: "Ключи",
+	// FileFilter is one entry of a dialog's file type list: "Keys",
 	// "*.pem", "*.key".
 	FileFilter = platform.FileFilter
 )

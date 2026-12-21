@@ -10,9 +10,9 @@
 //
 //	func (c *Counter) Build() ui.Node {
 //		return ui.Column(
-//			ui.Label(fmt.Sprintf("Нажато %d раз", c.n)),
+//			ui.Label(fmt.Sprintf("Clicked %d times", c.n)),
 //			ui.Clickable{OnClick: func() { c.n++ }, Content: func(ui.Interaction) ui.Node {
-//				return ui.Pad(ui.All(8), ui.Label("Ещё"))
+//				return ui.Pad(ui.All(8), ui.Label("Click"))
 //			}},
 //		)
 //	}

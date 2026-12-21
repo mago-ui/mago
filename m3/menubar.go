@@ -89,7 +89,7 @@ func (e *menuBarElem) Update(cx *ui.Ctx, n ui.Node) {
 	}
 	row := ui.Row(titles...)
 	row.Gap, row.Cross = 2, ui.CrossCenter
-	cx.SetChildren(ui.AppMenu{Menus: b.Menus, Child: ui.Describe(ui.Semantics{Role: ui.RoleToolbar, Label: "Меню"}, row),
+	cx.SetChildren(ui.AppMenu{Menus: b.Menus, Child: ui.Describe(ui.Semantics{Role: ui.RoleToolbar, Label: word(cx, "", "Menu", "Меню")}, row),
 		OnMenuKey: func() {
 			if e.count > 0 {
 				e.open = 0

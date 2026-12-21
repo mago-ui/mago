@@ -25,7 +25,7 @@ type Tab struct {
 	// Delete on the focused tab close it too. Extension: M3 has no closable tabs:
 	// the button follows its icon button, small. The owner removes the
 	// tab and picks the next selection. CloseLabel names the button
-	// ("Закрыть вкладку" if empty).
+	// ("Close tab" if empty).
 	OnClose    func()
 	CloseLabel string
 }
@@ -104,10 +104,7 @@ func (b Tabs) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 			sem.Description = tab.Badge.label()
 		}
 		if closable {
-			name := tab.CloseLabel
-			if name == "" {
-				name = "Закрыть вкладку"
-			}
+			name := word(cx, tab.CloseLabel, "Close tab", "Закрыть вкладку")
 			sem.Description = strings.TrimPrefix(sem.Description+"; "+name+": Delete", "; ")
 		}
 		layer := fg

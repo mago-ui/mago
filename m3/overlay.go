@@ -289,7 +289,7 @@ type Snackbar struct {
 	Action     string
 	OnAction   func()
 	ShowClose  bool
-	CloseLabel string // names the close button; «Закрыть» by default
+	CloseLabel string // names the close button; "Close" by default
 	OnClose    func()
 	Duration   time.Duration
 }
@@ -331,10 +331,7 @@ func (s Snackbar) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	}
 	if s.ShowClose {
 		width += 48
-		name := s.CloseLabel
-		if name == "" {
-			name = "Закрыть"
-		}
+		name := word(cx, s.CloseLabel, "Close", "Закрыть")
 		kids = append(kids, ui.Describe(ui.Semantics{Label: name}, ui.Clickable{OnClick: s.OnClose, Content: func(st ui.Interaction) ui.Node {
 			return surface{radius: 20, content: c.InverseOnSurface, state: st, opacity: t.State, focus: c.InversePrimary,
 				child: ui.Box{Width: 40, Height: 40, Align: ui.Center, Child: Icon{Icon: icons.Close, Color: c.InverseOnSurface}}}
@@ -511,8 +508,8 @@ func (e *contextElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 // icon button does; screen readers read the button's own label.
 type Tooltip struct {
 	Text string
-	// Keys are shown after Text as the platform writes them: «Сохранить
-	// (Ctrl+S)», «Сохранить (⌘S)».
+	// Keys are shown after Text as the platform writes them: "Save
+	// (Ctrl+S)", "Save (⌘S)".
 	Keys  ui.Shortcut
 	Child ui.Node
 }

@@ -80,8 +80,8 @@ func run(d platform.Driver, timeout time.Duration) {
 	log.Printf("font index: %v", time.Since(t0).Round(time.Millisecond))
 	st.ed = &text.Editor{Fonts: st.fonts, WordStarts: runtime.GOOS == "windows",
 		Params: text.Params{Style: text.Style{Size: 16, LineHeight: 24}}}
-	st.ed.SetText("Привет, Mago! Hello — مرحبا 123 — 你好 👋🏽")
-	w, err := d.NewWindow(platform.Options{Title: "Mago — события платформы", Size: image.Pt(720, 360), MinSize: image.Pt(200, 120)})
+	st.ed.SetText("Hello, Mago! 你好，世界 — こんにちは — مرحبا 123 — Привет 👋🏽")
+	w, err := d.NewWindow(platform.Options{Title: "Mago: platform events", Size: image.Pt(720, 360), MinSize: image.Pt(200, 120)})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func key(d platform.Driver, w platform.Window, st *state, e platform.KeyEvent) {
 		w.SetCursor(st.cursor)
 		log.Printf("cursor %d", st.cursor)
 	case e.Key == platform.KeyF2:
-		w.SetTitle(fmt.Sprintf("Mago — %d символов", utf8.RuneCountInString(ed.Text())))
+		w.SetTitle(fmt.Sprintf("Mago: %d characters", utf8.RuneCountInString(ed.Text())))
 	}
 }
 
@@ -320,7 +320,7 @@ func draw(w platform.Window, st *state, t time.Duration) {
 
 	// A title and the editor on a card.
 	if st.title == nil {
-		st.title = st.fonts.Layout("Mago: текст без cgo — введите что-нибудь",
+		st.title = st.fonts.Layout("Mago: text without cgo. Type something",
 			text.Params{Style: text.Style{Size: 22, Weight: text.Medium}})
 	}
 	st.title.Draw(&l, paint.Pt(margin, margin+52), paint.Solid(fg))

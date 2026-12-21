@@ -27,27 +27,27 @@ func newLibrary() *library {
 	host := func(id string, ic icons.Icon, detail string, star bool) {
 		it := m3.TreeItem{Label: id, Icon: ic, Detail: detail}
 		if star {
-			it.Badge, it.BadgeLabel = icons.Star, "Избранное"
+			it.Badge, it.BadgeLabel = icons.Star, "Favorites"
 		}
 		l.items[id] = it
 	}
-	folder("clients", "Клиенты", icons.Folder, 0, "romashka", "vector")
-	folder("romashka", "ООО «Ромашка»", icons.Work, paint.Hex(0xB26A00), "msk")
-	folder("msk", "Москва, ЦОД-1", icons.LocationOn, paint.Hex(0x2E7D32), "romashka.local")
-	folder("romashka.local", "romashka.local", icons.Lan, paint.Hex(0x1565C0), "web-01", "web-02", "dc-01", "db-01")
-	host("web-01", icons.Terminal, "web-01.romashka.local", true)
-	host("web-02", icons.Terminal, "web-02.romashka.local", false)
-	host("dc-01", icons.DesktopWindows, "dc-01.romashka.local", false)
+	folder("clients", "Clients", icons.Folder, 0, "daisy", "vector")
+	folder("daisy", "Daisy Ltd", icons.Work, paint.Hex(0xB26A00), "london")
+	folder("london", "London, DC 1", icons.LocationOn, paint.Hex(0x2E7D32), "daisy.local")
+	folder("daisy.local", "daisy.local", icons.Lan, paint.Hex(0x1565C0), "web-01", "web-02", "dc-01", "db-01")
+	host("web-01", icons.Terminal, "web-01.daisy.local", true)
+	host("web-02", icons.Terminal, "web-02.daisy.local", false)
+	host("dc-01", icons.DesktopWindows, "dc-01.daisy.local", false)
 	folder("db-01", "db-01", icons.Storage, paint.Hex(0x6A1B9A), "console", "files")
-	host("console", icons.Terminal, "db-01.romashka.local", false)
-	l.items["files"] = m3.TreeItem{Label: "Файлы", Icon: icons.SwapVert, Detail: "db-01",
-		Badge: icons.Extension, BadgeColor: paint.Hex(0xB26A00), BadgeLabel: "Нет модуля"}
-	folder("vector", "АО «Вектор»", icons.Work, paint.Hex(0xB26A00), "ts-01")
+	host("console", icons.Terminal, "db-01.daisy.local", false)
+	l.items["files"] = m3.TreeItem{Label: "Files", Icon: icons.SwapVert, Detail: "db-01",
+		Badge: icons.Extension, BadgeColor: paint.Hex(0xB26A00), BadgeLabel: "Module missing"}
+	folder("vector", "Vector Inc", icons.Work, paint.Hex(0xB26A00), "ts-01")
 	host("ts-01", icons.DesktopWindows, "ts-01.vector.corp", true)
-	folder("infra", "Инфраструктура", icons.Folder, 0, "nas", "router")
+	folder("infra", "Infrastructure", icons.Folder, 0, "nas", "router")
 	host("nas", icons.Terminal, "nas.lan", false)
 	host("router", icons.Terminal, "192.168.1.1", false)
-	for _, id := range []string{"clients", "romashka", "msk", "romashka.local"} {
+	for _, id := range []string{"clients", "daisy", "london", "daisy.local"} {
 		l.open[id] = true
 	}
 	l.selected = "web-01"
@@ -91,7 +91,7 @@ func (l *library) move(id, target string, pos m3.DropPos) {
 
 func (l *library) tree() m3.Tree[string] {
 	return m3.Tree[string]{
-		Label: "Библиотека", Roots: libraryRoots, Selected: l.selected,
+		Label: "Library", Roots: libraryRoots, Selected: l.selected,
 		Children:   func(id string) []string { return l.kids[id] },
 		Item:       func(id string) m3.TreeItem { return l.items[id] },
 		Expanded:   func(id string) bool { return l.open[id] },

@@ -80,7 +80,7 @@ func chipBody(t *theme.Theme, s ui.Interaction, sp chipSpec) ui.Node {
 }
 
 // AssistChip is the M3 assist chip: a smart shortcut to an action about
-// the content ("Открыть в терминале"), with an optional icon. Elevated
+// the content ("Open in a terminal"), with an optional icon. Elevated
 // puts it on a raised container instead of an outline, for chips over
 // images or busy backgrounds.
 type AssistChip struct {
@@ -172,7 +172,7 @@ func (f FilterChip) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 // InputChip is the M3 input chip: a piece of information the user
 // entered, such as a tag or an address, with a button that removes it.
 // Backspace or Delete on the focused chip removes it too. RemoveLabel
-// names the button for screen readers («Удалить» by default, followed by
+// names the button for screen readers ("Delete" by default, followed by
 // the label).
 type InputChip struct {
 	Label       string
@@ -238,10 +238,7 @@ func (e *inputChipElem) Update(cx *ui.Ctx, n ui.Node) {
 			return withTarget(t, false, chipBody(t, s, main)) // 48 dp to press, 32 dp drawn
 		}})}
 	if in.OnRemove != nil {
-		name := in.RemoveLabel
-		if name == "" {
-			name = "Удалить"
-		}
+		name := word(cx, in.RemoveLabel, "Delete", "Удалить")
 		kids = append(kids, ui.Describe(ui.Semantics{Label: name + ": " + in.Label},
 			ui.Clickable{OnClick: in.OnRemove, Disabled: in.Disabled, Content: func(s ui.Interaction) ui.Node {
 				return withTarget(t, false, surface{corners: end, content: fg, state: s, opacity: t.State, focus: c.Secondary, disabled: in.Disabled,

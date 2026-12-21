@@ -3,7 +3,7 @@
 // renderer.
 //
 //	func main() {
-//		if err := app.Run(app.Options{Title: "Счётчик"}, &Counter{}); err != nil {
+//		if err := app.Run(app.Options{Title: "Counter"}, &Counter{}); err != nil {
 //			log.Fatal(err)
 //		}
 //	}
@@ -56,6 +56,10 @@ type Options struct {
 	// Fullscreen opens the window covering the screen; Env.SetFullscreen
 	// changes it later.
 	Fullscreen bool
+	// Language is the language of the interface as a BCP 47 tag ("en",
+	// "ja"): components' own labels and menu commands follow it, and the
+	// writing direction. Empty follows the system.
+	Language string
 }
 
 // Run opens the window, shows root in it and returns when the window is
@@ -109,7 +113,7 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	if err := <-ready; err != nil {
 		log.Printf("app: system fonts: %v", err)
 	}
-	env := &ui.Env{Fonts: fonts, Clipboard: d.Clipboard(), Locale: ui.NewLocale(platform.Locale())}
+	env := &ui.Env{Fonts: fonts, Clipboard: d.Clipboard(), Locale: ui.NewLocale(cmp.Or(o.Language, platform.Locale()))}
 	applySettings(env, d.Settings())
 	if fs, ok := pw.(platform.Fullscreener); ok {
 		env.SetFullscreen = fs.SetFullscreen

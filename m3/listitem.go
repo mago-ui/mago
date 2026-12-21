@@ -140,7 +140,7 @@ func (r SwitchRow) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 }
 
 // ActionRow is a list row with a text button at its end that does
-// something about the row: «Подключить», «Сбросить».
+// something about the row: "Connect", "Reset".
 //
 // Extension: M3 has no settings rows: it is an M3 list item with an M3
 // text button.
@@ -169,8 +169,8 @@ func (r ActionRow) build(*ui.Ctx, *theme.Theme) ui.Node {
 // field open.
 //
 // Placeholder can show a value that applies while the row has none of
-// its own, such as one inherited from a folder ("22 — из папки
-// «Клиенты»"). Action adds an icon button at the end of the row while
+// its own, such as one inherited from a folder ("22, from the
+// folder Clients"). Action adds an icon button at the end of the row while
 // it is not edited, for what goes with the value: resetting it to the
 // inherited one, choosing a file. Password shows dots in place of the
 // value and edits it in a password field.
@@ -184,7 +184,7 @@ type EditRow struct {
 	Placeholder string
 	OnChange    func(string)
 	Validate    func(string) string
-	DoneLabel   string // names the check button; «Готово» by default
+	DoneLabel   string // names the check button; "Done" by default
 	Disabled    bool
 	Password    bool
 
@@ -261,10 +261,7 @@ func (e *editRowElem) Update(cx *ui.Ctx, n ui.Node) {
 		}
 		cx.SetChildren(row)
 	} else {
-		done := e.n.DoneLabel
-		if done == "" {
-			done = "Готово"
-		}
+		done := word(cx, e.n.DoneLabel, "Done", "Готово")
 		var input ui.InputKind
 		if e.n.Password {
 			input = ui.InputPassword

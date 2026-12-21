@@ -10,7 +10,7 @@
 //	pw, err := secret.Get("mago-rdp", "admin@10.0.0.5")
 //
 // The store may ask the user to unlock it, so the calls can block for as
-// long as the user takes: call them away from the UI goroutine (ui.Go).
+// long as the user takes: call them away from the UI goroutine.
 // Where there is no store (a Linux session without a Secret Service, a
 // locked-down account) the calls return an error that wraps
 // ErrUnavailable; Available reports that up front, so an application

@@ -49,8 +49,8 @@ type CommandPalette struct {
 	Commands      []PaletteItem
 	CommandPrefix string
 	OnDismiss     func()
-	EmptyText     string // «Ничего не найдено» by default
-	BackLabel     string // names the back arrow; «Назад» by default
+	EmptyText     string // "Nothing found" by default
+	BackLabel     string // names the back arrow; "Back" by default
 	// Anchor, if set, is shown in place (a SearchBar that opens the
 	// palette), and the palette grows out of it and shrinks back into
 	// it: M3's container transform from search bar to search view.
@@ -170,7 +170,7 @@ func (e *paletteElem) Update(cx *ui.Ctx, n ui.Node) {
 	// The header: an icon (or the back arrow), the bare input, clear.
 	var lead ui.Node = ui.Box{Width: 48, Height: 48, Align: ui.Center, Child: Icon{Icon: icons.Search, Color: c.OnSurface}}
 	if compact {
-		lead = IconButton{Icon: icons.ArrowBack, Label: orText(p.BackLabel, "Назад"), OnClick: p.OnDismiss}
+		lead = IconButton{Icon: icons.ArrowBack, Label: word(cx, p.BackLabel, "Back", "Назад"), OnClick: p.OnDismiss}
 	}
 	input := ui.TextInput{Value: &e.query, Style: t.Type.BodyLarge, Color: c.OnSurface, CaretColor: c.Primary,
 		SelectionColor: c.Primary.WithAlpha(0.3),
@@ -199,7 +199,7 @@ func (e *paletteElem) Update(cx *ui.Ctx, n ui.Node) {
 	}}
 	head := []ui.Node{lead, ui.Expanded(autofocus{child: field})}
 	if e.query != "" {
-		head = append(head, IconButton{Icon: icons.Close, Label: "Очистить", OnClick: func() { e.query = "" }})
+		head = append(head, IconButton{Icon: icons.Close, Label: word(cx, "", "Clear", "Очистить"), OnClick: func() { e.query = "" }})
 	}
 	header := ui.Row(head...)
 	header.Cross, header.Gap = ui.CrossCenter, 4
@@ -217,7 +217,7 @@ func (e *paletteElem) Update(cx *ui.Ctx, n ui.Node) {
 	var results ui.Node = ui.Box{Height: listH, Child: list.node()}
 	if len(rows) == 0 {
 		results = ui.Box{Width: ui.Inf, Height: min(listH, 2*rh), Align: ui.Center,
-			Child: Text{Text: orText(p.EmptyText, "Ничего не найдено"), Style: BodyMedium, Color: c.OnSurfaceVariant}}
+			Child: Text{Text: word(cx, p.EmptyText, "Nothing found", "Ничего не найдено"), Style: BodyMedium, Color: c.OnSurfaceVariant}}
 	}
 	col := ui.Column(ui.Box{Height: headH, Padding: ui.Insets{Left: 4, Right: 4}, Align: ui.CenterStart, Child: header},
 		Divider{}, results)

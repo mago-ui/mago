@@ -6,10 +6,10 @@
 //	func TestSave(t *testing.T) {
 //		app := &Editor{}
 //		w := magotest.New(t, app, magotest.Options{})
-//		w.Click(w.Get(ui.RoleTextField, "Имя"))
+//		w.Click(w.Get(ui.RoleTextField, "Name"))
 //		w.Type("srv-01")
 //		w.Press(key.Enter)
-//		w.Click(w.Get(ui.RoleButton, "Сохранить"))
+//		w.Click(w.Get(ui.RoleButton, "Save"))
 //		if app.saved != "srv-01" {
 //			t.Errorf("saved %q", app.saved)
 //		}
@@ -177,13 +177,16 @@ func (w *Window) Advance(d time.Duration) {
 	w.now = end
 }
 
-// Settle draws frames until nothing animates or waits on a timer, up to
-// a minute of window time: menus have opened, ripples have faded.
+// Settle draws frames until nothing animates: menus have opened, ripples
+// have faded. What never ends, such as a progress indicator, runs for two
+// seconds of window time. Timers further off stay ahead (a caret's blink,
+// a tooltip, a snackbar that closes itself): Advance reaches them.
 func (w *Window) Settle() {
 	w.Frame()
-	for i := 0; i < 3750 && w.NeedsFrame(); i++ {
-		if t, ok := w.Wake(); ok && t > w.now+FrameInterval {
-			w.now = t - FrameInterval // skip to the timer
+	for end := w.now + 2*time.Second; w.now < end; {
+		t, waits := w.Wake()
+		if !w.NeedsFrame() && (!waits || t > w.now+FrameInterval) {
+			return
 		}
 		w.Frame()
 	}
@@ -358,8 +361,8 @@ func (w *Window) act(n *ui.SemNode, a ui.Action) {
 }
 
 // Menu chooses an item of the application's menu (ui.AppMenu) by the
-// labels on the way to it, as the user reads them: Menu("Файл",
-// "Создать"), Menu("Вид", "Тема", "Тёмная"). It runs as the system's
+// labels on the way to it, as the user reads them: Menu("File",
+// "New"), Menu("View", "Theme", "Dark"). It runs as the system's
 // menu bar or the drawn one would; the test fails if the item is
 // missing or disabled.
 func (w *Window) Menu(path ...string) {

@@ -257,7 +257,7 @@ func (r NavigationRail) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	c := ui.Column(col...)
 	c.Cross = ui.CrossCenter
 	return group{sem: ui.Semantics{Role: ui.RoleTabList, Label: r.Label},
-		child: ui.Box{Width: 80, Color: t.Colors.Surface, Padding: ui.Insets{Top: 44}, Child: c}}
+		child: ui.Box{Width: 80, Color: t.Colors.Surface, Padding: ui.Insets{Top: 44}, Align: ui.Align{X: 0.5}, Child: c}}
 }
 
 // DrawerItem is an entry of a NavigationDrawer: a destination, after an

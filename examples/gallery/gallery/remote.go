@@ -45,8 +45,8 @@ func newRemote() *remote {
 	}
 	// Short lines: the view narrows the terminal to its width, and
 	// lines are cut, not reflowed.
-	r.term.WriteString("\x1b[1mMago\x1b[0m — терминал x/terminal.\r\n" +
-		"Команды: \x1b[1mhelp\x1b[0m, \x1b[1mcolors\x1b[0m, \x1b[1mls\x1b[0m, \x1b[1mclear\x1b[0m.\r\n")
+	r.term.WriteString("\x1b[1mMago\x1b[0m: the x/terminal terminal.\r\n" +
+		"Commands: \x1b[1mhelp\x1b[0m, \x1b[1mcolors\x1b[0m, \x1b[1mls\x1b[0m, \x1b[1mclear\x1b[0m.\r\n")
 	r.prompt()
 	return r
 }
@@ -95,7 +95,7 @@ func (r *remote) run(cmd string) {
 	case "clear":
 		r.term.WriteString("\x1b[H\x1b[2J")
 	default:
-		r.term.WriteString(cmd + ": команда не найдена\r\n")
+		r.term.WriteString(cmd + ": command not found\r\n")
 	}
 }
 
@@ -104,7 +104,7 @@ func (r *remote) section() []ui.Node {
 	if r.capture {
 		capture = ui.InputCapture{Keys: true, Pointer: ui.PointerLock}
 	}
-	surface := ui.Box{Width: 480, Height: 270, Child: ui.Surface{Buffer: r.fb, Label: "Удалённый экран",
+	surface := ui.Box{Width: 480, Height: 270, Child: ui.Surface{Buffer: r.fb, Label: "Remote screen",
 		Capture: capture, Cursor: r.cursor,
 		OnPointer: func(p ui.SurfacePointer) {
 			if p.Kind == ui.PointerPress {
@@ -127,27 +127,27 @@ func (r *remote) section() []ui.Node {
 		}}}
 	status := ui.Builder(func(cx *ui.Ctx) ui.Node {
 		got := cx.Env().Captured
-		text := "Захват выключен."
+		text := "Capture is off."
 		switch {
 		case r.capture && (got.Keys || got.Pointer != ui.PointerFree):
-			text = fmt.Sprintf("Система отдала: клавиши %v, указатель %v. Правый Ctrl — вернуть.", yesNo(got.Keys), yesNo(got.Pointer == ui.PointerLock))
+			text = fmt.Sprintf("The system gave: keys %v, pointer %v. The right Ctrl gives them back.", yesNo(got.Keys), yesNo(got.Pointer == ui.PointerLock))
 		case r.capture:
-			text = "Щёлкните по экрану: захват действует, пока у него фокус."
+			text = "Click the screen: the capture holds while it has the focus."
 		}
 		return m3.Text{Text: text}
 	})
-	row := ui.Row(m3.Switch{Checked: r.capture, Label: "Захватить ввод", OnChange: func(v bool) { r.capture = v }}, status)
+	row := ui.Row(m3.Switch{Checked: r.capture, Label: "Capture input", OnChange: func(v bool) { r.capture = v }}, status)
 	row.Gap, row.Cross = 12, ui.CrossCenter
-	term := ui.Box{Width: 660, Height: 260, Child: terminal.View{Term: r.term, Label: "Терминал", OnInput: r.input}}
+	term := ui.Box{Width: 660, Height: 260, Child: terminal.View{Term: r.term, Label: "Terminal", OnInput: r.input}}
 	return []ui.Node{surface, row,
-		m3.Text{Text: "Щелчок рисует на удалённом экране, в захвате рисует движение мыши; терминал — игрушечная оболочка."}, term}
+		m3.Text{Text: "A click draws on the remote screen, and so does the mouse while captured; the terminal runs a toy shell."}, term}
 }
 
 func yesNo(b bool) string {
 	if b {
-		return "да"
+		return "yes"
 	}
-	return "нет"
+	return "no"
 }
 
 // crosshair is the remote machine's cursor of the demo: a white cross
