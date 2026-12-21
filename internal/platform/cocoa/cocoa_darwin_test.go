@@ -158,6 +158,27 @@ func TestWindow(t *testing.T) {
 			t.Error(err)
 		}
 
+		// An animation gets the screen's rate, not all the processor has.
+		var interval time.Duration
+		onMain(t, d, func() { interval = refreshInterval() })
+		const span = 500 * time.Millisecond
+		frames := 0
+		for end := time.After(span); end != nil; {
+			w.Invalidate()
+			select {
+			case e := <-d.Events():
+				if _, ok := e.(platform.FrameEvent); ok {
+					frames++
+				}
+			case <-end:
+				end = nil
+			}
+		}
+		t.Logf("%d frames in %v at %v a frame", frames, span, interval)
+		if most := int(span/interval) + 2; frames > most || frames < 3 {
+			t.Errorf("%d frames in %v, want at most %d", frames, span, most)
+		}
+
 		w.SetTitle("mago test: переименовано")
 		onMain(t, d, func() {
 			if s := goString(w.win.Send(sel("title"))); s != "mago test: переименовано" {

@@ -191,8 +191,7 @@ func (d *Driver) frames(quit chan struct{}) {
 			case <-quit:
 				return
 			}
-			next = time.Now()
-			continue
+			continue // next stays: a window that asks again at once waits its turn
 		}
 		d.mu.Lock()
 		interval := d.refresh
@@ -205,7 +204,7 @@ func (d *Driver) frames(quit chan struct{}) {
 			}
 		}
 		if next = next.Add(interval); next.Before(time.Now()) { // late: no catching up
-			next = time.Now()
+			next = time.Now().Add(interval)
 		}
 		now := time.Since(d.start)
 		d.mu.Lock()

@@ -113,7 +113,9 @@ func TestWindow(t *testing.T) {
 		if k := next[platform.KeyEvent](t, d, nil); k.Pressed || k.Key != platform.KeyA {
 			t.Errorf("release %+v", k)
 		}
-		if tx := next[platform.TextEvent](t, d, nil); tx.Text != "😀" {
+		// The message loop makes an "a" of its own from each key press
+		// above, which may come before the emoji.
+		if tx := next(t, d, func(e platform.TextEvent) bool { return e.Text != "a" }); tx.Text != "😀" {
 			t.Errorf("surrogates %q", tx.Text)
 		}
 		if k := next[platform.KeyEvent](t, d, nil); k.Key != platform.KeyLeft {
