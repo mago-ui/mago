@@ -143,10 +143,12 @@ type tabRowElem struct {
 	// view's width and theirs.
 	offset, view, total float32
 	revealed            int
-	// The indicator moves from (fromX, fromW) since start.
+	// The indicator moves from (fromX, fromW) since start; it was last
+	// drawn at (x, w).
 	seen         bool
 	shown        int
 	fromX, fromW float32
+	x, w         float32
 	start        time.Duration
 }
 
@@ -260,11 +262,13 @@ func (e *tabRowElem) Paint(cx *ui.Ctx, l *paint.List) {
 	if !e.seen || cx.Env().ReduceMotion {
 		e.seen, e.shown, e.start = true, i, now-time.Second
 	} else if i != e.shown {
-		// From where the indicator is drawn now.
-		e.fromX, e.fromW = e.at(cx, now)
+		// From where it was drawn last, and not from the tab it was
+		// under: that one may be closed.
+		e.fromX, e.fromW = e.x, e.w
 		e.shown, e.start = i, now
 	}
 	x, w := e.at(cx, now)
+	e.x, e.w = x, w
 	thick, r := float32(3), float32(3)
 	if e.n.secondary {
 		thick, r = 2, 0

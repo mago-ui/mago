@@ -161,7 +161,7 @@ func (e *menuElem) Update(cx *ui.Ctx, n ui.Node) {
 		if e.n.close == nil && !cx.Child(min(focus, cx.Len()-1)).FocusFirst() {
 			cx.FocusFirst()
 		}
-	case e.focusIn && e.open >= 0:
+	case e.focusIn && e.open >= 0 && e.open < len(e.kid):
 		e.focusIn = false
 		if p := cx.Child(e.kid[e.open]); p.Len() > 1 {
 			p.Child(1).FocusFirst()
