@@ -5,9 +5,9 @@
 //
 // Components are plain structs; set the fields you need:
 //
-//	m3.Button{Label: "Сохранить", OnClick: save}
-//	m3.Button{Kind: m3.Outlined, Label: "Отмена", Icon: icons.Close, OnClick: cancel}
-//	m3.IconButton{Icon: icons.Star, Label: "Избранное", Toggle: true, Selected: fav, OnClick: flip}
+//	m3.Button{Label: "Save", OnClick: save}
+//	m3.Button{Kind: m3.Outlined, Label: "Cancel", Icon: icons.Close, OnClick: cancel}
+//	m3.IconButton{Icon: icons.Star, Label: "Favorite", Toggle: true, Selected: fav, OnClick: flip}
 //
 // Colors, type and shapes come from theme.Of at the component's place in
 // the tree.

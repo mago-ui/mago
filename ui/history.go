@@ -3,7 +3,7 @@ package ui
 // Edit is one step of an application's History: a change and how to take
 // it back.
 type Edit struct {
-	// Label names the change for menus: «Отменить удаление».
+	// Label names the change for menus: "Undo delete".
 	Label string
 	// Undo takes the change back, Redo makes it again.
 	Undo, Redo func()
@@ -13,7 +13,7 @@ type Edit struct {
 // fields (a deleted row, a moved card): fields keep their own and take
 // the undo keys while they have the focus. Use it from the UI goroutine.
 //
-//	h.Do(ui.Edit{Label: "Удаление", Redo: del, Undo: restore})
+//	h.Do(ui.Edit{Label: "Delete", Redo: del, Undo: restore})
 //	ui.Shortcuts{Keys: h.Shortcuts(), Child: page}
 type History struct {
 	// Limit is how many steps are kept; 0 means 1000.

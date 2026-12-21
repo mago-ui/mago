@@ -18,7 +18,7 @@ import (
 // show up under the nearest described parent.
 type Semantics struct {
 	Role Role
-	// Label names the widget ("Сохранить"). Buttons, checkboxes and other
+	// Label names the widget ("Save"). Buttons, checkboxes and other
 	// controls with no label take the text inside them.
 	Label string
 	// Value is the current value as text: of a field, a slider.
@@ -144,7 +144,7 @@ const (
 
 // Describe gives child the semantics s. If child (or the only element
 // under it) describes itself, s is laid over that: its non-zero fields
-// win, so Describe(Semantics{Label: "Удалить"}, button) renames a button
+// win, so Describe(Semantics{Label: "Delete"}, button) renames a button
 // and keeps its role and action.
 func Describe(s Semantics, child Node) Node { return described{s, child} }
 
@@ -392,7 +392,7 @@ func (w *Window) Act(id uint64, a Action) bool {
 
 // String prints the subtree one node a line, for tests and debugging:
 //
-//	button "Сохранить" disabled
+//	button "Save" disabled
 func (n *SemNode) String() string {
 	var b strings.Builder
 	n.dump(&b, 0)

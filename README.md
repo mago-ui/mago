@@ -63,7 +63,7 @@ func (c *Counter) Build() ui.Node {
 }
 ```
 
-To see every component, clone the repository and run `go run ./examples/gallery`.
+The [guide](docs/guide.md) goes on from here. To see every component, clone the repository and run `go run ./examples/gallery`.
 
 ## Status
 

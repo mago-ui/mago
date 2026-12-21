@@ -60,8 +60,14 @@ type win struct {
 	now time.Duration
 }
 
+// newWin opens a window in Russian, the language of most tests; the
+// defaults in English are in TestDefaultLabels and the gallery's tests.
 func newWin(t testing.TB, root ui.Component, w, h float32, dark bool) *win {
-	env := &ui.Env{Fonts: testFonts(t), Dark: dark, Behavior: ui.BehaviorFor("linux")}
+	return newWinIn(t, "ru", root, w, h, dark)
+}
+
+func newWinIn(t testing.TB, lang string, root ui.Component, w, h float32, dark bool) *win {
+	env := &ui.Env{Fonts: testFonts(t), Dark: dark, Behavior: ui.BehaviorFor("linux"), Locale: ui.NewLocale(lang)}
 	ww := &win{Window: ui.NewWindow(root, env)}
 	ww.Resize(ui.Size{W: w, H: h}, 1)
 	ww.frame()
@@ -169,8 +175,8 @@ func TestGallery(t *testing.T) {
 			return theme.Provide(th, ui.Box{Width: ui.Inf, Height: ui.Inf, Color: th.Colors.Surface,
 				Padding: ui.All(24), Child: page.Build()})
 		})
-		const W, H = 720, 7910
-		w := newWin(t, root, W, H, dark)
+		const W, H = 720, 8420
+		w := newWinIn(t, "en", root, W, H, dark)
 		name := "gallery-light"
 		if dark {
 			name = "gallery-dark"
@@ -288,44 +294,45 @@ func TestRipple(t *testing.T) {
 
 func TestGallerySemantics(t *testing.T) {
 	page := &gallery.Components{}
-	w := newWin(t, fn(func() ui.Node { return page.Build() }), 720, 7400, false)
+	w := newWinIn(t, "en", fn(func() ui.Node { return page.Build() }), 720, 8420, false)
 	s := w.Semantics().String()
 	for _, want := range []string{
-		`heading "Кнопки"`, `button "Основная"`, `button "Со значком"`, `button "Недоступна" disabled`,
-		`button "Настройки"`, `button "Избранное" unchecked`, `button "Избранное" checked`,
-		`button "Новое подключение"`, `button "Изменить"`, `image "add"`,
-		`textfield "Адрес" (Имя или IP-адрес)`, `textfield "Порт" value="70000" (Число от 1 до 65535)`,
-		`textfield "Пользователь" value="admin" disabled`, `button "Очистить"`,
-		`checkbox "Запомнить" checked`, `checkbox "Все файлы" mixed`, `checkbox "Недоступен" checked disabled`,
-		`radiogroup "Протокол"`, `radio "SSH" checked`, `radio "Telnet" unchecked disabled`,
-		`switch "Wi-Fi" checked`, `switch "VPN" unchecked`, `slider "Качество" value="6" 6/0..10`,
-		`slider "Недоступен" value="0.7" 0.7/0..1 disabled`,
-		`textfield "Поиск подключений" value="srv"`, `radiogroup "Вид"`, `radio "Список" checked`,
-		`radio "Светлая" unchecked disabled`, `combobox "Сортировка" value="По имени" (Порядок в библиотеке)`,
-		`spinbutton "Порт" value="22" 22/1..65535`, `button "Имя хоста" value="srv-01"`,
-		`switch "Подключаться при запуске" (Открывать сеанс при запуске приложения) checked`,
-		`combobox "Сортировка" value="По имени"`, `button "Удалить"`, `button "Журнал подключений"`,
-		`switch "Недоступно" checked disabled`,
-		`button "srv-01 Приподнятая карточка, нажимается"`, `list "Подключения"`,
+		`heading "Buttons"`, `button "Filled"`, `button "With an icon"`, `button "Disabled" disabled`,
+		`button "Settings"`, `button "Favorites" unchecked`, `button "Favorites" checked`,
+		`button "New connection"`, `button "Edit"`, `image "add"`, `button "中文"`, `button "日本語"`,
+		`textfield "中文" value="你好，世界！"`, `textfield "日本語" value="こんにちは、世界！"`,
+		`textfield "Address" (A name or an IP address)`, `textfield "Port" value="70000" (A number from 1 to 65535)`,
+		`textfield "User" value="admin" disabled`, `button "Clear"`,
+		`checkbox "Remember me" checked`, `checkbox "All files" mixed`, `checkbox "Disabled" checked disabled`,
+		`radiogroup "Protocol"`, `radio "SSH" checked`, `radio "Telnet" unchecked disabled`,
+		`switch "Wi-Fi" checked`, `switch "VPN" unchecked`, `slider "Quality" value="6" 6/0..10`,
+		`slider "Disabled" value="0.7" 0.7/0..1 disabled`,
+		`textfield "Find a connection" value="srv"`, `radiogroup "View"`, `radio "List" checked`,
+		`radio "Light" unchecked disabled`, `combobox "Sort" value="By name" (The order in the library)`,
+		`spinbutton "Port" value="22" 22/1..65535`, `button "Host name" value="srv-01"`,
+		`switch "Connect on start" (Open a session when the application starts) checked`,
+		`combobox "Sort" value="By name"`, `button "Delete"`, `button "Connection log"`,
+		`switch "Disabled" checked disabled`,
+		`button "srv-01 An elevated card, clickable"`, `list "Connections"`,
 		`button "srv-01" (SSH · root) selected`, `listitem`, `checkbox unchecked`,
-		`group "Действия и фильтры"`, `button "Открыть терминал"`, `checkbox "SSH" checked`,
-		`checkbox "Telnet" unchecked disabled`, `button "прод" selected`, `button "Удалить: прод"`,
-		`button "Удалить: архив" disabled`,
-		`group "Библиотека"`, `slider "Библиотека" value="200" 200/160..320`, `group "Содержимое"`,
-		`group "srv-01"`, `button "Свойства" unchecked`, `button "Библиотека" checked`,
-		`tree "Библиотека"`, `treeitem "Клиенты" level=1 expanded`, `treeitem "romashka.local" level=4 expanded`,
-		`treeitem "web-01" (web-01.romashka.local) level=5 selected`, `treeitem "db-01" level=5 collapsed`,
-		`button "Диалог"`, `button "Нижний лист"`, `button "Ещё"`, `button "Синхронизировать"`,
-		`progressbar "Загрузка" value="40%" 0.4/0..1`, `progressbar "Подключение"`, `progressbar "Синхронизация" value="65%"`,
-		`text "Есть новые"`, `text "3"`, `text "999+"`, `button "Уведомления" (7 новых)`, `text "Новое"`,
-		`button "Параметры"`, `button "Переместить в папку"`, `group "Системное хранилище секретов недоступно.`,
-		`heading "Ничего не найдено"`, `button "Дополнительно" (Прокси, кодировка, keepalive) collapsed`,
-		`heading "Палитра команд"`, `button "Палитра команд"`,
-		`image "Удалённый экран"`, `textfield "Терминал" value="Mago — терминал x/terminal.`,
-		`group "Подключения"`, `heading "Подключения"`, `tablist "Вид"`, `tab "Все" selected`,
-		`tablist "Разделы"`, `tab "Библиотека" selected`, `tab "Сеансы" (2)`, `tablist "Mago"`,
-		`tab "Все подключения" (24) selected`, `heading "Клиенты"`, `tab "Архив" disabled`,
-		`heading "Большая, при прокрутке"`, `tablist "Подробности"`, `button "Модальная панель"`,
+		`group "Actions and filters"`, `button "Open a terminal"`, `checkbox "SSH" checked`,
+		`checkbox "Telnet" unchecked disabled`, `button "production" selected`, `button "Delete: production"`,
+		`button "Delete: archive" disabled`,
+		`group "Library"`, `slider "Library" value="200" 200/160..320`, `group "Content"`,
+		`group "srv-01"`, `button "Properties" unchecked`, `button "Library" checked`,
+		`tree "Library"`, `treeitem "Clients" level=1 expanded`, `treeitem "daisy.local" level=4 expanded`,
+		`treeitem "web-01" (web-01.daisy.local) level=5 selected`, `treeitem "db-01" level=5 collapsed`,
+		`button "Dialog"`, `button "Bottom sheet"`, `button "More"`, `button "Sync"`,
+		`progressbar "Upload" value="40%" 0.4/0..1`, `progressbar "Connecting"`, `progressbar "Syncing" value="65%"`,
+		`text "There are new ones"`, `text "3"`, `text "999+"`, `button "Notifications" (7 new)`, `text "New"`,
+		`button "Settings"`, `button "Move to a folder"`, `group "The system's secret store is unavailable.`,
+		`heading "Nothing found"`, `button "Advanced" (Proxy, encoding, keepalive) collapsed`,
+		`heading "Command palette"`, `button "Command palette"`,
+		`image "Remote screen"`, `textfield "Terminal" value="Mago: the x/terminal terminal.`,
+		`group "Connections"`, `heading "Connections"`, `tablist "View"`, `tab "All" selected`,
+		`tablist "Sections"`, `tab "Library" selected`, `tab "Sessions" (2)`, `tablist "Mago"`,
+		`tab "All connections" (24) selected`, `heading "Clients"`, `tab "Archive" disabled`,
+		`heading "Large, scrolled"`, `tablist "Details"`, `button "Modal drawer"`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %s in\n%s", want, s)

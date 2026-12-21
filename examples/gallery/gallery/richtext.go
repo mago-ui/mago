@@ -16,14 +16,14 @@ func (g *Components) richText() []ui.Node {
 		bold := text.Style{Weight: text.Bold}
 		col := ui.Column(
 			m3.RichText{Style: m3.BodyLarge, Spans: []ui.TextSpan{
-				{Text: "Найдено: "}, {Text: "web", Style: bold}, {Text: "-01 и "}, {Text: "web", Style: bold}, {Text: "-02"}}},
+				{Text: "Found: "}, {Text: "web", Style: bold}, {Text: "-01 and "}, {Text: "web", Style: bold}, {Text: "-02"}}},
 			m3.RichText{Style: m3.BodyMedium, Spans: []ui.TextSpan{
-				{Text: "Хост не отвечает. Проверьте, что он включён и в сети.\n"},
-				{Text: "admin@web-02.romashka.local:22 · timeout 15s", Style: mono, Color: c.OnSurfaceVariant}}},
+				{Text: "The host does not answer. Check that it is on and connected.\n"},
+				{Text: "admin@web-02.daisy.local:22 · timeout 15s", Style: mono, Color: c.OnSurfaceVariant}}},
 			m3.RichText{Style: m3.BodyMedium, Spans: []ui.TextSpan{
-				{Text: "Пользователь наследуется от "},
-				{Text: "romashka.local", OnClick: func() { g.lastAction = "romashka.local" }},
-				{Text: ". Последнее: " + orDash(g.lastAction)}}},
+				{Text: "The user is inherited from "},
+				{Text: "daisy.local", OnClick: func() { g.lastAction = "daisy.local" }},
+				{Text: ". Last action: " + orDash(g.lastAction)}}},
 		)
 		col.Gap = 12
 		return ui.Box{Width: 560, Child: col}

@@ -90,7 +90,7 @@ func (e *titleBarElem) Update(cx *ui.Ctx, n ui.Node) {
 	kids = append(kids, ui.Expanded(ui.Box{Align: ui.Center, Child: center}))
 	kids = append(kids, b.End...)
 	if b.WindowButtons && e.frame != nil && env.SystemButtons.Empty() {
-		kids = append(kids, windowButtons(t, e.frame, e.max))
+		kids = append(kids, windowButtons(cx, t, e.frame, e.max))
 	}
 	row := ui.Row(kids...)
 	row.Gap, row.Cross = 4, ui.CrossCenter
@@ -168,7 +168,7 @@ func (e *titleBarElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 
 // windowButtons are the minimize, maximize (or restore) and close
 // buttons of a window that draws its own title bar.
-func windowButtons(t *theme.Theme, f ui.WindowFrame, maximized bool) ui.Node {
+func windowButtons(cx *ui.Ctx, t *theme.Theme, f ui.WindowFrame, maximized bool) ui.Node {
 	c := &t.Colors
 	button := func(ic icons.Icon, label string, click func()) ui.Node {
 		return ui.Describe(ui.Semantics{Label: label}, ui.Clickable{OnClick: click, Content: func(s ui.Interaction) ui.Node {
@@ -177,14 +177,14 @@ func windowButtons(t *theme.Theme, f ui.WindowFrame, maximized bool) ui.Node {
 				child: ui.Box{Width: 24, Height: 24, Align: ui.Center, Child: Icon{Icon: ic, Size: 16, Color: c.OnSurfaceVariant}}}}
 		}})
 	}
-	maxIcon, maxLabel := icons.ExpandLess, "Развернуть"
+	maxIcon, maxLabel := icons.ExpandLess, word(cx, "", "Maximize", "Развернуть")
 	if maximized {
-		maxIcon, maxLabel = icons.ExpandMore, "Восстановить"
+		maxIcon, maxLabel = icons.ExpandMore, word(cx, "", "Restore", "Восстановить")
 	}
 	row := ui.Row(
-		button(icons.ExpandMore, "Свернуть", f.Minimize),
+		button(icons.ExpandMore, word(cx, "", "Minimize", "Свернуть"), f.Minimize),
 		ui.TitleBarControl{Control: ui.ControlMaximize, Child: button(maxIcon, maxLabel, func() { f.SetMaximized(!maximized) })},
-		button(icons.Close, "Закрыть", f.Close),
+		button(icons.Close, word(cx, "", "Close", "Закрыть"), f.Close),
 	)
 	row.Gap = 2
 	return ui.Pad(ui.Insets{Left: 8}, row)

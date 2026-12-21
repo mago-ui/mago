@@ -26,7 +26,7 @@ func (g *Components) dndSection() []ui.Node {
 		if s.over {
 			border, fill = c.Primary, c.PrimaryContainer
 		}
-		text := "Перетащите сюда файлы из файлового менеджера или текст из редактора."
+		text := "Drop files from the file manager here, or text from an editor."
 		if s.dropped != "" {
 			text = s.dropped
 		}
@@ -35,11 +35,11 @@ func (g *Components) dndSection() []ui.Node {
 			OnDrop: func(d ui.Drop) {
 				switch {
 				case len(d.Paths) > 0:
-					s.dropped = "Файлы: " + strings.Join(d.Paths, ", ")
+					s.dropped = "Files: " + strings.Join(d.Paths, ", ")
 				case len(d.URIs) > 0:
-					s.dropped = "Ссылки: " + strings.Join(d.URIs, ", ")
+					s.dropped = "Links: " + strings.Join(d.URIs, ", ")
 				default:
-					s.dropped = "Текст: " + d.Text
+					s.dropped = "Text: " + d.Text
 				}
 			},
 			Child: ui.Box{Width: 480, Height: 96, Color: fill, Radius: t.Shape.Medium, BorderWidth: 1, BorderColor: border,
@@ -51,17 +51,17 @@ func (g *Components) dndSection() []ui.Node {
 		t := theme.Of(cx)
 		c := t.Colors
 		row := ui.Row(m3.Icon{Icon: icons.OpenInNew, Size: 18, Color: c.Primary},
-			m3.Text{Text: "Тащите меня в другое приложение", Style: m3.LabelLarge, Color: c.OnSurface})
+			m3.Text{Text: "Drag me to another application", Style: m3.LabelLarge, Color: c.OnSurface})
 		row.Gap, row.Cross = 8, ui.CrossCenter
 		chip := ui.Box{Height: 32, Radius: t.Shape.Small, BorderWidth: 1, BorderColor: c.Outline,
 			Padding: ui.Insets{Left: 8, Right: 16}, Align: ui.CenterStart, Child: row}
 		return ui.Box{Height: 48, Align: ui.CenterStart, Child: chip} // the chip's 48 dp target
 	})
 	source := dragOut{child: chip,
-		data: ui.DragData{Text: "Привет из Mago"}, onEnd: func(a ui.DropAction) {
-			s.ended = map[ui.DropAction]string{ui.DropNone: "отменено", ui.DropCopy: "скопировано", ui.DropMove: "перенесено"}[a]
+		data: ui.DragData{Text: "Hello from Mago"}, onEnd: func(a ui.DropAction) {
+			s.ended = map[ui.DropAction]string{ui.DropNone: "canceled", ui.DropCopy: "copied", ui.DropMove: "moved"}[a]
 		}}
-	row := ui.Row(source, m3.Text{Text: "Последнее перетаскивание: " + orDash(s.ended)})
+	row := ui.Row(source, m3.Text{Text: "Last drag: " + orDash(s.ended)})
 	row.Gap, row.Cross = 12, ui.CrossCenter
 	return []ui.Node{zone, row}
 }

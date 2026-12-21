@@ -24,8 +24,8 @@ const (
 // outlined container, with a label that rises out of the way when the
 // field has focus or text, optional icons, and supporting text below.
 //
-//	m3.TextField{Label: "Адрес", Value: &host, Supporting: "Имя или IP"}
-//	m3.TextField{Kind: m3.OutlinedField, Label: "Порт", Value: &port, Error: "Число от 1 до 65535"}
+//	m3.TextField{Label: "Address", Value: &host, Supporting: "A name or an IP address"}
+//	m3.TextField{Kind: m3.OutlinedField, Label: "Port", Value: &port, Error: "A number from 1 to 65535"}
 //
 // A non-empty Error replaces Supporting and draws the field in the
 // error color. Placeholder shows in an empty field with focus, or always
@@ -53,8 +53,8 @@ type TextField struct {
 	OnKey    func(ui.KeyEvent) bool
 	Disabled bool
 	// RevealLabel and HideLabel name the visibility toggle a password
-	// field (Input ui.InputPassword) gets at its end: «Показать пароль»
-	// and «Скрыть пароль» by default.
+	// field (Input ui.InputPassword) gets at its end: "Show password"
+	// and "Hide password" by default.
 	RevealLabel, HideLabel string
 
 	// A display field shows shown as plain text in place of the input,
@@ -95,9 +95,9 @@ func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
 	// A password gets M3's visibility toggle at its end, unless the
 	// field has an icon there.
 	if f.Input == ui.InputPassword && f.Trailing.IsZero() && !f.display {
-		f.Trailing, f.TrailingLabel = icons.Visibility, orText(f.RevealLabel, "Показать пароль")
+		f.Trailing, f.TrailingLabel = icons.Visibility, word(cx, f.RevealLabel, "Show password", "Показать пароль")
 		if e.revealed {
-			f.Trailing, f.TrailingLabel = icons.VisibilityOff, orText(f.HideLabel, "Скрыть пароль")
+			f.Trailing, f.TrailingLabel = icons.VisibilityOff, word(cx, f.HideLabel, "Hide password", "Скрыть пароль")
 		}
 		f.OnTrailing = func() { e.revealed = !e.revealed }
 	}
@@ -424,7 +424,7 @@ func (e *fieldElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 // SearchField is the M3 search bar: a pill-shaped field with a search
 // icon, Placeholder as its hint, and a button that clears the text when
 // there is some. Escape clears it too. ClearLabel names that button for
-// screen readers ("Очистить" by default); Leading replaces the search
+// screen readers ("Clear" by default); Leading replaces the search
 // icon. Value must be set.
 //
 // Extension: M3's search bar opens a search view; this is the same pill
@@ -444,17 +444,14 @@ type SearchField struct {
 // NewElement implements ui.Node.
 func (SearchField) NewElement() ui.Element { return newComposite() }
 
-func (s SearchField) build(*ui.Ctx, *theme.Theme) ui.Node {
+func (s SearchField) build(cx *ui.Ctx, _ *theme.Theme) ui.Node {
 	f := TextField{Kind: searchBar, Placeholder: s.Placeholder, Value: s.Value, Leading: s.Leading,
 		OnChange: s.OnChange, OnSubmit: s.OnSubmit, OnKey: s.OnKey, Width: s.Width, Disabled: s.Disabled}
 	if f.Leading.IsZero() {
 		f.Leading = icons.Search
 	}
 	if s.Value != nil && *s.Value != "" && !s.Disabled {
-		f.Trailing, f.TrailingLabel = icons.Close, s.ClearLabel
-		if f.TrailingLabel == "" {
-			f.TrailingLabel = "Очистить"
-		}
+		f.Trailing, f.TrailingLabel = icons.Close, word(cx, s.ClearLabel, "Clear", "Очистить")
 		f.OnTrailing = func() {
 			*s.Value = ""
 			if s.OnChange != nil {

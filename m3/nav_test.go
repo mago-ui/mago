@@ -276,3 +276,15 @@ func TestToolbar(t *testing.T) {
 		t.Errorf("packed actions from %v to %v", first, last)
 	}
 }
+
+// The items of a rail stand in the middle of its 80 dp, however short
+// their labels are.
+func TestRailCentered(t *testing.T) {
+	w := newWin(t, fn(func() ui.Node {
+		return m3.NavigationRail{Label: "Rail", Items: []m3.NavItem{{Label: "A", Icon: icons.Folder}, {Label: "B", Icon: icons.Star}}}
+	}), 80, 400, false)
+	b := w.find(ui.RoleTab, "A").Bounds
+	if mid := (b.X0 + b.X1) / 2; mid != 40 {
+		t.Errorf("the item is at %v, its middle at %v, want 40", b, mid)
+	}
+}

@@ -49,9 +49,9 @@ type SettingsDialog struct {
 	Page        int
 	OnPage      func(int)
 	OnDismiss   func()
-	SearchLabel string // «Найти параметр» by default
-	CloseLabel  string // «Закрыть» by default
-	EmptyText   string // «Ничего не найдено» by default
+	SearchLabel string // "Find a setting" by default
+	CloseLabel  string // "Close" by default
+	EmptyText   string // "Nothing found" by default
 }
 
 // NewElement implements ui.Node.
@@ -84,7 +84,7 @@ func (e *settingsElem) Update(cx *ui.Ctx, n ui.Node) {
 			d.OnPage(i)
 		}
 	}
-	searchLabel := orText(d.SearchLabel, "Найти параметр")
+	searchLabel := word(cx, d.SearchLabel, "Find a setting", "Найти параметр")
 	toggleSearch := func() { e.searching, e.query = !e.searching, "" }
 
 	ws := cx.WindowSize()
@@ -99,7 +99,7 @@ func (e *settingsElem) Update(cx *ui.Ctx, n ui.Node) {
 			Leading: icons.Search, Width: ui.Inf}}
 	}
 	header := ui.Row(
-		IconButton{Icon: icons.Close, Label: orText(d.CloseLabel, "Закрыть"), OnClick: d.OnDismiss},
+		IconButton{Icon: icons.Close, Label: word(cx, d.CloseLabel, "Close", "Закрыть"), OnClick: d.OnDismiss},
 		ui.Expanded(ui.Pad(ui.Insets{Left: 8, Right: 8}, middle)),
 		IconButton{Icon: icons.Search, Label: searchLabel, Toggle: true, Selected: e.searching, OnClick: toggleSearch},
 	)
@@ -130,7 +130,7 @@ func (e *settingsElem) Update(cx *ui.Ctx, n ui.Node) {
 	}
 	var detail ui.Node
 	if len(groups) == 0 && e.searching && e.query != "" {
-		detail = EmptyState{Icon: icons.Search, Title: orText(d.EmptyText, "Ничего не найдено")}
+		detail = EmptyState{Icon: icons.Search, Title: word(cx, d.EmptyText, "Nothing found", "Ничего не найдено")}
 	} else {
 		col := ui.Column(groups...)
 		col.Gap, col.Cross = 16, ui.Stretch

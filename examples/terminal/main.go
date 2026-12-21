@@ -35,12 +35,12 @@ func main() {
 	root := fn(func() ui.Node {
 		return ui.Builder(func(cx *ui.Ctx) ui.Node {
 			t := theme.New(theme.Options{Dark: cx.Env().Dark})
-			return theme.Provide(t, terminal.View{Term: term, Label: "Терминал",
+			return theme.Provide(t, terminal.View{Term: term, Label: "Terminal",
 				OnInput:  func(b []byte) { _, _ = p.Write(b) },
 				OnResize: func(cols, rows int) { _ = p.Resize(cols, rows) }})
 		})
 	})
-	if err := app.Run(app.Options{Title: "Терминал", Width: 900, Height: 560}, root); err != nil {
+	if err := app.Run(app.Options{Title: "Terminal", Language: "en", Width: 900, Height: 560}, root); err != nil {
 		log.Fatal(err)
 	}
 }

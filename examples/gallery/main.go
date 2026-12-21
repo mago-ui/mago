@@ -15,7 +15,7 @@ import (
 )
 
 func main() {
-	o := app.Options{Title: "Mago — компоненты M3", Width: 900, Height: 760, CustomTitleBar: true}
+	o := app.Options{Title: "Mago: M3 components", Language: "en", Width: 900, Height: 760, CustomTitleBar: true}
 	if err := app.Run(o, &Gallery{}); err != nil {
 		log.Fatal(err)
 	}
@@ -43,11 +43,11 @@ func (g *Gallery) Build() ui.Node {
 			o.Contrast = theme.ContrastHigh
 		}
 		t := theme.New(o)
-		bar := m3.TitleBar{Title: "Компоненты Material 3", WindowButtons: true, Start: []ui.Node{m3.MenuBar{Menus: g.menus(dark)}}, End: []ui.Node{
-			m3.IconButton{Icon: icons.Palette, Label: "Другой исходный цвет", OnClick: func() { g.seed = (g.seed + 1) % len(seeds) }},
-			m3.IconButton{Icon: icons.Contrast, Label: "Высокий контраст", Toggle: true, Selected: g.contrast,
+		bar := m3.TitleBar{Title: "Material 3 components", WindowButtons: true, Start: []ui.Node{m3.MenuBar{Menus: g.menus(dark)}}, End: []ui.Node{
+			m3.IconButton{Icon: icons.Palette, Label: "Another seed color", OnClick: func() { g.seed = (g.seed + 1) % len(seeds) }},
+			m3.IconButton{Icon: icons.Contrast, Label: "High contrast", Toggle: true, Selected: g.contrast,
 				OnClick: func() { g.contrast = !g.contrast }},
-			m3.IconButton{Icon: icons.DarkMode, Label: "Тёмная тема", Toggle: true, Selected: dark,
+			m3.IconButton{Icon: icons.DarkMode, Label: "Dark theme", Toggle: true, Selected: dark,
 				OnClick: func() { g.dark, g.darkSet = !dark, true }},
 		}}
 		body := ui.Builder(func(cx *ui.Ctx) ui.Node {
@@ -66,14 +66,14 @@ func (g *Gallery) Build() ui.Node {
 // menus are the gallery's menus with a View menu of the theme controls.
 func (g *Gallery) menus(dark bool) []ui.Menu {
 	ms := g.page.Menus()
-	view := ui.Menu{Label: "Вид", Items: []ui.MenuItem{
-		{Label: "Тема", Items: []ui.MenuItem{
-			{Label: "Как в системе", Checked: !g.darkSet, Do: func() { g.darkSet = false }},
-			{Label: "Светлая", Checked: g.darkSet && !dark, Do: func() { g.dark, g.darkSet = false, true }},
-			{Label: "Тёмная", Checked: g.darkSet && dark, Do: func() { g.dark, g.darkSet = true, true }},
+	view := ui.Menu{Label: "View", Items: []ui.MenuItem{
+		{Label: "Theme", Items: []ui.MenuItem{
+			{Label: "System", Checked: !g.darkSet, Do: func() { g.darkSet = false }},
+			{Label: "Light", Checked: g.darkSet && !dark, Do: func() { g.dark, g.darkSet = false, true }},
+			{Label: "Dark", Checked: g.darkSet && dark, Do: func() { g.dark, g.darkSet = true, true }},
 		}},
-		{Label: "Высокий контраст", Checked: g.contrast, Do: func() { g.contrast = !g.contrast }},
-		{Label: "Другой исходный цвет", Do: func() { g.seed = (g.seed + 1) % len(seeds) }, Divider: true},
+		{Label: "High contrast", Checked: g.contrast, Do: func() { g.contrast = !g.contrast }},
+		{Label: "Another seed color", Do: func() { g.seed = (g.seed + 1) % len(seeds) }, Divider: true},
 	}}
 	return append(ms[:len(ms)-1:len(ms)-1], view, ms[len(ms)-1]) // before Help
 }

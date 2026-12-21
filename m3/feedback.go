@@ -12,8 +12,8 @@ import (
 )
 
 // Banner is the M3 banner: a prominent message across the top of a
-// pane, about something the user should act on («Системное хранилище
-// секретов недоступно»), with one or two actions (text buttons) at its
+// pane, about something the user should act on ("The system's
+// secret store is unavailable"), with one or two actions (text buttons) at its
 // end. It stays until an action closes it. Closed, it takes no room.
 type Banner struct {
 	Open    bool

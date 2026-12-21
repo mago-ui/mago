@@ -16,7 +16,7 @@ import (
 // close button (OnClose); Content fills the middle and scrolls if it is
 // long; Actions (buttons) go at the bottom over a divider. Width is 256
 // unless set. CloseLabel and BackLabel name the buttons for screen
-// readers ("Закрыть", "Назад" if empty).
+// readers ("Close", "Back" if empty).
 type SideSheet struct {
 	Title      string
 	Content    ui.Node
@@ -37,9 +37,9 @@ func (SideSheet) NewElement() ui.Element { return newComposite() }
 // corners on its inner side; the headline title-large on-surface-variant.
 const sideSheetWidth = 256
 
-func (s SideSheet) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
+func (s SideSheet) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	c := &t.Colors
-	sheet := s.body(t)
+	sheet := s.body(cx, t)
 	// The standard sheet: a divider on its start edge, toward the
 	// content.
 	row := ui.Row(ui.Box{Width: 1, Height: ui.Inf, Color: c.Outline}, ui.Expanded(sheet)) // docked-divider-color: outline
@@ -56,16 +56,16 @@ func (s SideSheet) width() float32 {
 }
 
 // body lays out the header, the content and the actions.
-func (s SideSheet) body(t *theme.Theme) ui.Node {
+func (s SideSheet) body(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	c := &t.Colors
 	var head []ui.Node
 	if s.OnBack != nil {
-		head = append(head, IconButton{Icon: icons.ArrowBack, Label: orText(s.BackLabel, "Назад"), OnClick: s.OnBack})
+		head = append(head, IconButton{Icon: icons.ArrowBack, Label: word(cx, s.BackLabel, "Back", "Назад"), OnClick: s.OnBack})
 	}
 	head = append(head, ui.Expanded(ui.Describe(ui.Semantics{Role: ui.RoleHeading},
 		Text{Text: s.Title, Style: TitleLarge, Color: c.OnSurfaceVariant, MaxLines: 1})))
 	if s.OnClose != nil {
-		head = append(head, IconButton{Icon: icons.Close, Label: orText(s.CloseLabel, "Закрыть"), OnClick: s.OnClose})
+		head = append(head, IconButton{Icon: icons.Close, Label: word(cx, s.CloseLabel, "Close", "Закрыть"), OnClick: s.OnClose})
 	}
 	hr := ui.Row(head...)
 	hr.Cross, hr.Gap = ui.CrossCenter, 4
@@ -121,7 +121,7 @@ func (m ModalSideSheet) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 	body := group{sem: ui.Semantics{Role: ui.RoleDialog, Label: sheet.Title},
 		child: surface{corners: radii, color: c.SurfaceContainerLow, level: 1, steady: true, shadow: c.Shadow,
 			child: ui.Box{Width: min(sheet.width(), max(ws.W-2*margin-56, 0)), Height: max(ws.H-2*margin, 0),
-				Child: sheet.body(t)}}}
+				Child: sheet.body(cx, t)}}}
 	exitTo := paint.Pt(sheet.width()+margin, 0) // slides back out at the end edge
 	if rtl {
 		exitTo.X = -exitTo.X
