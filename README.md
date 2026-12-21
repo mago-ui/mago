@@ -73,14 +73,7 @@ The [guide](docs/guide.md) goes on from here. To see every component, clone the 
 | Windows 10 and 11 | Tests with real windows pass in CI. Not yet tried widely by people |
 | macOS 13 and newer | Tests with real windows pass in CI on Apple silicon. **Experimental** |
 
-Not there yet:
-
-- **Screen readers.** Components describe themselves, but nothing passes that on to the system.
-- **GPU rendering.** Mago draws on the CPU and repaints only what changed.
-- **Fonts of its own.** Text uses the system's fonts, so it differs a little between systems.
-- **Several windows** in one program.
-- **Signing and installers.** `mago ship` is a stub.
-- **Mobile and web.**
+Not there yet: screen readers, more than one window, GPU rendering, signing and installers, mobile and web. The [known limitations](docs/limitations.md) list the rest, with workarounds. [CHANGELOG.md](CHANGELOG.md) has the releases.
 
 ## Packages
 

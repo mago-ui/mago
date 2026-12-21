@@ -200,7 +200,7 @@ type PickItem[K comparable] struct {
 // Enter, a double click or the confirm button calls OnPick with the
 // active item; Escape (after it clears the search), the cancel button or
 // a press outside calls OnDismiss. It opens with Selected active. Labels
-// of the buttons and the empty list default to Russian.
+// of the buttons and the empty list follow the language of the interface.
 //
 // Extension: M3 has no picker dialog: it is the M3 simple dialog with a
 // text field and a list.

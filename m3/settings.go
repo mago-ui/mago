@@ -38,7 +38,7 @@ type SettingsPage struct {
 // it. Escape, the close button or a press outside calls OnDismiss.
 //
 // Page is the page shown, with OnPage to keep it outside; without
-// OnPage the dialog keeps it. Labels default to Russian.
+// OnPage the dialog keeps it. Labels follow the language of the interface.
 //
 // Extension: M3 has no settings dialog: it is built from the M3 dialog,
 // tabs, search and lists.
