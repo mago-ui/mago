@@ -504,6 +504,7 @@ func (w *Window) setFocus(c *Ctx) {
 	}
 	if c != nil {
 		w.send(c, FocusEvent{Focused: true})
+		c.Relayout() // a Scroll around it brings it into view
 	}
 	w.needBuild = true
 }

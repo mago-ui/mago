@@ -45,6 +45,10 @@ type Popup struct {
 	// Gap is the space between the anchor and the content.
 	Gap       float32
 	OnDismiss func()
+	// Beside keeps the content in the space below the anchor or above it,
+	// whichever is larger, so that it never covers the anchor: its height
+	// is bounded by that space. Menus that scroll use it.
+	Beside bool
 
 	Modal bool
 	Scrim paint.Color
@@ -149,7 +153,13 @@ func (e *popupElem) Layout(cx *Ctx, c Constraints) Size {
 		if e.n.MatchWidth {
 			mw = min(s.W, ws.W)
 		}
-		cx.kids[1].Layout(Constraints{Min: Size{W: mw}, Max: ws})
+		room := ws
+		if e.n.Beside && e.n.Place == nil {
+			top := cx.ToWindow(paint.Point{}).Y // where the anchor was last placed
+			below, above := ws.H-(top+s.H)-e.n.Gap, top-e.n.Gap
+			room.H = min(ws.H, max(below, above, 0))
+		}
+		cx.kids[1].Layout(Constraints{Min: Size{W: mw}, Max: room})
 	}
 	return s
 }

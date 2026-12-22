@@ -15,6 +15,10 @@ type Scroll struct {
 	// 0 at the start) whenever it changes: an app bar that reacts to the
 	// content scrolled under it.
 	OnScroll func(offset float32)
+	// Fit makes the scroll only as long as its child when the child is
+	// shorter than the space given, instead of filling that space: the
+	// content of a dialog, which scrolls only when the window is small.
+	Fit bool
 }
 
 // NewElement implements Node.
@@ -25,6 +29,7 @@ type scrollElem struct {
 	offset   float32
 	extent   float32 // the child's length
 	reported float32 // the offset last given to OnScroll
+	revealed *Ctx    // the focused element last brought into view
 }
 
 // report tells OnScroll about a new offset.
@@ -90,16 +95,64 @@ func (s *scrollElem) Layout(cx *Ctx, c Constraints) Size {
 			size.W = cs.W
 		}
 	}
+	if s.n.Fit {
+		if s.n.Horizontal {
+			size.W = min(size.W, cs.W)
+		} else {
+			size.H = min(size.H, cs.H)
+		}
+	}
 	size = c.Constrain(size)
 	cx.size = size
 	s.clamp(cx)
+	s.place(k)
+	if unbounded := s.n.Horizontal && c.Max.W >= Inf || !s.n.Horizontal && c.Max.H >= Inf; !unbounded {
+		s.reveal(cx, k) // a measuring pass without bounds shows everything, and proves nothing
+	}
 	s.report()
+	return size
+}
+
+func (s *scrollElem) place(k *Ctx) {
 	if s.n.Horizontal {
 		k.Place(paint.Pt(-s.offset, 0))
 	} else {
 		k.Place(paint.Pt(0, -s.offset))
 	}
-	return size
+}
+
+// reveal scrolls an element inside that just got the focus into view:
+// Tab, the arrows of a list, a menu opening on its chosen item.
+func (s *scrollElem) reveal(cx, k *Ctx) {
+	f := cx.w.focus
+	if f == nil || !k.contains(f) {
+		s.revealed = nil
+		return
+	}
+	if f == s.revealed {
+		return
+	}
+	s.revealed = f
+	// Where it is in the view, from the positions this layout gave: the
+	// transforms of ToWindow are those of the last frame painted.
+	var at paint.Point
+	for c := f; c != cx; c = c.parent {
+		at = at.Add(c.pos)
+	}
+	from, length, view := at.Y, f.size.H, cx.size.H
+	if s.n.Horizontal {
+		from, length, view = at.X, f.size.W, cx.size.W
+	}
+	switch {
+	case from < 0 || length > view:
+		s.offset += from
+	case from+length > view:
+		s.offset += from + length - view
+	default:
+		return
+	}
+	s.clamp(cx)
+	s.place(k)
 }
 
 func (s *scrollElem) clamp(cx *Ctx) {
