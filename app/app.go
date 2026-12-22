@@ -26,6 +26,7 @@ import (
 	"github.com/mago-ui/mago/internal/hot"
 	"github.com/mago-ui/mago/internal/platform"
 	"github.com/mago-ui/mago/internal/platform/native"
+	"github.com/mago-ui/mago/m3"
 	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/text"
 	"github.com/mago-ui/mago/theme"
@@ -44,6 +45,10 @@ type Options struct {
 	// CustomTitleBar lets the application draw the title bar
 	// (m3.TitleBar) where the system allows: the window content then
 	// fills the whole window. ui.Env.Frame is set while it must.
+	//
+	// Without it, where the system draws no frame (GNOME's Wayland
+	// compositor), Run puts an M3 title bar with Title and the window's
+	// buttons over root, and resize edges around it.
 	CustomTitleBar bool
 	// AppID names the application to the desktop: on Linux the name of
 	// its .desktop file (org.example.App), whose icon the shell shows.
@@ -119,6 +124,9 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 		env.SetFullscreen = fs.SetFullscreen
 	}
 	ui.SetDesktop(desktop{d})
+	if !o.CustomTitleBar {
+		root = framed{root: root, title: o.Title}
+	}
 	l := &loop{win: ui.NewWindow(root, env), pw: pw, scale: 1}
 	if m, ok := d.(platform.AppMenu); ok && m.HasMenuBar() {
 		env.SystemMenu, l.menuBar = true, m
@@ -466,4 +474,28 @@ func dragMimes(d ui.DragData) map[string][]byte {
 		m["text/plain"] = []byte(text)
 	}
 	return m
+}
+
+// framed draws a frame around root where the system leaves the window
+// without one and the application did not ask to draw it: a title bar
+// with the window's buttons, and edges to resize it by.
+type framed struct {
+	root  ui.Component
+	title string
+}
+
+// Build implements ui.Component.
+func (f framed) Build() ui.Node {
+	return ui.Builder(func(cx *ui.Ctx) ui.Node {
+		body := f.root.Build()
+		if cx.Env().Frame == nil {
+			return body
+		}
+		bar := ui.Builder(func(cx *ui.Ctx) ui.Node {
+			return m3.TitleBar{Title: f.title, WindowButtons: true, Color: theme.Of(cx).Colors.SurfaceContainer}
+		})
+		col := ui.Column(bar, ui.Expanded(body))
+		col.Cross = ui.Stretch
+		return m3.ResizeEdges{Child: col}
+	})
 }

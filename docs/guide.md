@@ -334,7 +334,7 @@ A text field keeps its own undo, and takes the keys while it has something to un
 - **Links:** `ui.OpenURI` opens a page in the browser.
 - **Drag and drop:** `ui.DropTarget` takes files and text from other applications, and `Ctx.StartDrag` gives them.
 - **Passwords:** the [`secret`](../secret) package keeps them in the system's store. Call it from a goroutine: the system may ask the user to unlock it.
-- **A title bar of your own:** set `app.Options.CustomTitleBar` and put `m3.TitleBar` at the top. On GNOME a window has no frame without it.
+- **A title bar of your own:** set `app.Options.CustomTitleBar` and put `m3.TitleBar` at the top, with search, buttons or menus in it. Without it, on a system that draws no window frames (GNOME), Mago draws a plain title bar with the window's buttons.
 
 ## Languages
 

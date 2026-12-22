@@ -16,7 +16,6 @@ What does not work yet in `v0.1.0-alpha.1`, checked against the code. If somethi
 |---|---|
 | `m3.Text` cannot be selected or copied | Offer a copy button |
 | A text field has no context menu | The keys work; `m3.MenuBar` can hold the Edit menu |
-| On GNOME, a window without `CustomTitleBar` has no frame | Set `app.Options.CustomTitleBar` and draw `m3.TitleBar` |
 | Scroll positions and the text of fields do not survive the restarts of `mago run` | Keep your own values with `ui.Keep` |
 
 ## Components
