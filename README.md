@@ -95,7 +95,7 @@ go test ./...
 scripts/crosscheck.sh   # builds for every system and checks that nothing uses cgo
 ```
 
-The [plan](docs/implementation-plan.md) and the [decisions](docs/adr/README.md) are in Russian.
+[CONTRIBUTING.md](CONTRIBUTING.md) tells how to report a bug and send a change. The [plan](docs/implementation-plan.md) and the [decisions](docs/adr/README.md) are in Russian.
 
 ## License
 

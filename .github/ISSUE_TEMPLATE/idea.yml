@@ -1,0 +1,16 @@
+name: Idea
+description: A component, a feature or a change you would like
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: What you are building, and what is missing or in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it could work
+      description: An API, a link to the Material 3 guidelines, another framework that does it well.
