@@ -1,0 +1,57 @@
+# Known limitations
+
+What does not work yet in `v0.1.0-alpha.1`, checked against the code. If something else gets in your way, please [open an issue](https://github.com/mago-ui/mago/issues) with the output of `mago version` and `mago doctor`.
+
+## Before you choose Mago
+
+- **The API will change.** Any alpha release may break your code. There is no compatibility promise before 1.0.
+- **Screen readers do not work.** Components describe themselves, and tests use that, but nothing passes it on to NVDA, VoiceOver or Orca. Do not use Mago yet where accessibility is required.
+- **One window per program.**
+- **macOS is experimental.** Tests with real windows pass on Apple silicon. It has hardly been used by hand yet, and on Intel it has only been built.
+- **Programs are not signed.** Windows and macOS warn about them when they are downloaded. There are no installers either: `mago ship` is a stub.
+
+## Workarounds
+
+| Limitation | What to do |
+|---|---|
+| A menu longer than the window does not scroll: its last items cannot be reached | Use `m3.PickerDialog`, which scrolls and has a search |
+| A dialog taller than the window does not scroll: its buttons can end up outside | Put long content in a `ui.Scroll` of a fixed height |
+| `m3.Text` cannot be selected or copied | Offer a copy button |
+| A text field has no context menu | The keys work; `m3.MenuBar` can hold the Edit menu |
+| On GNOME, a window without `CustomTitleBar` has no frame | Set `app.Options.CustomTitleBar` and draw `m3.TitleBar` |
+| Scroll positions and the text of fields do not survive the restarts of `mago run` | Keep your own values with `ui.Keep` |
+
+## Components
+
+- `m3.Tree` selects one row, not several.
+- `m3.SegmentedButton` has a single choice.
+- `m3.RichText` links cannot be reached with the keyboard.
+- There are no date and time pickers, no table and no charts.
+- Components follow the Material 3 edition of 2021, not M3 Expressive.
+
+## Text
+
+- Text uses the system's fonts, so it looks a little different on each system. To avoid that, bring your own with `app.Options.Fonts`.
+- Characters that no installed font has show as boxes. `mago doctor` tells when fonts for Chinese and Japanese are missing.
+- In right-to-left languages, an empty text field and sideways scrolling still start at the left.
+- Tab characters show as one space. There is no spell checking.
+- Components' own labels are in English and Russian only.
+
+## Input
+
+- Touch screens can press, but dragging a finger may not scroll. Pinch and rotate gestures do nothing.
+- On Wayland and X11, scrolling stops when the fingers leave the touchpad.
+- On X11, the touchpad scrolls in steps, and input methods need Fcitx 5 or IBus.
+- Capturing the system's shortcuts (`ui.InputCapture`) works on Wayland and Windows. macOS only locks the pointer; X11 captures nothing.
+
+## The system
+
+- File dialogs on Linux need `xdg-desktop-portal`. They are not attached to the window, so they can end up behind it.
+- Choosing a folder on Windows opens the old folder dialog.
+- There is no system tray, no notifications and no printing.
+- `x/terminal/pty`, which runs a local shell, works on Linux only. The terminal component itself works everywhere.
+- `mago build` writes no version information into Windows programs and makes no universal macOS binaries.
+
+## Speed
+
+Mago draws on the CPU and repaints only what changed. Ordinary interfaces run at the screen's rate. Large areas that change in every frame, such as full-screen animation on a 4K display, will use a lot of processor time. There is no GPU rendering yet.

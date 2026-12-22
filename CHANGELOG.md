@@ -1,0 +1,38 @@
+# Changelog
+
+## v0.1.0-alpha.1 (not released yet)
+
+The first public release of Mago: desktop applications in Go that look like Material 3, on Windows, macOS and Linux, with no cgo and no C compiler.
+
+**This is an early alpha.** Try it and tell us what breaks, but do not build a product on it yet. The API will change, and [some things are missing](docs/limitations.md): screen readers, signing and more than one window among them.
+
+### Try it
+
+You need [Go](https://go.dev/dl/) 1.27 or newer.
+
+```bash
+go install github.com/mago-ui/mago/cmd/mago@v0.1.0-alpha.1
+mago new example.org/hello
+cd hello
+mago run
+```
+
+The [guide](docs/guide.md) goes on from there.
+
+### What is in it
+
+- **Material 3 components** in package `m3`: buttons, text fields, lists, chips, navigation, tabs, dialogs, sheets, menus, progress and more, checked against Google's design tokens.
+- **For the desktop:** resizable panes, a tree, a command palette, a settings dialog, menu bars, a title bar of your own.
+- **Themes from one color:** light, dark and high contrast, following the system.
+- **Text:** Chinese and Japanese through the system's input methods, right-to-left scripts, color emoji.
+- **The system:** file dialogs, clipboard, drag and drop between applications, and passwords in the system's store.
+- **The `mago` command:** `new`, `run` with hot reload that keeps your state, `build` for any system from any other, and `doctor`.
+- **`magotest`:** tests of windows without a screen, with snapshots.
+
+### Systems
+
+| System | State |
+|---|---|
+| Linux, Wayland and X11 | Run by hand on KDE |
+| Windows 10 and 11 | Tests with real windows pass; not yet tried widely by people |
+| macOS 13 and newer | Tests with real windows pass on Apple silicon; experimental |
