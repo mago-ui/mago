@@ -91,7 +91,9 @@ func (e *widthLimitElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 // confirming one last). While Open it takes all input: Tab stays inside,
 // and Escape or a press on the scrim calls OnDismiss (nil keeps it open
 // until an action closes it). The focus moves to its first control and
-// back when it closes. It is 280 to 560 dp wide, or Width.
+// back when it closes. It is 280 to 560 dp wide, or Width. Where the
+// window is too short, the text and content scroll between the headline
+// and the actions.
 type Dialog struct {
 	Open      bool
 	Icon      icons.Icon
@@ -108,41 +110,153 @@ func (Dialog) NewElement() ui.Element { return newComposite() }
 
 func (d Dialog) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
 	c := &t.Colors
-	var kids []ui.Node
+	// The icon and the headline stay, and so do the actions; the text
+	// and content between them scroll when the window is too small.
+	var head, body []ui.Node
 	align := ui.CrossStart
 	if !d.Icon.IsZero() {
 		align = ui.CrossCenter
-		kids = append(kids, Icon{Icon: d.Icon, Color: c.Secondary})
+		head = append(head, Icon{Icon: d.Icon, Color: c.Secondary})
 	}
 	if d.Headline != "" {
 		ta := text.Start
 		if !d.Icon.IsZero() {
 			ta = text.Center
 		}
-		kids = append(kids, Text{Text: d.Headline, Style: HeadlineSmall, Color: c.OnSurface, Align: ta})
+		head = append(head, Text{Text: d.Headline, Style: HeadlineSmall, Color: c.OnSurface, Align: ta})
 	}
 	if d.Text != "" {
-		kids = append(kids, ui.Box{Width: ui.Inf, Child: Text{Text: d.Text, Style: BodyMedium, Color: c.OnSurfaceVariant}})
+		body = append(body, ui.Box{Width: ui.Inf, Child: Text{Text: d.Text, Style: BodyMedium, Color: c.OnSurfaceVariant}})
 	}
 	if d.Content != nil {
-		kids = append(kids, d.Content)
+		body = append(body, d.Content)
 	}
-	col := ui.Column(kids...)
-	col.Gap, col.Cross = 16, align
-	body := []ui.Node{col}
+	var top, middle, bottom ui.Node
+	if len(head) > 0 {
+		col := ui.Column(head...)
+		col.Gap, col.Cross = 16, align
+		top = col
+	}
+	if len(body) > 0 {
+		col := ui.Column(body...)
+		col.Gap, col.Cross = 16, align
+		middle = ui.Scroll{Fit: true, Child: col}
+	}
 	if len(d.Actions) > 0 {
 		acts := ui.Row(d.Actions...)
 		acts.Gap, acts.Main = 8, ui.MainEnd
-		body = append(body, ui.Box{Width: ui.Inf, Padding: ui.Insets{Top: 24}, Child: acts})
+		bottom = ui.Box{Width: ui.Inf, Child: acts}
 	}
-	inner := ui.Column(body...)
-	inner.Cross = ui.Stretch
+	inner := dialogLayout{top: top, middle: middle, bottom: bottom, divider: c.OutlineVariant}
 	box := ui.Box{MinWidth: 280, Width: d.Width, Padding: ui.All(24), Child: inner}
 	content := appear{dur: 150 * time.Millisecond, child: widthLimit{max: 560, margin: 48,
 		child: group{sem: ui.Semantics{Role: ui.RoleDialog, Label: d.Headline, Description: d.Text},
 			child: surface{radius: t.Shape.ExtraLarge, color: c.SurfaceContainerHigh, level: 3, shadow: c.Shadow, child: box}}}}
 	return ui.Popup{Open: d.Open, Modal: true, Scrim: c.Scrim.WithAlpha(0.32), Place: center, Exit: dialogExit,
 		OnDismiss: d.OnDismiss, Content: content}
+}
+
+// dialogLayout stacks a dialog's parts: top and bottom as tall as they
+// need, middle (a fitting Scroll) in what is left. While the middle
+// scrolls, dividers part it from the others, as M3 has it.
+type dialogLayout struct {
+	top, middle, bottom ui.Node
+	divider             paint.Color
+}
+
+func (dialogLayout) NewElement() ui.Element { return &dialogLayoutElem{} }
+
+type dialogLayoutElem struct {
+	n            dialogLayout
+	parts        []int // the child of top, middle and bottom; -1 for none
+	scrolls      bool
+	lineA, lineB float32 // where the dividers are
+}
+
+func (e *dialogLayoutElem) Update(cx *ui.Ctx, n ui.Node) {
+	e.n = n.(dialogLayout)
+	var kids []ui.Node
+	e.parts = e.parts[:0]
+	for _, p := range []ui.Node{e.n.top, e.n.middle, e.n.bottom} {
+		if p == nil {
+			e.parts = append(e.parts, -1)
+			continue
+		}
+		e.parts = append(e.parts, len(kids))
+		kids = append(kids, p)
+	}
+	cx.SetChildren(kids...)
+}
+
+func (e *dialogLayoutElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
+	const gap, actionsGap = 16, 24
+	w := c.Max.W
+	if w >= ui.Inf {
+		w = 0
+	}
+	sizes := [3]ui.Size{}
+	layout := func(part int, maxH float32) {
+		if i := e.parts[part]; i >= 0 {
+			sizes[part] = cx.Child(i).Layout(ui.Constraints{Min: ui.Size{W: min(c.Min.W, w)}, Max: ui.Size{W: c.Max.W, H: maxH}})
+		}
+	}
+	layout(0, ui.Inf)
+	layout(2, ui.Inf)
+	spaces := float32(0)
+	if e.parts[0] >= 0 && e.parts[1] >= 0 {
+		spaces += gap
+	}
+	if e.parts[2] >= 0 && (e.parts[0] >= 0 || e.parts[1] >= 0) {
+		spaces += actionsGap
+	}
+	left := max(c.Max.H-sizes[0].H-sizes[2].H-spaces, 0)
+	layout(1, left)
+	// A fitting Scroll fills its space only when its content is longer.
+	e.scrolls = e.parts[1] >= 0 && left < ui.Inf && sizes[1].H >= left-0.5
+	// Every part as wide as the widest, as a stretched column has them.
+	width := min(max(sizes[0].W, sizes[1].W, sizes[2].W, c.Min.W), c.Max.W)
+	for part, maxH := range [3]float32{ui.Inf, left, ui.Inf} {
+		if i := e.parts[part]; i >= 0 {
+			sizes[part] = cx.Child(i).Layout(ui.Constraints{Min: ui.Size{W: width}, Max: ui.Size{W: width, H: maxH}})
+		}
+	}
+	y := float32(0)
+	for part := range 3 {
+		i := e.parts[part]
+		if i < 0 {
+			continue
+		}
+		if y > 0 {
+			if part == 2 {
+				y += actionsGap
+			} else {
+				y += gap
+			}
+		}
+		switch part {
+		case 1:
+			e.lineA = y - gap/2
+		case 2:
+			e.lineB = y - actionsGap/2
+		}
+		cx.Child(i).Place(paint.Pt(0, y))
+		y += sizes[part].H
+	}
+	return c.Constrain(ui.Size{W: width, H: y})
+}
+
+func (e *dialogLayoutElem) Paint(cx *ui.Ctx, l *paint.List) {
+	cx.PaintChildren(l)
+	if !e.scrolls {
+		return
+	}
+	w := cx.Size().W
+	if e.parts[0] >= 0 {
+		l.FillRect(paint.XYWH(-24, e.lineA, w+48, 1), paint.Solid(e.n.divider))
+	}
+	if e.parts[2] >= 0 {
+		l.FillRect(paint.XYWH(-24, e.lineB, w+48, 1), paint.Solid(e.n.divider))
+	}
 }
 
 // BottomSheet is the M3 modal bottom sheet: Content on a sheet that
@@ -440,7 +554,7 @@ type Menu struct {
 func (Menu) NewElement() ui.Element { return newComposite() }
 
 func (m Menu) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
-	return ui.Popup{Open: m.Open, Child: m.Anchor, AlignEnd: m.AlignEnd, OnDismiss: m.OnDismiss, Exit: menuExit,
+	return ui.Popup{Open: m.Open, Beside: true, Child: m.Anchor, AlignEnd: m.AlignEnd, OnDismiss: m.OnDismiss, Exit: menuExit,
 		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(cx, m.Items, m.OnDismiss))}}
 }
 

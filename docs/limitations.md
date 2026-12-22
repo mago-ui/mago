@@ -14,8 +14,6 @@ What does not work yet in `v0.1.0-alpha.1`, checked against the code. If somethi
 
 | Limitation | What to do |
 |---|---|
-| A menu longer than the window does not scroll: its last items cannot be reached | Use `m3.PickerDialog`, which scrolls and has a search |
-| A dialog taller than the window does not scroll: its buttons can end up outside | Put long content in a `ui.Scroll` of a fixed height |
 | `m3.Text` cannot be selected or copied | Offer a copy button |
 | A text field has no context menu | The keys work; `m3.MenuBar` can hold the Edit menu |
 | On GNOME, a window without `CustomTitleBar` has no frame | Set `app.Options.CustomTitleBar` and draw `m3.TitleBar` |

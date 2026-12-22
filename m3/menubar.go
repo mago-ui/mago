@@ -58,7 +58,7 @@ func (e *menuBarElem) Update(cx *ui.Ctx, n ui.Node) {
 		if open {
 			exp = ui.ExpansionExpanded
 		}
-		titles[i] = ui.Popup{Open: open, Exit: menuExit,
+		titles[i] = ui.Popup{Open: open, Beside: true, Exit: menuExit,
 			OnDismiss: func() {
 				if e.open == i {
 					e.open = -1

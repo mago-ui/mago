@@ -46,7 +46,7 @@ type menuList struct {
 	close func()
 }
 
-func (menuList) NewElement() ui.Element { return &menuElem{open: -1, refocus: -1} }
+func (menuList) NewElement() ui.Element { return &menuElem{open: -1, refocus: -1, revealed: -1} }
 
 type menuElem struct {
 	n       menuList
@@ -55,6 +55,10 @@ type menuElem struct {
 	refocus int   // the item to focus once its submenu closed, -1 for none
 	focusIn bool  // move the focus into the open submenu (opened by a key)
 	kid     []int // the child of each item
+	// A menu taller than the window scrolls: by offset, over items
+	// extent tall in a view of height view.
+	offset, extent, view float32
+	revealed             int // the child last scrolled into view as it took the focus
 }
 
 const menuPad = 8
@@ -172,6 +176,9 @@ func (e *menuElem) Update(cx *ui.Ctx, n ui.Node) {
 	}
 }
 
+// menuMargin keeps a menu that fills the window's height off its edges.
+const menuMargin = 8
+
 func (e *menuElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 	w := max(c.Min.W, 112)
 	for i := range cx.Len() {
@@ -179,14 +186,42 @@ func (e *menuElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 		w = max(w, cx.Child(i).Layout(ui.Loose(ui.Size{W: ui.Inf, H: ui.Inf})).W)
 	}
 	w = min(w, c.Max.W)
-	y := float32(menuPad)
+	heights := make([]float32, cx.Len())
+	e.extent = 2 * menuPad
 	for i := range cx.Len() {
-		k := cx.Child(i)
-		s := k.Layout(ui.Constraints{Min: ui.Size{W: w}, Max: ui.Size{W: w, H: ui.Inf}})
-		k.Place(paint.Pt(0, y))
-		y += s.H
+		heights[i] = cx.Child(i).Layout(ui.Constraints{Min: ui.Size{W: w}, Max: ui.Size{W: w, H: ui.Inf}}).H
+		e.extent += heights[i]
 	}
-	return c.Constrain(ui.Size{W: w, H: y + menuPad})
+	e.view = e.extent
+	if c.Max.H < ui.Inf {
+		e.view = min(e.extent, max(c.Max.H-2*menuMargin, 2*menuPad+48))
+	}
+	// The item that just took the focus comes into view.
+	focused, top := -1, float32(menuPad)
+	for i := range cx.Len() {
+		if cx.Child(i).FocusWithin() {
+			focused = i
+			break
+		}
+		top += heights[i]
+	}
+	if focused >= 0 && focused != e.revealed {
+		switch bottom := top + heights[focused]; {
+		case top-menuPad < e.offset:
+			e.offset = top - menuPad
+		case bottom+menuPad > e.offset+e.view:
+			e.offset = bottom + menuPad - e.view
+		}
+	}
+	e.revealed = focused
+	e.offset = min(max(e.offset, 0), e.extent-e.view)
+	y := menuPad - e.offset
+	for i := range cx.Len() {
+		cx.Child(i).Place(paint.Pt(0, y))
+		y += heights[i]
+	}
+	cx.SetClip(e.extent > e.view)
+	return c.Constrain(ui.Size{W: w, H: e.view})
 }
 
 func (e *menuElem) Paint(cx *ui.Ctx, l *paint.List) {
@@ -195,7 +230,17 @@ func (e *menuElem) Paint(cx *ui.Ctx, l *paint.List) {
 	rr := paint.RoundRect(paint.XYWH(0, 0, sz.W, sz.H), e.n.t.Shape.ExtraSmall)
 	elevation(l, rr, 2, c.Shadow)
 	l.FillRRect(rr, paint.Solid(c.SurfaceContainer))
+	if e.extent <= e.view {
+		cx.PaintChildren(l)
+		return
+	}
+	l.PushClipRRect(rr)
 	cx.PaintChildren(l)
+	l.Pop()
+	// Where the view is, as ui.Scroll shows it.
+	length := max(e.view*e.view/e.extent, 24)
+	at := (e.view - length) * e.offset / (e.extent - e.view)
+	l.FillRRect(paint.RoundRect(paint.XYWH(sz.W-6, at, 4, length), 2), paint.Solid(c.OnSurfaceVariant.WithAlpha(0.5)))
 }
 
 // Semantics implements ui.Semanticer.
@@ -219,6 +264,15 @@ func (e *menuElem) item(cx *ui.Ctx, p paint.Point) int {
 // items and wrapping around; opens and closes submenus with the arrows
 // across, and as the pointer rests on items.
 func (e *menuElem) Event(cx *ui.Ctx, ev ui.Event) bool {
+	if s, ok := ev.(ui.ScrollEvent); ok {
+		old := e.offset
+		e.offset = min(max(e.offset+s.Delta.Y, 0), max(e.extent-e.view, 0))
+		if e.offset == old {
+			return false
+		}
+		cx.Relayout()
+		return true
+	}
 	if p, ok := ev.(ui.PointerEvent); ok {
 		if p.Kind != ui.PointerMove {
 			return false
@@ -376,7 +430,7 @@ func (e *selectElem[T]) Update(cx *ui.Ctx, n ui.Node) {
 	}
 	sem := ui.Semantics{Role: ui.RoleComboBox, Label: label, Value: shown, Disabled: e.disabled}
 	var anchor, below ui.Node
-	popup := ui.Popup{Open: e.open, Content: menu(t, items), Exit: menuExit, OnDismiss: func() { e.open = false }}
+	popup := ui.Popup{Open: e.open, Beside: true, Content: menu(t, items), Exit: menuExit, OnDismiss: func() { e.open = false }}
 	switch d := n.(type) {
 	case Dropdown[T]:
 		support, color := d.Supporting, t.Colors.OnSurfaceVariant
