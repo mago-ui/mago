@@ -18,7 +18,7 @@ import (
 // Fonts is a font collection: fonts added from memory and, optionally,
 // the system's. It picks a face for every character from a chain of
 // families: the style's family first, then the fallback chain, one font
-// per script (ADR 0005). Fonts is safe for concurrent use.
+// per script. Fonts is safe for concurrent use.
 type Fonts struct {
 	mu       sync.Mutex
 	fm       *fontscan.FontMap
@@ -102,7 +102,7 @@ func (fs *Fonts) SetFallback(families ...string) {
 // DefaultFallback returns the fallback chain for an OS (a GOOS value): the
 // UI font, then one font per script. Without an explicit chain fontscan
 // takes whatever font covers a character first: Verdana for Latin and
-// Japanese MS Gothic for Chinese on Windows 10 (spike 1.4).
+// Japanese MS Gothic for Chinese on Windows 10.
 func DefaultFallback(goos string) []string {
 	switch goos {
 	case "windows":

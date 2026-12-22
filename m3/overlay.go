@@ -511,9 +511,9 @@ func (e *snackTimerElem) Paint(cx *ui.Ctx, l *paint.List) {
 type MenuItem struct {
 	Label    string
 	Icon     icons.Icon
-	Shortcut string // shown at the end: «Ctrl+N»
+	Shortcut string // shown at the end: "Ctrl+N"
 	// Keys, when Shortcut is empty, are shown at the end as the platform
-	// writes them: «⌘N» on macOS, «Ctrl+N» elsewhere.
+	// writes them: "⌘N" on macOS, "Ctrl+N" elsewhere.
 	Keys     ui.Shortcut
 	OnClick  func()
 	Disabled bool
@@ -538,7 +538,7 @@ func menuItems(cx *ui.Ctx, items []MenuItem, dismiss func()) []menuItem {
 }
 
 // Menu is the M3 menu: a list of actions that opens next to Anchor (an
-// overflow «⋮» button), below it or above when there is no room, at its
+// overflow "⋮" button), below it or above when there is no room, at its
 // start edge or AlignEnd. A click on an item runs it and calls
 // OnDismiss, as Escape and a press outside do; the owner sets Open to
 // false. The arrows move between items.

@@ -5,8 +5,8 @@
 // clips, transforms and translucent layers, filled with solid colors,
 // gradients or images. Recording does not touch pixels. A backend then
 // executes the list: internal/gpu/soft draws it on the CPU into the
-// window's frame buffer, and the GPU backend will draw the same list with
-// wgpu. Both must produce the same picture up to antialiasing (ADR 0004).
+// window's frame buffer. A GPU backend, still to come, will draw the
+// same list to the same picture, up to antialiasing.
 //
 // Coordinates are float32 in user space. The list keeps the current
 // transform while recording and stores the full user-to-device transform

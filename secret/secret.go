@@ -17,8 +17,8 @@
 // can warn with a banner and keep secrets for the session only.
 //
 // Items are stored as other libraries store them, so they can share
-// them: attributes «service» and «username» in the Secret Service, the
-// target «service:account» in the Credential Manager, a generic password
+// them: attributes "service" and "username" in the Secret Service, the
+// target "service:account" in the Credential Manager, a generic password
 // in the Keychain.
 package secret
 

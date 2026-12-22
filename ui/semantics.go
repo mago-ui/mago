@@ -9,8 +9,9 @@ import (
 
 // Semantics describes a widget to assistive technology: screen readers,
 // voice control, UI automation and tests. The window collects them into
-// a tree of SemNodes (Window.Semantics); the bridge to the OS
-// accessibility API (UI Automation, NSAccessibility, AT-SPI) is step 10.
+// a tree of SemNodes (Window.Semantics), which tests use. The bridge to
+// the system's accessibility API (UI Automation, NSAccessibility, AT-SPI),
+// which screen readers need, is not there yet.
 //
 // Widgets give semantics in two ways: an Element implements Semanticer
 // (Text, TextInput, Clickable and Scroll do), or a node is wrapped in

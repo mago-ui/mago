@@ -1,8 +1,8 @@
 // Command mago is the Mago command-line tool: new, run, build, ship, doctor.
 //
 // new creates a project, run runs it with hot reload, build builds and
-// packages it and doctor checks the computer; ship comes with the steps
-// of docs/implementation-plan.md.
+// packages it and doctor checks the computer; ship, to sign and publish
+// programs, is not there yet.
 package main
 
 import (

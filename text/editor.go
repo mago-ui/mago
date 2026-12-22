@@ -11,7 +11,7 @@ import (
 // Editor is the model of an editable text: the text, the selection, the
 // IME's preedit text and the undo history. It knows nothing of keys or
 // platforms: the UI layer turns key presses, clicks and IME events into
-// its methods (which keys mean what is platform behavior, step 5).
+// its methods, following the platform's rules (ui.Behavior).
 //
 // Offsets are byte offsets into Text. The zero Editor is not usable: set
 // Fonts. Change Params between calls freely; the layout follows.
