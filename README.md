@@ -69,7 +69,7 @@ The [guide](docs/guide.md) goes on from here. To see every component, clone the 
 
 | System | State |
 |---|---|
-| Linux, Wayland and X11 | Run by hand on KDE. On GNOME, windows need `CustomTitleBar`: without it they have no frame |
+| Linux, Wayland and X11 | Run by hand on KDE. On GNOME, which draws no window frames, Mago draws one |
 | Windows 10 and 11 | Tests with real windows pass in CI. Not yet tried widely by people |
 | macOS 13 and newer | Tests with real windows pass in CI on Apple silicon. **Experimental** |
 

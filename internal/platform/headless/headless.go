@@ -28,6 +28,9 @@ type Config struct {
 	// MenuBar plays a system with a menu bar of its own (macOS): the
 	// driver takes the application's menu (platform.AppMenu).
 	MenuBar bool
+	// ClientDecorations plays a compositor that draws no window frames
+	// (GNOME): every window is ConfigEvent.ClientDecorated.
+	ClientDecorations bool
 }
 
 // Driver implements platform.Driver.

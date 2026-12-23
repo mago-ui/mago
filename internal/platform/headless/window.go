@@ -72,7 +72,7 @@ func (w *Window) resize(pw, ph int) {
 
 func (w *Window) config() platform.ConfigEvent {
 	return platform.ConfigEvent{Window: w, Width: w.w, Height: w.h, Scale: w.scale, Maximized: w.maximized,
-		Fullscreen: w.fullscreen, ClientDecorated: w.opts.CustomTitleBar, SystemEdges: w.opts.CustomTitleBar && w.tb.systemEdges,
+		Fullscreen: w.fullscreen, ClientDecorated: w.opts.CustomTitleBar || w.d.cfg.ClientDecorations, SystemEdges: w.opts.CustomTitleBar && w.tb.systemEdges,
 		SystemButtons: w.tb.systemButtons}
 }
 
