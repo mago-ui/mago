@@ -1,6 +1,5 @@
-// Package m3 holds the Material 3 components (step 7 of
-// docs/implementation-plan.md): buttons, fields, lists, dialogs and the
-// rest, drawn from the theme of package theme with all M3 states,
+// Package m3 holds the Material 3 components: buttons, fields, lists,
+// dialogs and the rest, drawn from the theme of package theme with all M3 states,
 // keyboard use and semantics.
 //
 // Components are plain structs; set the fields you need:
@@ -16,8 +15,7 @@
 //
 // Components follow the M3 2021 spec: the Material Web component tokens
 // of tokens/versions/v0_192, which tokens_test.go checks; values of M3
-// 2024 and M3 Expressive are not used. docs/m3-audit.md records how the
-// package compares with them.
+// 2024 and M3 Expressive are not used.
 //
 // # Extensions
 //

@@ -21,9 +21,9 @@ type PaletteItem struct {
 	Icon     icons.Icon
 	// IconColor is OnSurfaceVariant unless set.
 	IconColor paint.Color
-	Shortcut  string // shown at the end: «Ctrl+N»
+	Shortcut  string // shown at the end: "Ctrl+N"
 	// Keys, when Shortcut is empty, are shown at the end as the platform
-	// writes them: «⌘N» on macOS, «Ctrl+N» elsewhere.
+	// writes them: "⌘N" on macOS, "Ctrl+N" elsewhere.
 	Keys     ui.Shortcut
 	Disabled bool
 	OnRun    func()

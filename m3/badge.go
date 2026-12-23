@@ -11,7 +11,7 @@ import (
 
 // Badge is the M3 badge: a small dot that something is new (Dot), or a
 // pill with a count or a short Text. Counts above Max (999 by default)
-// show as «999+». A badge with nothing to show draws nothing. Label is
+// show as "999+". A badge with nothing to show draws nothing. Label is
 // what screen readers say; the text by default, and nothing for a dot
 // without it.
 type Badge struct {

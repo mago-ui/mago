@@ -3,7 +3,7 @@
 // and 24-bit, scroll regions, the alternate screen, mouse and paste
 // modes), a screen with scrollback, and View, which draws it as a grid
 // of a monospace font and turns keys, the mouse and pastes into the
-// bytes programs expect (step 7, group 12 of docs/implementation-plan.md).
+// bytes programs expect.
 //
 // A Terminal is fed with the output of a program (Write, from any
 // goroutine) and answers it through OnReply; a View shows it and sends

@@ -1,5 +1,5 @@
-// Package theme holds the design tokens of Material 3 (step 6 of
-// docs/implementation-plan.md): color roles made from a seed color with
+// Package theme holds the design tokens of Material 3: color roles made
+// from a seed color with
 // dynamic color, the type scale, shapes, elevation, state layer
 // opacities and motion. A Theme is passed down the widget tree with
 // Provide and read with Of; Animated changes it with a transition.

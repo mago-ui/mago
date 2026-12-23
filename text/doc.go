@@ -1,6 +1,6 @@
 // Package text lays out and edits text: fonts and fallback, shaping,
 // bidirectional text, line breaking, ellipsis, hit testing and an editor
-// model with undo and IME composition (ADR 0005).
+// model with undo and IME composition.
 //
 // Shaping, script segmentation and font parsing come from go-text
 // (a Go port of HarfBuzz); the layout on top of it is Mago's own:

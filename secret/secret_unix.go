@@ -31,7 +31,7 @@ type ssSecret struct {
 }
 
 // ssConn is a connection with an open session. Secrets travel the
-// session bus as they are (the «plain» algorithm): only processes of the
+// session bus as they are (the "plain" algorithm): only processes of the
 // same user can read that bus, and they can read the store anyway.
 type ssConn struct {
 	conn    *dbus.Conn

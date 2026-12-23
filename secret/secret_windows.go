@@ -114,7 +114,7 @@ func del(service, account string) error {
 
 // available reads a credential no one writes: a session without a
 // credential store (a service account) fails differently than with
-// «not found».
+// "not found".
 func available() error {
 	if err := advapi32.Load(); err != nil {
 		return unavailable(err)

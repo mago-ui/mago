@@ -157,7 +157,7 @@ func (s Shortcut) Matches(k KeyEvent, b Behavior) bool {
 }
 
 // Label writes the shortcut as the platform shows it in menus and
-// tooltips: «⇧⌘Z» on macOS, «Ctrl+Shift+Z» elsewhere. It is "" for a
+// tooltips: "⇧⌘Z" on macOS, "Ctrl+Shift+Z" elsewhere. It is "" for a
 // shortcut without keys on the platform.
 func (s Shortcut) Label(b Behavior) string {
 	cs := s.combos(b.OS)

@@ -1,5 +1,5 @@
 // Package ui is the core of Mago: the tree of widgets, layout, painting and
-// input routing (step 5 of docs/implementation-plan.md, ADR 0007).
+// input routing.
 //
 // # Model
 //
