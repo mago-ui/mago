@@ -148,7 +148,9 @@ func (f *Form) Build() ui.Node {
 }
 ```
 
-`OnSubmit` runs on Enter. `Input: ui.InputPassword` hides the text and adds a button that shows it.
+`OnSubmit` runs on Enter. `Input: ui.InputPassword` hides the text and adds a button that shows it. A right click opens the field's Cut, Copy and Paste menu.
+
+Text that users may want to copy, such as an address or an error, takes `m3.Text{Text: s, Selectable: true}`.
 
 Chinese, Japanese and Korean need nothing from you: the system's input method composes the text in the field, underlined, and shows its candidates at the caret.
 

@@ -43,6 +43,7 @@ type Ctx struct {
 	mounted   bool
 	queued    bool // waiting for a local rebuild
 	focusable bool
+	noTab     bool // focusable, but Tab passes it by
 	keepFocus bool // a press in it leaves the focus where it is
 	clip      bool
 	hovered   bool
@@ -297,6 +298,10 @@ func (cx *Ctx) RedrawAt(t time.Duration) {
 		cx.w.wake, cx.w.hasWake = t, true
 	}
 }
+
+// SetTabStop sets whether Tab stops at a focusable element. Off, the
+// element takes the focus only when clicked, as selectable text does.
+func (cx *Ctx) SetTabStop(b bool) { cx.noTab = !b }
 
 // SetFocusable makes the element reachable with Tab.
 func (cx *Ctx) SetFocusable(b bool) {

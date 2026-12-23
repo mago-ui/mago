@@ -14,15 +14,13 @@ What does not work yet in `v0.1.0-alpha.1`, checked against the code. If somethi
 
 | Limitation | What to do |
 |---|---|
-| `m3.Text` cannot be selected or copied | Offer a copy button |
-| A text field has no context menu | The keys work; `m3.MenuBar` can hold the Edit menu |
 | Scroll positions and the text of fields do not survive the restarts of `mago run` | Keep your own values with `ui.Keep` |
 
 ## Components
 
 - `m3.Tree` selects one row, not several.
 - `m3.SegmentedButton` has a single choice.
-- `m3.RichText` links cannot be reached with the keyboard.
+- `m3.RichText` links cannot be reached with the keyboard, and rich text cannot be selected; plain `m3.Text` can (`Selectable`).
 - There are no date and time pickers, no table and no charts.
 - Components follow the Material 3 edition of 2021, not M3 Expressive.
 

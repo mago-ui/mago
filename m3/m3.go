@@ -91,13 +91,21 @@ type Text struct {
 	Color    paint.Color
 	Align    text.Align
 	MaxLines int
+	// Selectable lets the user select the text and copy it: with the
+	// mouse, the keys, and a context menu of Copy and Select All.
+	Selectable bool
 }
 
 // NewElement implements ui.Node.
 func (Text) NewElement() ui.Element { return newComposite() }
 
-func (x Text) build(_ *ui.Ctx, t *theme.Theme) ui.Node {
-	return ui.Text{Text: x.Text, Style: x.Style.Style(t), Color: x.Color, Align: x.Align, MaxLines: x.MaxLines}
+func (x Text) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
+	n := ui.Text{Text: x.Text, Style: x.Style.Style(t), Color: x.Color, Align: x.Align, MaxLines: x.MaxLines,
+		Selectable: x.Selectable, SelectionColor: t.Colors.Primary.WithAlpha(0.3)}
+	if !x.Selectable {
+		return n
+	}
+	return ContextMenu{Child: n, Items: editMenu(cx, []editCommand{{ui.CommandCopy, false}, {ui.CommandSelectAll, false}})}
 }
 
 // Heading is a Text that screen readers announce as a heading.
