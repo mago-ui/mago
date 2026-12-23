@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0-alpha.1 (not released yet)
+## v0.1.0-alpha.1 (2026-12-23)
 
 The first public release of Mago: desktop applications in Go that look like Material 3, on Windows, macOS and Linux, with no cgo and no C compiler.
 
