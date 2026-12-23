@@ -89,34 +89,25 @@ func TestWindow(t *testing.T) {
 			return
 		}
 
-		// Keys and text.
+		// Keys, then text, apart: the message loop makes a character of
+		// each WM_KEYDOWN it translates, and one landing between the two
+		// halves of a posted surrogate pair would break it (the system's
+		// own pairs come together).
 		post(w, wmKeyDown, 'A', keyLParam(0x1e, false))
-		post(w, wmChar, 'a', keyLParam(0x1e, false))
 		post(w, wmKeyDown, 'A', keyLParam(0x1e, false)|1<<30) // auto-repeat
 		post(w, wmKeyUp, 'A', keyLParam(0x1e, true))
-		post(w, wmChar, 0xd83d, 0) // 😀 as a surrogate pair
-		post(w, wmChar, 0xde00, 0)
-		post(w, wmChar, 0x0d, 0)                                 // Enter: a key, not text
 		post(w, wmKeyDown, 0x25, keyLParam(0x4b, false)|1<<24)   // VK_LEFT, extended
 		post(w, wmKeyDown, vkProcessKey, keyLParam(0x1e, false)) // taken by the IME: no event
 		post(w, wmKeyDown, 0x26, keyLParam(0x48, false)|1<<24)   // VK_UP
-		// The message loop also makes a character of each WM_KEYDOWN it
-		// translates, which comes among the posted messages in no fixed
-		// order: gather the events, then check the keys in their order
-		// and the text apart.
 		var keys []platform.KeyEvent
-		var texts []string
 		for timeout := time.After(5 * time.Second); len(keys) < 5; {
 			select {
 			case e := <-d.Events():
-				switch e := e.(type) {
-				case platform.KeyEvent:
-					keys = append(keys, e)
-				case platform.TextEvent:
-					texts = append(texts, e.Text)
+				if k, ok := e.(platform.KeyEvent); ok {
+					keys = append(keys, k)
 				}
 			case <-timeout:
-				t.Errorf("keys %+v, texts %q", keys, texts)
+				t.Errorf("keys %+v", keys)
 				return
 			}
 		}
@@ -135,30 +126,35 @@ func TestWindow(t *testing.T) {
 		if k := keys[4]; k.Key != platform.KeyUp {
 			t.Errorf("VK_PROCESSKEY not skipped: %+v", k)
 		}
-		// Settle the text that may still come after the last key.
-		for drain := time.After(200 * time.Millisecond); ; {
-			select {
-			case e := <-d.Events():
-				if x, ok := e.(platform.TextEvent); ok {
-					texts = append(texts, x.Text)
+		// drain takes what comes for a moment: the characters the keys
+		// above were translated into.
+		drain := func() []platform.Event {
+			var got []platform.Event
+			for end := time.After(300 * time.Millisecond); ; {
+				select {
+				case e := <-d.Events():
+					got = append(got, e)
+				case <-end:
+					return got
 				}
-				continue
-			case <-drain:
-			}
-			break
-		}
-		emoji := 0
-		for _, x := range texts {
-			switch x {
-			case "😀":
-				emoji++
-			case "a":
-			default:
-				t.Errorf("text %q among %q: Enter is a key, not text", x, texts)
 			}
 		}
-		if emoji != 1 || !slices.Contains(texts, "a") {
-			t.Errorf("texts %q: want the posted a and one 😀 from the surrogate pair", texts)
+		drain()
+		post(w, wmChar, 'a', keyLParam(0x1e, false))
+		post(w, wmChar, 0xd83d, 0) // 😀 as a surrogate pair
+		post(w, wmChar, 0xde00, 0)
+		post(w, wmChar, 0x0d, 0) // Enter: a key, not text
+		var texts []string
+		for _, e := range drain() {
+			switch e := e.(type) {
+			case platform.TextEvent:
+				texts = append(texts, e.Text)
+			case platform.KeyEvent:
+				t.Errorf("a key from WM_CHAR: %+v", e)
+			}
+		}
+		if !slices.Equal(texts, []string{"a", "😀"}) {
+			t.Errorf("texts %q, want a and 😀", texts)
 		}
 
 		// Mouse.
