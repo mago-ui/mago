@@ -1,0 +1,32 @@
+name: Bug
+description: Something does not work or looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. A screenshot helps when it looks wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: program
+    attributes:
+      label: A program that shows it
+      description: The smallest one you can make, if you can.
+      render: go
+  - type: textarea
+    id: version
+    attributes:
+      label: mago version and mago doctor
+      description: Run both in your project and paste what they print.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: For example Windows 11, macOS 15 on Apple silicon, Fedora 41 with GNOME on Wayland.
+    validations:
+      required: true
