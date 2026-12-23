@@ -163,8 +163,14 @@ func (e *fieldElem) Update(cx *ui.Ctx, n ui.Node) {
 		},
 		OnSubmit: f.OnSubmit, OnKey: f.OnKey, Disabled: f.Disabled, Reveal: e.revealed,
 	})
-	if f.display {
+	switch {
+	case f.display:
 		input = ui.Describe(ui.Semantics{Hidden: true}, Text{Text: f.shown, Style: BodyLarge, Color: dis(c.OnSurface), MaxLines: 1})
+	case !f.Disabled:
+		// A right click, the Menu key or Shift+F10 open the edit menu.
+		secret := f.Input == ui.InputPassword
+		input = ContextMenu{Child: input, Items: editMenu(cx, []editCommand{
+			{ui.CommandCut, secret}, {ui.CommandCopy, secret}, {ui.CommandPaste, false}, {ui.CommandSelectAll, false}})}
 	}
 	hidden := func(s string, style TypeStyle, col paint.Color) ui.Node {
 		if s == "" {

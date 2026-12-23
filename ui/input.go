@@ -182,6 +182,17 @@ func (t *inputElem) event(cx *Ctx, e Event) bool {
 	case PointerEvent:
 		x, y := e.Pos.X+t.scroll, e.Pos.Y
 		switch {
+		case cx.Env().Behavior.IsContextClick(e):
+			// The focus, and the caret unless the press is in the
+			// selection, for a context menu around the input to act on;
+			// the press goes on to it.
+			cx.Focus()
+			i := ed.Layout().IndexAt(x, y)
+			if a, b := ed.SelectionRange(); i < a || i > b || a == b {
+				ed.Click(x, y, 1, false)
+			}
+			cx.Relayout()
+			return false
 		case e.Kind == PointerPress && e.Button == ButtonLeft:
 			cx.Focus()
 			ed.Click(x, y, e.Clicks, e.Mods&key.ModShift != 0)

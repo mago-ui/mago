@@ -100,29 +100,65 @@ func TestWindow(t *testing.T) {
 		post(w, wmKeyDown, 0x25, keyLParam(0x4b, false)|1<<24)   // VK_LEFT, extended
 		post(w, wmKeyDown, vkProcessKey, keyLParam(0x1e, false)) // taken by the IME: no event
 		post(w, wmKeyDown, 0x26, keyLParam(0x48, false)|1<<24)   // VK_UP
-		k := next[platform.KeyEvent](t, d, nil)
-		if k.Key != platform.KeyA || !k.Pressed || k.Repeat || k.Logical != 'a' {
+		// The message loop also makes a character of each WM_KEYDOWN it
+		// translates, which comes among the posted messages in no fixed
+		// order: gather the events, then check the keys in their order
+		// and the text apart.
+		var keys []platform.KeyEvent
+		var texts []string
+		for timeout := time.After(5 * time.Second); len(keys) < 5; {
+			select {
+			case e := <-d.Events():
+				switch e := e.(type) {
+				case platform.KeyEvent:
+					keys = append(keys, e)
+				case platform.TextEvent:
+					texts = append(texts, e.Text)
+				}
+			case <-timeout:
+				t.Errorf("keys %+v, texts %q", keys, texts)
+				return
+			}
+		}
+		if k := keys[0]; k.Key != platform.KeyA || !k.Pressed || k.Repeat || k.Logical != 'a' {
 			t.Errorf("key %+v", k)
 		}
-		if tx := next[platform.TextEvent](t, d, nil); tx.Text != "a" {
-			t.Errorf("text %q", tx.Text)
-		}
-		if k := next[platform.KeyEvent](t, d, nil); !k.Repeat {
+		if k := keys[1]; k.Key != platform.KeyA || !k.Repeat {
 			t.Errorf("repeat %+v", k)
 		}
-		if k := next[platform.KeyEvent](t, d, nil); k.Pressed || k.Key != platform.KeyA {
+		if k := keys[2]; k.Pressed || k.Key != platform.KeyA {
 			t.Errorf("release %+v", k)
 		}
-		// The message loop makes an "a" of its own from each key press
-		// above, which may come before the emoji.
-		if tx := next(t, d, func(e platform.TextEvent) bool { return e.Text != "a" }); tx.Text != "😀" {
-			t.Errorf("surrogates %q", tx.Text)
-		}
-		if k := next[platform.KeyEvent](t, d, nil); k.Key != platform.KeyLeft {
+		if k := keys[3]; k.Key != platform.KeyLeft {
 			t.Errorf("left %+v", k)
 		}
-		if k := next[platform.KeyEvent](t, d, nil); k.Key != platform.KeyUp {
+		if k := keys[4]; k.Key != platform.KeyUp {
 			t.Errorf("VK_PROCESSKEY not skipped: %+v", k)
+		}
+		// Settle the text that may still come after the last key.
+		for drain := time.After(200 * time.Millisecond); ; {
+			select {
+			case e := <-d.Events():
+				if x, ok := e.(platform.TextEvent); ok {
+					texts = append(texts, x.Text)
+				}
+				continue
+			case <-drain:
+			}
+			break
+		}
+		emoji := 0
+		for _, x := range texts {
+			switch x {
+			case "😀":
+				emoji++
+			case "a":
+			default:
+				t.Errorf("text %q among %q: Enter is a key, not text", x, texts)
+			}
+		}
+		if emoji != 1 || !slices.Contains(texts, "a") {
+			t.Errorf("texts %q: want the posted a and one 😀 from the surrogate pair", texts)
 		}
 
 		// Mouse.

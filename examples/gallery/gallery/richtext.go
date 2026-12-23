@@ -25,6 +25,9 @@ func (g *Components) richText() []ui.Node {
 				{Text: "daisy.local", OnClick: func() { g.lastAction = "daisy.local" }},
 				{Text: ". Last action: " + orDash(g.lastAction)}}},
 		)
+		col.Children = append(col.Children,
+			m3.Text{Text: "Selectable: srv-01.example.org, port 2222. Drag, double-click, or right-click to copy.",
+				Style: m3.BodyMedium, Selectable: true})
 		col.Gap = 12
 		return ui.Box{Width: 560, Child: col}
 	})}

@@ -38,13 +38,15 @@ type Window struct {
 	semActs   map[uint64]semTarget // the nodes of the last Semantics call
 	lastSemID uint64
 
-	focus    *Ctx
-	keyFocus bool   // focus came from the keyboard: show the focus ring
-	hover    []*Ctx // the elements under the pointer, deepest first
-	capture  *Ctx   // the element that took the press of the held buttons
-	popups   []*Ctx // the open Popups, in paint order
-	pointer  paint.Point
-	inside   bool
+	focus *Ctx
+	// selection is the selectable text with a selection, if any.
+	selection *Ctx
+	keyFocus  bool   // focus came from the keyboard: show the focus ring
+	hover     []*Ctx // the elements under the pointer, deepest first
+	capture   *Ctx   // the element that took the press of the held buttons
+	popups    []*Ctx // the open Popups, in paint order
+	pointer   paint.Point
+	inside    bool
 	// Multiple clicks.
 	pressAt     time.Duration
 	pressPos    paint.Point
@@ -367,7 +369,16 @@ func (w *Window) pointerEvent(e PointerEvent) {
 		e.Clicks = w.clicks(e)
 		w.dismissPopups(target)
 		w.keyFocus = false
-		if w.focus != nil && !w.focus.contains(target) && !keepsFocus(target) {
+		// A press elsewhere takes the focus away, but not one in the
+		// popup that holds it: a click on another item of a menu would
+		// leave the menu without the focus it gives back as it closes.
+		// A press outside a selected text, and outside the menus that act
+		// on it, drops its selection.
+		if s := w.selection; s != nil && !s.contains(target) && popupContent(target) == nil {
+			w.selected(nil)
+		}
+		if w.focus != nil && !w.focus.contains(target) && !keepsFocus(target) &&
+			(popupContent(w.focus) == nil || popupContent(w.focus) != popupContent(target)) {
 			w.setFocus(nil)
 		}
 		if h := w.bubble(target, localize); h != nil {
@@ -516,7 +527,7 @@ func (w *Window) moveFocus(back bool) {
 	var all []*Ctx
 	var walk func(c *Ctx)
 	walk = func(c *Ctx) {
-		if c.focusable {
+		if c.focusable && !c.noTab {
 			all = append(all, c)
 		}
 		for _, k := range c.kids {
@@ -593,4 +604,15 @@ func (w *Window) TextInput() (s TextInputState, ok bool) {
 	s = t.TextInput(c)
 	s.Caret = c.xf.TransformRect(s.Caret)
 	return s, true
+}
+
+// popupContent returns the content of the popup c is in, the innermost,
+// or nil.
+func popupContent(c *Ctx) *Ctx {
+	for ; c != nil && c.parent != nil; c = c.parent {
+		if _, ok := c.parent.el.(*popupElem); ok && len(c.parent.kids) > 1 && c.parent.kids[1] == c {
+			return c
+		}
+	}
+	return nil
 }

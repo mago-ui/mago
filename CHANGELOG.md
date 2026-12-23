@@ -24,7 +24,7 @@ The [guide](docs/guide.md) goes on from there.
 - **Material 3 components** in package `m3`: buttons, text fields, lists, chips, navigation, tabs, dialogs, sheets, menus, progress and more, checked against Google's design tokens.
 - **For the desktop:** resizable panes, a tree, a command palette, a settings dialog, menu bars, a title bar of your own.
 - **Themes from one color:** light, dark and high contrast, following the system.
-- **Text:** Chinese and Japanese through the system's input methods, right-to-left scripts, color emoji.
+- **Text:** Chinese and Japanese through the system's input methods, right-to-left scripts, color emoji; selectable text, and the edit menu of text fields.
 - **The system:** file dialogs, clipboard, drag and drop between applications, and passwords in the system's store.
 - **The `mago` command:** `new`, `run` with hot reload that keeps your state, `build` for any system from any other, and `doctor`.
 - **`magotest`:** tests of windows without a screen, with snapshots.
