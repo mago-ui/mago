@@ -25,7 +25,8 @@
 // Tree, Stepper, SearchField, EditRow, SwitchRow, SelectRow, ActionRow,
 // SettingsDialog, PickerDialog, CommandPalette, EmptyState, Expandable,
 // StatusIndicator and Toolbar (M3 Expressive's docked toolbar), and the
-// fields Button.Destructive, Tab.OnClose and ListItem.Selected.
+// fields Button.Destructive, Tab.OnClose, Tab.Status, Tab.Menu,
+// Tabs.OnMove, Tabs.MoreLabel and ListItem.Selected.
 package m3
 
 import (

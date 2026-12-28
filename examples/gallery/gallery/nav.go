@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"slices"
+
 	"github.com/mago-ui/mago/m3"
 	"github.com/mago-ui/mago/m3/icons"
 	"github.com/mago-ui/mago/paint"
@@ -73,16 +75,32 @@ func (n *navState) section() []ui.Node {
 		ui.Box{Width: 560, BorderWidth: 1, BorderColor: border, Padding: ui.All(1), Child: n.sessionsDemo()}}
 }
 
-// sessionsDemo shows session tabs that close, over a docked toolbar.
+// sessionsDemo shows session tabs over a docked toolbar: they close,
+// move, show their state and have a menu.
 func (n *navState) sessionsDemo() ui.Node {
 	var tabs []m3.Tab
+	closeTab := func(i int) {
+		n.sessions = append(n.sessions[:i:i], n.sessions[i+1:]...)
+		if n.session >= len(n.sessions) {
+			n.session = max(len(n.sessions)-1, 0)
+		}
+	}
 	for i, name := range n.sessions {
-		tabs = append(tabs, m3.Tab{Label: name, OnClose: func() {
-			n.sessions = append(n.sessions[:i:i], n.sessions[i+1:]...)
-			if n.session >= len(n.sessions) {
-				n.session = max(len(n.sessions)-1, 0)
-			}
-		}})
+		st := &m3.StatusIndicator{Status: m3.StatusOK, Label: "Connected"}
+		if name == "nas" {
+			st = &m3.StatusIndicator{Status: m3.StatusOff, Label: "Disconnected"}
+		}
+		tabs = append(tabs, m3.Tab{Label: name, Status: st, OnClose: func() { closeTab(i) },
+			Menu: []m3.MenuItem{
+				{Label: "Duplicate", Icon: icons.ContentCopy, OnClick: func() {
+					n.sessions = slices.Insert(n.sessions, i+1, name)
+					n.session = i + 1
+				}},
+				{Label: "Close", Icon: icons.Close, Divider: true, OnClick: func() { closeTab(i) }},
+				{Label: "Close others", Disabled: len(n.sessions) < 2, OnClick: func() {
+					n.sessions, n.session = []string{name}, 0
+				}},
+			}})
 	}
 	body := "All sessions are closed"
 	if n.session < len(n.sessions) {
@@ -93,7 +111,12 @@ func (n *navState) sessionsDemo() ui.Node {
 	}
 	col := ui.Column(
 		m3.Tabs{Label: "Sessions", Secondary: true, Scrollable: true, Selected: n.session,
-			OnSelect: func(i int) { n.session = i }, Tabs: tabs},
+			OnSelect: func(i int) { n.session = i }, Tabs: tabs,
+			OnMove: func(from, to int) {
+				s := n.sessions[from]
+				n.sessions = slices.Insert(slices.Delete(n.sessions, from, from+1), to, s)
+				n.session = to
+			}},
 		ui.Box{Width: ui.Inf, Height: 96, Align: ui.Center, Child: m3.Text{Text: body}},
 		m3.Toolbar{Label: "Session", Actions: []ui.Node{
 			act(icons.ContentCopy, "Copy"), act(icons.ContentPaste, "Paste"), act(icons.Keyboard, "Keys"),
