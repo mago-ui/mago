@@ -113,6 +113,7 @@ type Window struct {
 	dragging bool
 	dragData ui.DragData
 	dragEnd  func(ui.DropAction)
+	closed   bool
 }
 
 // FrameInterval is the time between two frames.
@@ -149,6 +150,7 @@ func New(t testing.TB, root ui.Component, o Options) *Window {
 	env := &ui.Env{Fonts: fs, Behavior: b, Dark: o.Dark, ReduceMotion: o.ReduceMotion, TextScale: o.TextScale,
 		Locale: o.Locale, Background: c.Surface, TextColor: c.OnSurface, SystemMenu: o.SystemMenu}
 	w := &Window{Window: ui.NewWindow(root, env), t: t, o: o}
+	env.Close = func() { w.closed = true }
 	env.StartDrag = func(d ui.DragData, onEnd func(ui.DropAction)) error {
 		w.dragging, w.dragData, w.dragEnd = true, d, onEnd
 		return nil
@@ -191,6 +193,20 @@ func (w *Window) Settle() {
 		w.Frame()
 	}
 }
+
+// RequestClose plays the user's asking to close the window (its close
+// button, Alt+F4, ⌘Q): the window's ui.CloseGuard answers, and the window
+// closes unless it says no. It draws a frame after.
+func (w *Window) RequestClose() {
+	if w.Window.RequestClose() {
+		w.closed = true
+	}
+	w.Frame()
+}
+
+// Closed reports whether the window has closed: the user's request was
+// granted, or the application called Env.Close.
+func (w *Window) Closed() bool { return w.closed }
 
 // Resize changes the window's size.
 func (w *Window) Resize(width, height float32) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `ui.CloseGuard` asks before the window closes: from its close button, Alt+F4, ⌘Q or the buttons of `m3.TitleBar`. `Env.Close` closes the window from the program. On Windows the end of the session waits for the answer. `magotest` plays it with `RequestClose` and `Closed`.
+
 ## v0.1.0-alpha.1 (2026-12-23)
 
 The first public release of Mago: desktop applications in Go that look like Material 3, on Windows, macOS and Linux, with no cgo and no C compiler.

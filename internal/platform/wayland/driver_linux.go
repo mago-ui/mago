@@ -208,9 +208,9 @@ func (d *Driver) fail(err error) {
 		fn()
 	}
 	for _, w := range d.windows {
-		d.q.Push(platform.CloseRequestEvent{Window: w})
+		d.q.Push(platform.CloseRequestEvent{Window: w, Lost: true})
 	}
-	d.q.Push(platform.QuitRequestEvent{})
+	d.q.Push(platform.QuitRequestEvent{Lost: true})
 }
 
 func (d *Driver) shutdown() {

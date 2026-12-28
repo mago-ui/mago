@@ -63,6 +63,8 @@ type Window struct {
 	// The application's menu (AppMenu), and what runs once the frame is
 	// built: commands of menu items sent to the focus.
 	appMenu    *Ctx
+	closeGuard *Ctx // the CloseGuard in the tree, guard its node
+	guard      CloseGuard
 	menus      []Menu
 	onMenuKey  func()
 	afterBuild []func()
@@ -584,6 +586,9 @@ func (w *Window) forget(c *Ctx) {
 	delete(w.controls, c)
 	if w.appMenu == c {
 		w.appMenu, w.menus, w.onMenuKey = nil, nil, nil
+	}
+	if w.closeGuard == c {
+		w.closeGuard, w.guard = nil, CloseGuard{}
 	}
 	if i := slices.Index(w.hover, c); i >= 0 {
 		w.hover = slices.Delete(w.hover, i, i+1)

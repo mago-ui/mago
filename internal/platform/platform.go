@@ -82,6 +82,15 @@ type Window interface {
 	Close()
 }
 
+// CloseGuarder is a Window that can hold the end of the session up while
+// the application asks the user before closing it (Windows). Drivers
+// that can do so implement it.
+type CloseGuarder interface {
+	// SetCloseGuard tells the system that closing the window needs the
+	// user's answer, and why ("Unsaved changes"); "" clears it.
+	SetCloseGuard(reason string)
+}
+
 // TitleBar is a Window that lets the application drive it from a title
 // bar of its own: a window made with Options.CustomTitleBar, or one the
 // system leaves undecorated (ConfigEvent.ClientDecorated). Drivers that

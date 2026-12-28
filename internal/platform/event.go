@@ -48,11 +48,17 @@ type FocusEvent struct {
 
 // CloseRequestEvent says the user asked to close a window (the close
 // button, Alt+F4). The window stays open until the application closes it.
-type CloseRequestEvent struct{ Window Window }
+// Lost says the display went away instead: there is no one to ask, and
+// the application closes the window.
+type CloseRequestEvent struct {
+	Window Window
+	Lost   bool
+}
 
 // QuitRequestEvent says the user asked to quit the application (Cmd+Q on
-// macOS, session end).
-type QuitRequestEvent struct{}
+// macOS, the end of the session on Windows and macOS). Lost says the
+// display went away instead.
+type QuitRequestEvent struct{ Lost bool }
 
 // SettingsEvent reports new system settings.
 type SettingsEvent struct{ Settings Settings }
