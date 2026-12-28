@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"strings"
-
 	"github.com/mago-ui/mago/internal/platform"
 	"github.com/mago-ui/mago/ui/key"
 )
@@ -37,16 +35,14 @@ type MenuItem struct {
 	Items []MenuItem
 }
 
-// Text returns the item's label in the language of l.
-func (it MenuItem) Text(l Locale) string {
+// Text returns the item's label: its Label, or the name of its Command
+// in the language of the interface at cx, as Word gives it.
+func (it MenuItem) Text(cx *Ctx) string {
 	if it.Label != "" || it.Command == CommandNone {
 		return it.Label
 	}
 	n := commandNames[it.Command]
-	if strings.HasPrefix(l.Language, "ru") {
-		return n[1]
-	}
-	return n[0]
+	return Word(cx, n[0], n[1])
 }
 
 // Shortcut returns the item's keys, without Do.
@@ -182,7 +178,7 @@ func (w *Window) SystemMenus() []platform.Menu {
 	items = func(in []MenuItem) []platform.MenuItem {
 		var out []platform.MenuItem
 		for _, it := range in {
-			p := platform.MenuItem{ID: id, Title: it.Text(w.env.Locale), Divider: it.Divider,
+			p := platform.MenuItem{ID: id, Title: it.Text(w.appMenu), Divider: it.Divider,
 				Disabled: it.Disabled, Checked: it.Checked}
 			id++
 			if it.Items != nil {

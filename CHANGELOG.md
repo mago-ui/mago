@@ -4,6 +4,7 @@
 
 - Tabs: `Tab.Status` shows a status indicator before the label, and `Tab.Menu` is the tab's context menu. With `Tabs.OnMove`, tabs reorder by dragging or with Ctrl+Shift+Page Up and Page Down. Scrollable tabs that do not fit get a button listing them all.
 - `ui.PointerInterceptor` lets an element take a press from the element below it once the press turns into a drag.
+- `ui.Translator` gives the application's words for the labels components show on their own ("Close", "Cut"): provide one with `ui.Provide`. `m3.Words` lists them all, for a test that finds the missing ones. `ui.MenuItem.Text` now takes the `*ui.Ctx` instead of a `Locale`.
 - `m3.Tree` takes `Menu` and `EmptyMenu`: a right click selects the row and opens its menu at the pointer, the Menu key and Shift+F10 open it at the selected row, and below the rows opens the empty menu. `m3.ContextMenu` gains `OnOpen` and `KeyAt` for lists like it.
 - `ui.AutoFocus` gives the focus to the first field inside it when it appears, and again when its `Again` value changes.
 - `ui.CloseGuard` asks before the window closes: from its close button, Alt+F4, ⌘Q or the buttons of `m3.TitleBar`. `Env.Close` closes the window from the program. On Windows the end of the session waits for the answer. `magotest` plays it with `RequestClose` and `Closed`.

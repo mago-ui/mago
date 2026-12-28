@@ -152,6 +152,8 @@ func (f *Form) Build() ui.Node {
 
 A field that should take the focus when its screen appears, such as the password of a login screen, goes in `ui.AutoFocus{Child: field}`. Set `Again` to a counter to focus it again, after a wrong password for one.
 
+Components label some things themselves: "Close", "Cut", "Show password". They come in English, or Russian in a Russian locale. For another language, provide a `ui.Translator` above the page, `ui.Provide(ui.Translator(func(en string) string { return catalog[en] }), page)`, and check in a test that `catalog` has every one of `m3.Words()`.
+
 Text that users may want to copy, such as an address or an error, takes `m3.Text{Text: s, Selectable: true}`.
 
 Chinese, Japanese and Korean need nothing from you: the system's input method composes the text in the field, underlined, and shows its candidates at the caret.

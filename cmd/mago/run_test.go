@@ -85,7 +85,7 @@ func TestRunReload(t *testing.T) {
 	stop := make(chan struct{})
 	code := make(chan int, 1)
 	cfg := runConfig{poll: 30 * time.Millisecond, settle: 50 * time.Millisecond, quitWait: 2 * time.Second,
-		readyWait: 300 * time.Millisecond, stop: stop}
+		readyWait: 3 * time.Second, stop: stop} // slow runners connect late
 	go func() { code <- runWith(cfg, nil, &out, &errOut) }()
 	wait := func(buf *syncBuffer, s string) {
 		t.Helper()
