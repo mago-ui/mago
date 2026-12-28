@@ -166,9 +166,10 @@ func TestWindow(t *testing.T) {
 		procClientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&pt)))
 		post(w, wmMouseWheel, uintptr(uint16(120))<<16, uintptr(uint16(pt.y))<<16|uintptr(uint16(pt.x)))
 		// The real cursor is elsewhere, so Windows may report a leave right
-		// after the enter, and the next move enters again.
+		// after the enter, and the next move enters again. When it is over
+		// the window already, the first move is no enter.
 		notLeave := func(p platform.PointerEvent) bool { return p.Kind != platform.PointerLeave }
-		if p := next(t, d, notLeave); p.Kind != platform.PointerEnter || p.X != 10 || p.Y != 20 {
+		if p := next(t, d, notLeave); (p.Kind != platform.PointerEnter && p.Kind != platform.PointerMove) || p.X != 10 || p.Y != 20 {
 			t.Errorf("enter %+v", p)
 		}
 		if p := next(t, d, notLeave); p.Kind != platform.PointerPress || p.Button != platform.ButtonLeft || p.Buttons != platform.ButtonLeft {
