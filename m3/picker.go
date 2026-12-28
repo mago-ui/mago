@@ -297,7 +297,7 @@ func (e *pickerElem[K]) Update(cx *ui.Ctx, n ui.Node) {
 		Button{Kind: TextButton, Label: word(cx, p.ConfirmLabel, "Choose", "Выбрать"), OnClick: pick, Disabled: !e.has},
 	)
 	actions.Gap, actions.Main = 8, ui.MainEnd
-	search := autofocus{child: TextField{Kind: OutlinedField, Value: &e.query, Placeholder: p.Placeholder,
+	search := ui.AutoFocus{Child: TextField{Kind: OutlinedField, Value: &e.query, Placeholder: p.Placeholder,
 		Leading: icons.Search, Width: ui.Inf,
 		OnChange: func(string) { e.scroller.Reveal(0) },
 		OnKey: func(k ui.KeyEvent) bool {

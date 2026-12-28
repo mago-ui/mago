@@ -95,7 +95,7 @@ func (e *settingsElem) Update(cx *ui.Ctx, n ui.Node) {
 	var middle = ui.Describe(ui.Semantics{Role: ui.RoleHeading},
 		Text{Text: d.Title, Style: TitleLarge, Color: c.OnSurface, MaxLines: 1})
 	if e.searching {
-		middle = autofocus{child: TextField{Kind: OutlinedField, Value: &e.query, Placeholder: searchLabel,
+		middle = ui.AutoFocus{Child: TextField{Kind: OutlinedField, Value: &e.query, Placeholder: searchLabel,
 			Leading: icons.Search, Width: ui.Inf}}
 	}
 	header := ui.Row(

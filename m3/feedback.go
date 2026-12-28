@@ -306,21 +306,3 @@ func (e *turnIconElem) Paint(cx *ui.Ctx, l *paint.List) {
 
 // Semantics implements ui.Semanticer: decoration.
 func (e *turnIconElem) Semantics(*ui.Ctx) ui.Semantics { return ui.Semantics{Hidden: true} }
-
-// autofocus gives the focus to the first control in its child when it
-// appears: the search field of a picker.
-type autofocus struct{ child ui.Node }
-
-func (autofocus) NewElement() ui.Element { return &autofocusElem{} }
-
-type autofocusElem struct {
-	ui.PassThrough
-	done bool
-}
-
-func (e *autofocusElem) Update(cx *ui.Ctx, n ui.Node) {
-	cx.SetChildren(n.(autofocus).child)
-	if !e.done {
-		e.done = cx.FocusFirst()
-	}
-}

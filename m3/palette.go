@@ -197,7 +197,7 @@ func (e *paletteElem) Update(cx *ui.Ctx, n ui.Node) {
 			Text{Text: p.Placeholder, Style: BodyLarge, Color: c.OnSurfaceVariant, MaxLines: 1}))),
 		ui.Key("input", ui.Describe(ui.Semantics{Label: p.Placeholder}, input)),
 	}}
-	head := []ui.Node{lead, ui.Expanded(autofocus{child: field})}
+	head := []ui.Node{lead, ui.Expanded(ui.AutoFocus{Child: field})}
 	if e.query != "" {
 		head = append(head, IconButton{Icon: icons.Close, Label: word(cx, "", "Clear", "Очистить"), OnClick: func() { e.query = "" }})
 	}

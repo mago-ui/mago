@@ -150,6 +150,8 @@ func (f *Form) Build() ui.Node {
 
 `OnSubmit` runs on Enter. `Input: ui.InputPassword` hides the text and adds a button that shows it. A right click opens the field's Cut, Copy and Paste menu.
 
+A field that should take the focus when its screen appears, such as the password of a login screen, goes in `ui.AutoFocus{Child: field}`. Set `Again` to a counter to focus it again, after a wrong password for one.
+
 Text that users may want to copy, such as an address or an error, takes `m3.Text{Text: s, Selectable: true}`.
 
 Chinese, Japanese and Korean need nothing from you: the system's input method composes the text in the field, underlined, and shows its candidates at the caret.
