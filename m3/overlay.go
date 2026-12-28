@@ -565,6 +565,14 @@ func (m Menu) build(cx *ui.Ctx, t *theme.Theme) ui.Node {
 type ContextMenu struct {
 	Child ui.Node
 	Items []MenuItem
+	// OnOpen, when set, gives the items as the menu opens, in place of
+	// Items: a list or a tree whose menu depends on the row the press
+	// fell on. Nothing opens when it gives none.
+	OnOpen func() []MenuItem
+	// KeyAt, when set, says where the Menu key and Shift+F10 open the
+	// menu, in window coordinates: at the selected row of a list. Without
+	// it, or when it reports false, the menu opens in Child's middle.
+	KeyAt func() (paint.Point, bool)
 }
 
 // NewElement implements ui.Node.
@@ -572,17 +580,24 @@ func (ContextMenu) NewElement() ui.Element { return &contextElem{} }
 
 type contextElem struct {
 	ui.PassThrough
-	open bool
-	at   paint.Point // where, in window coordinates
+	n     ContextMenu
+	open  bool
+	at    paint.Point // where, in window coordinates
+	items []MenuItem  // what OnOpen gave as it opened
 }
 
 func (e *contextElem) Update(cx *ui.Ctx, n ui.Node) {
 	m := n.(ContextMenu)
+	e.n = m
 	t := theme.Of(cx)
 	dismiss := func() { e.open = false }
 	at := e.at
+	items := m.Items
+	if m.OnOpen != nil {
+		items = e.items
+	}
 	cx.SetChildren(ui.Popup{Open: e.open, Child: m.Child, OnDismiss: dismiss, Exit: menuExit,
-		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(cx, m.Items, dismiss))},
+		Content: appear{dur: 100 * time.Millisecond, child: menu(t, menuItems(cx, items, dismiss))},
 		Place: func(win, s ui.Size, _ paint.Rect) paint.Point {
 			x, y := at.X, at.Y
 			if x+s.W > win.W {
@@ -598,22 +613,37 @@ func (e *contextElem) Update(cx *ui.Ctx, n ui.Node) {
 func (e *contextElem) Event(cx *ui.Ctx, ev ui.Event) bool {
 	switch ev := ev.(type) {
 	case ui.PointerEvent:
-		if !cx.Env().Behavior.IsContextClick(ev) {
+		if !cx.Env().Behavior.IsContextClick(ev) || !e.gather() {
 			return false
 		}
 		e.open, e.at = true, cx.ToWindow(ev.Pos)
 	case ui.KeyEvent:
 		menuKey := ev.Key == key.ContextMenu && ev.Has(0) || ev.Key == key.F10 && ev.Has(key.ModShift)
-		if !ev.Pressed || !menuKey || e.open {
+		if !ev.Pressed || !menuKey || e.open || !e.gather() {
 			return false
 		}
 		s := cx.Size()
 		e.open, e.at = true, cx.ToWindow(paint.Pt(s.W/2, s.H/2))
+		if e.n.KeyAt != nil {
+			if p, ok := e.n.KeyAt(); ok {
+				e.at = p
+			}
+		}
 	default:
 		return false
 	}
 	cx.Rebuild()
 	return true
+}
+
+// gather takes the items of OnOpen as the menu opens, and reports
+// whether there are any to show.
+func (e *contextElem) gather() bool {
+	if e.n.OnOpen == nil {
+		return len(e.n.Items) > 0
+	}
+	e.items = e.n.OnOpen()
+	return len(e.items) > 0
 }
 
 // Tooltip shows Text in a small label under Child (above it when there

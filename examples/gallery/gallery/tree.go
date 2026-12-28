@@ -107,6 +107,17 @@ func (l *library) tree() m3.Tree[string] {
 			return l.parent(target) != ""
 		},
 		OnDrop: l.move,
+		// A right click, the Menu key or Shift+F10.
+		Menu: func(id string) []m3.MenuItem {
+			_, folder := l.kids[id]
+			return []m3.MenuItem{
+				{Label: "Connect", Icon: icons.PlayArrow, Disabled: folder, OnClick: func() { l.selected = id }},
+				{Label: "Expand", Disabled: !folder || l.open[id], OnClick: func() { l.open[id] = true }},
+				{Label: "Collapse", Disabled: !folder || !l.open[id], OnClick: func() { l.open[id] = false }},
+				{Label: "Delete", Icon: icons.Delete, Divider: true, Disabled: true},
+			}
+		},
+		EmptyMenu: []m3.MenuItem{{Label: "New folder", Icon: icons.Folder, Disabled: true}},
 	}
 }
 
