@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `m3.Tree` takes `Menu` and `EmptyMenu`: a right click selects the row and opens its menu at the pointer, the Menu key and Shift+F10 open it at the selected row, and below the rows opens the empty menu. `m3.ContextMenu` gains `OnOpen` and `KeyAt` for lists like it.
 - `ui.AutoFocus` gives the focus to the first field inside it when it appears, and again when its `Again` value changes.
 - `ui.CloseGuard` asks before the window closes: from its close button, Alt+F4, ⌘Q or the buttons of `m3.TitleBar`. `Env.Close` closes the window from the program. On Windows the end of the session waits for the answer. `magotest` plays it with `RequestClose` and `Closed`.
 

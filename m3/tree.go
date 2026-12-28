@@ -80,10 +80,74 @@ type Tree[K comparable] struct {
 	CanDrop    func(drag, target K, pos DropPos) bool
 	OnDrop     func(drag, target K, pos DropPos)
 	Label      string
+	// Menu gives the context menu of a node. A right click (a Control
+	// click on macOS) selects the row and opens it at the pointer; the
+	// Menu key and Shift+F10 open the selected row's at the row.
+	// EmptyMenu opens on a right click below the rows: New folder.
+	Menu      func(K) []MenuItem
+	EmptyMenu []MenuItem
 }
 
 // NewElement implements ui.Node.
-func (Tree[K]) NewElement() ui.Element { return &treeElem[K]{} }
+func (Tree[K]) NewElement() ui.Element { return &treeMenuElem[K]{st: &treeMenuState[K]{}} }
+
+// treeMenuState is what the tree tells its context menu: the row a
+// right click or the Menu key fell on, and where it is.
+type treeMenuState[K comparable] struct {
+	onRow bool
+	key   K
+	tree  *treeElem[K]
+}
+
+// treeMenuElem puts the context menu around the tree, where the keys of
+// the focused tree reach it.
+type treeMenuElem[K comparable] struct {
+	ui.PassThrough
+	st *treeMenuState[K]
+}
+
+func (e *treeMenuElem[K]) Update(cx *ui.Ctx, n ui.Node) {
+	t := n.(Tree[K])
+	st := e.st
+	inner := treeInner[K]{n: t, st: st}
+	if t.Menu == nil && t.EmptyMenu == nil {
+		cx.SetChildren(inner)
+		return
+	}
+	cx.SetChildren(ContextMenu{Child: inner,
+		OnOpen: func() []MenuItem {
+			onRow := st.onRow
+			st.onRow = false // the next press below the rows is on none
+			if onRow && t.Menu != nil {
+				return t.Menu(st.key)
+			}
+			if onRow {
+				return nil
+			}
+			return t.EmptyMenu
+		},
+		KeyAt: func() (paint.Point, bool) {
+			tr := st.tree
+			if tr == nil {
+				return paint.Point{}, false
+			}
+			i := tr.selected()
+			rc, ok := tr.painted[i]
+			if i < 0 || !ok {
+				return paint.Point{}, false
+			}
+			s := rc.Size()
+			return rc.ToWindow(paint.Pt(min(s.W/2, 120), s.H)), true
+		}})
+}
+
+// treeInner is the tree itself, inside its context menu.
+type treeInner[K comparable] struct {
+	n  Tree[K]
+	st *treeMenuState[K]
+}
+
+func (treeInner[K]) NewElement() ui.Element { return &treeElem[K]{} }
 
 const (
 	treeIndent = 20
@@ -102,6 +166,7 @@ type treeRow[K comparable] struct {
 type treeElem[K comparable] struct {
 	rowH     float32 // the row height at the theme's density: 48 dp at 0
 	n        Tree[K]
+	menu     *treeMenuState[K]
 	cx       *ui.Ctx
 	t        *theme.Theme
 	rtl      bool
@@ -127,7 +192,9 @@ type treeElem[K comparable] struct {
 }
 
 func (e *treeElem[K]) Update(cx *ui.Ctx, n ui.Node) {
-	e.n, e.cx = n.(Tree[K]), cx
+	in := n.(treeInner[K])
+	e.n, e.menu, e.cx = in.n, in.st, cx
+	e.menu.tree = e
 	e.t = theme.Of(cx)
 	e.rowH = dense(e.t, 48)
 	e.rtl = ui.LocaleOf(cx).RTL
@@ -268,6 +335,13 @@ func (e *treeElem[K]) key(ev ui.KeyEvent) bool {
 	if ev.Key == key.Escape && e.dragging {
 		e.endDrag(false)
 		return true
+	}
+	menuKey := ev.Key == key.ContextMenu && ev.Has(0) || ev.Key == key.F10 && ev.Has(key.ModShift)
+	if menuKey { // the selected row's menu, which the context menu around opens
+		if i := e.selected(); i >= 0 {
+			e.menu.onRow, e.menu.key = true, e.rows[i].key
+		}
+		return false
 	}
 	if !ev.Has(0) || len(e.rows) == 0 {
 		return false
@@ -594,10 +668,11 @@ func (e *treeRowElem[K]) Event(cx *ui.Ctx, ev ui.Event) bool {
 		cx.Redraw()
 	case ui.PointerPress:
 		if cx.Env().Behavior.IsContextClick(p) {
-			// Select the row and leave the press to a context menu around
-			// the tree.
+			// Select the row and leave the press to the context menu
+			// around the tree, which asks for the row's menu.
 			tr.cx.Focus()
 			tr.selectRow(e.n.i)
+			tr.menu.onRow, tr.menu.key = true, e.n.row.key
 			return false
 		}
 		if p.Button != ui.ButtonLeft {
