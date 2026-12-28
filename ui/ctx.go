@@ -376,6 +376,16 @@ func (cx *Ctx) CapturePointer() {
 	}
 }
 
+// PointerInterceptor is an Element that may take a press from the
+// element below it that took it, once the press turns into a gesture of
+// its own: a row of tabs dragging the tab the user pressed. It sees the
+// press after that element took it, and each move while that element
+// holds it, before that element does; not those of a popup it holds. Returning true takes the press:
+// that element gets a PointerCancel, and the interceptor the rest.
+type PointerInterceptor interface {
+	InterceptPointer(cx *Ctx, e PointerEvent) bool
+}
+
 // ReleasePointer stops sending the element the pointer events of the
 // press it took, when the rest of the drag goes elsewhere: to the system
 // moving the window.

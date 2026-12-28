@@ -349,6 +349,9 @@ func (w *Window) pointerEvent(e PointerEvent) {
 	}
 	w.inside = true
 	if w.capture != nil && e.Kind != PointerPress {
+		if e.Kind == PointerMove && w.intercept(localize) {
+			return
+		}
 		c := w.capture
 		if h, ok := c.el.(Handler); ok && c.mounted {
 			h.Event(c, localize(c))
@@ -385,12 +388,35 @@ func (w *Window) pointerEvent(e PointerEvent) {
 		}
 		if h := w.bubble(target, localize); h != nil {
 			w.capture = h
+			w.intercept(localize)
 		}
 		w.needBuild = true
 	default:
 		w.bubble(target, localize)
 		w.needBuild = true
 	}
+}
+
+// intercept shows the ancestors of the element holding the press the
+// event, nearest first, and hands the press to the first that takes it.
+func (w *Window) intercept(ev func(*Ctx) Event) bool {
+	h := w.capture
+	// Not past a popup: its content is no part of what it opens from.
+	pc := popupContent(h)
+	for a := h.parent; a != nil && a != w.top && (pc == nil || pc.contains(a)); a = a.parent {
+		ic, ok := a.el.(PointerInterceptor)
+		if !ok || !a.mounted || !ic.InterceptPointer(a, ev(a).(PointerEvent)) {
+			continue
+		}
+		if hh, ok := h.el.(Handler); ok && h.mounted {
+			c := ev(h).(PointerEvent)
+			c.Kind = PointerCancel
+			hh.Event(h, c)
+		}
+		w.capture = a
+		return true
+	}
+	return false
 }
 
 // clicks counts presses in a row.
