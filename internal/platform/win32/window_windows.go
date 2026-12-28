@@ -24,6 +24,7 @@ type Window struct {
 	// mu guards what the window thread and the application share. Lock
 	// order: Driver.mu before Window.mu.
 	mu         sync.Mutex
+	guard      string // why closing needs the user's answer; "" if it does not
 	w, h       int
 	scale      float32
 	maximized  bool
@@ -64,7 +65,10 @@ type Window struct {
 	dropTarget uintptr // its IDropTarget, registered with OLE; 0 if none
 }
 
-var _ platform.Window = (*Window)(nil)
+var (
+	_ platform.Window       = (*Window)(nil)
+	_ platform.CloseGuarder = (*Window)(nil)
+)
 
 var errClosed = errors.New("win32: window is closed")
 
@@ -259,6 +263,25 @@ func (w *Window) handle(msg uint32, wParam, lParam uintptr) (r uintptr, ok bool)
 		return 1, true
 	case wmClose:
 		w.d.q.Push(platform.CloseRequestEvent{Window: w})
+		return 0, true
+	case wmQueryEndSession:
+		// The session is ending. A window that must ask holds it up:
+		// Windows shows its reason while the application asks the user.
+		w.mu.Lock()
+		reason := w.guard
+		w.mu.Unlock()
+		if reason == "" {
+			return 1, true
+		}
+		if p, err := windows.UTF16PtrFromString(reason); err == nil {
+			procShutdownBlockReasonCreate.Call(w.hwnd, uintptr(unsafe.Pointer(p)))
+		}
+		w.d.q.Push(platform.QuitRequestEvent{})
+		return 0, true
+	case wmEndSession:
+		if wParam != 0 { // it ends now, whatever the answer
+			w.d.q.Push(platform.QuitRequestEvent{Lost: true})
+		}
 		return 0, true
 	case wmNCDestroy:
 		w.d.mu.Lock()
@@ -624,6 +647,17 @@ func (w *Window) SetTitle(s string) {
 		return
 	}
 	w.d.post(func() { procSetWindowTextW.Call(w.hwnd, uintptr(unsafe.Pointer(t))) })
+}
+
+// SetCloseGuard implements platform.CloseGuarder.
+func (w *Window) SetCloseGuard(reason string) {
+	w.mu.Lock()
+	was := w.guard
+	w.guard = reason
+	w.mu.Unlock()
+	if was != "" && reason == "" {
+		w.d.post(func() { procShutdownBlockReasonDestroy.Call(w.hwnd) })
+	}
 }
 
 // Size implements platform.Window.

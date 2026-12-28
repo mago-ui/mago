@@ -15,7 +15,8 @@ const maxStale = 8
 // Window implements platform.Window. The methods not in platform.Window
 // are the test's side: they inspect the window or play the OS.
 type Window struct {
-	d *Driver // d.mu guards every field
+	guard string  // the application's reason to ask before closing
+	d     *Driver // d.mu guards every field
 
 	title      string
 	opts       platform.Options
@@ -324,4 +325,24 @@ func (w *Window) Focus(in bool) {
 func (w *Window) RequestClose() {
 	defer w.lock()()
 	w.push(platform.CloseRequestEvent{Window: w})
+}
+
+// LoseDisplay plays the display going away: the window gets a close
+// request it cannot answer.
+func (w *Window) LoseDisplay() {
+	defer w.lock()()
+	w.push(platform.CloseRequestEvent{Window: w, Lost: true})
+}
+
+// SetCloseGuard implements platform.CloseGuarder.
+func (w *Window) SetCloseGuard(reason string) {
+	defer w.lock()()
+	w.guard = reason
+}
+
+// CloseGuard returns the reason the application gave for asking before
+// the window closes; "" if it does not ask.
+func (w *Window) CloseGuard() string {
+	defer w.lock()()
+	return w.guard
 }

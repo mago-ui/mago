@@ -15,6 +15,8 @@ var (
 	procCreateWindowExW               = user32.NewProc("CreateWindowExW")
 	procDefWindowProcW                = user32.NewProc("DefWindowProcW")
 	procDestroyWindow                 = user32.NewProc("DestroyWindow")
+	procShutdownBlockReasonCreate     = user32.NewProc("ShutdownBlockReasonCreate")
+	procShutdownBlockReasonDestroy    = user32.NewProc("ShutdownBlockReasonDestroy")
 	procShowWindow                    = user32.NewProc("ShowWindow")
 	procGetMessageW                   = user32.NewProc("GetMessageW")
 	procTranslateMessage              = user32.NewProc("TranslateMessage")
@@ -79,6 +81,8 @@ const (
 	wmKillFocus              = 0x0008
 	wmPaint                  = 0x000F
 	wmClose                  = 0x0010
+	wmQueryEndSession        = 0x0011
+	wmEndSession             = 0x0016
 	wmEraseBkgnd             = 0x0014
 	wmSettingChange          = 0x001A
 	wmSetCursor              = 0x0020

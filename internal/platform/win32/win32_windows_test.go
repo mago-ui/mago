@@ -504,3 +504,45 @@ func TestOLEDragDrop(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestEndSession ends the session with messages: a window without a
+// guard lets it end, one with a guard holds it up and asks the
+// application, and the end itself comes as a quit that cannot wait.
+func TestEndSession(t *testing.T) {
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago end session test", Size: image.Pt(200, 100)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		w := pw.(*Window)
+		defer w.Close()
+		send := func(msg uint32, wParam uintptr) uintptr {
+			var r uintptr
+			_ = d.call(func() { r, _, _ = procSendMessageW.Call(w.hwnd, uintptr(msg), wParam, 0) })
+			return r
+		}
+		if r := send(wmQueryEndSession, 0); r != 1 {
+			t.Errorf("without a guard: %d, want 1", r)
+		}
+		w.SetCloseGuard("Unsaved changes")
+		if r := send(wmQueryEndSession, 0); r != 0 {
+			t.Errorf("with a guard: %d, want 0", r)
+		}
+		if q := next[platform.QuitRequestEvent](t, d, nil); q.Lost {
+			t.Errorf("the question came as lost: %+v", q)
+		}
+		w.SetCloseGuard("")
+		if r := send(wmQueryEndSession, 0); r != 1 {
+			t.Errorf("after the guard: %d, want 1", r)
+		}
+		send(wmEndSession, 1)
+		if q := next[platform.QuitRequestEvent](t, d, nil); !q.Lost {
+			t.Errorf("the end of the session: %+v, want Lost", q)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

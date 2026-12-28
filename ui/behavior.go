@@ -116,6 +116,10 @@ type Env struct {
 	// StartDrag drags data out of the window (Ctx.StartDrag); nil where
 	// the system cannot.
 	StartDrag func(DragData, func(DropAction)) error
+	// Close closes the window without asking its CloseGuard: the button
+	// of a dialog that asked "Close anyway?". Nil where nothing runs the
+	// window, as in tests of ui alone.
+	Close func()
 	// Captured is the input capture the system grants the window now
 	// (Ctx.SetInputCapture asks for one).
 	Captured InputCapture

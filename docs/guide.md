@@ -336,6 +336,7 @@ A text field keeps its own undo, and takes the keys while it has something to un
 - **Links:** `ui.OpenURI` opens a page in the browser.
 - **Drag and drop:** `ui.DropTarget` takes files and text from other applications, and `Ctx.StartDrag` gives them.
 - **Passwords:** the [`secret`](../secret) package keeps them in the system's store. Call it from a goroutine: the system may ask the user to unlock it.
+- **Ask before closing:** put `ui.CloseGuard{Ask: func() bool {...}, Child: page}` around a window with work to lose. Return false from `Ask` to keep the window open and show a dialog; its button calls `cx.Env().Close()`. The close button, Alt+F4 and ⌘Q all ask, and on Windows the end of the session waits for the answer.
 - **A title bar of your own:** set `app.Options.CustomTitleBar` and put `m3.TitleBar` at the top, with search, buttons or menus in it. Without it, on a system that draws no window frames (GNOME), Mago draws a plain title bar with the window's buttons.
 
 ## Languages

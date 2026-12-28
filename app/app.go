@@ -128,6 +128,7 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 		root = framed{root: root, title: o.Title}
 	}
 	l := &loop{win: ui.NewWindow(root, env), pw: pw, scale: 1}
+	env.Close = func() { l.closing = true } // on the UI goroutine, which runs the loop
 	if m, ok := d.(platform.AppMenu); ok && m.HasMenuBar() {
 		env.SystemMenu, l.menuBar = true, m
 	}
@@ -187,6 +188,7 @@ type loop struct {
 	controls  []platform.ControlArea // the title bar's controls the platform knows
 	requested bool                   // a frame was asked for and has not come yet
 	closing   bool                   // the application asked to close the window
+	guard     string                 // the CloseGuard's reason the platform knows
 	dragEnd   func(ui.DropAction)
 	hot       *hot.Conn        // the connection to mago run, nil without it
 	reload    <-chan struct{}  // mago run rebuilt the program: save and quit
@@ -220,7 +222,11 @@ func (f frame) ShowMenu(at paint.Point) {
 	s := f.l.scale
 	f.tb.ShowMenu(int(math.Round(float64(at.X*s))), int(math.Round(float64(at.Y*s))))
 }
-func (f frame) Close() { f.l.closing = true }
+func (f frame) Close() {
+	if f.l.win.RequestClose() {
+		f.l.closing = true
+	}
+}
 
 func (l *loop) run(d platform.Driver) error {
 	timer := time.NewTimer(time.Hour)
@@ -229,10 +235,6 @@ func (l *loop) run(d platform.Driver) error {
 		select {
 		case e := <-d.Events():
 			if done := l.event(e); done {
-				return nil
-			}
-			if l.closing {
-				l.pw.Close()
 				return nil
 			}
 		case <-ui.Updates():
@@ -246,6 +248,10 @@ func (l *loop) run(d platform.Driver) error {
 			if err := hot.Save(hot.Window{Width: float32(w) / s, Height: float32(h) / s, Fullscreen: l.win.Env().Fullscreen}); err != nil {
 				log.Printf("app: mago run: %v", err)
 			}
+			l.pw.Close()
+			return nil
+		}
+		if l.closing { // Env.Close, or the title bar's close button
 			l.pw.Close()
 			return nil
 		}
@@ -296,9 +302,18 @@ func (l *loop) event(e platform.Event) bool {
 		l.requested = false
 		l.frame(e.Time)
 	case platform.CloseRequestEvent:
+		// The window's CloseGuard may keep it open; a lost display
+		// cannot be asked.
+		if !e.Lost && !w.RequestClose() {
+			return false
+		}
 		l.pw.Close()
 		return true
 	case platform.QuitRequestEvent:
+		if !e.Lost && !w.RequestClose() {
+			return false
+		}
+		l.pw.Close()
 		return true
 	case platform.CaptureEvent:
 		env := w.Env()
@@ -367,6 +382,16 @@ func (l *loop) frame(t time.Duration) {
 // syncInput tells the platform about the cursor and the focused text
 // field when they change.
 func (l *loop) syncInput() {
+	if g, ok := l.pw.(platform.CloseGuarder); ok {
+		reason := ""
+		if on, r := l.win.CloseGuarded(); on {
+			reason = cmp.Or(r, "Waiting for the program")
+		}
+		if reason != l.guard {
+			l.guard = reason
+			g.SetCloseGuard(reason)
+		}
+	}
 	if c := l.win.Cursor(); c != l.cursor {
 		l.cursor = c
 		l.pw.SetCursor(c)
