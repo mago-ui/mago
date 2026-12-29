@@ -317,27 +317,20 @@ func (d *Driver) observeSettings() {
 		nsString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"), objc.ID(0))
 }
 
-// sessionMethod is a method of the application delegate that a session
-// notification calls.
-func sessionMethod(name string, c platform.SessionChange) objc.MethodDef {
-	return objc.MethodDef{Cmd: sel(name), Fn: func(objc.ID, objc.SEL, objc.ID) {
-		if d := current(); d != nil {
-			d.q.Push(platform.SessionEvent{Change: c})
-		}
-	}}
-}
-
 // sessionNotifications are the notifications of a change to the
-// session: NSWorkspace's sleep and wake, and the screen lock, which only
-// the distributed center tells.
+// session, which the delegate's sessionChanged: hears: NSWorkspace's
+// sleep and wake, and the screen lock, which only the distributed center
+// tells. One method for all: purego tells the methods of a class apart
+// by their functions, which closures of one literal share.
 var sessionNotifications = []struct {
-	name, method string
-	distributed  bool
+	name        string
+	change      platform.SessionChange
+	distributed bool
 }{
-	{"NSWorkspaceWillSleepNotification", "willSleep:", false},
-	{"NSWorkspaceDidWakeNotification", "didWake:", false},
-	{"com.apple.screenIsLocked", "screenLocked:", true},
-	{"com.apple.screenIsUnlocked", "screenUnlocked:", true},
+	{"NSWorkspaceWillSleepNotification", platform.SessionSleep, false},
+	{"NSWorkspaceDidWakeNotification", platform.SessionWake, false},
+	{"com.apple.screenIsLocked", platform.SessionLock, true},
+	{"com.apple.screenIsUnlocked", platform.SessionUnlock, true},
 }
 
 // observeSession asks for the notifications of sessionNotifications.
@@ -350,7 +343,7 @@ func (d *Driver) observeSession() {
 		if n.distributed {
 			center = dist
 		}
-		center.Send(sel("addObserver:selector:name:object:"), d.delegate, sel(n.method), nsString(n.name), objc.ID(0))
+		center.Send(sel("addObserver:selector:name:object:"), d.delegate, sel("sessionChanged:"), nsString(n.name), objc.ID(0))
 	}
 }
 
