@@ -60,6 +60,22 @@ type CloseRequestEvent struct {
 // display went away instead.
 type QuitRequestEvent struct{ Lost bool }
 
+// SessionEvent says something happened to the user's session, for
+// every window: the screen locked or unlocked, the computer is going to
+// sleep or woke up.
+type SessionEvent struct{ Change SessionChange }
+
+// SessionChange is what happened to the session.
+type SessionChange uint8
+
+// Session changes.
+const (
+	SessionLock SessionChange = iota + 1
+	SessionUnlock
+	SessionSleep
+	SessionWake
+)
+
 // SettingsEvent reports new system settings.
 type SettingsEvent struct{ Settings Settings }
 
@@ -219,6 +235,7 @@ func (FocusEvent) isEvent()             {}
 func (CloseRequestEvent) isEvent()      {}
 func (QuitRequestEvent) isEvent()       {}
 func (SettingsEvent) isEvent()          {}
+func (SessionEvent) isEvent()           {}
 func (KeyEvent) isEvent()               {}
 func (TextEvent) isEvent()              {}
 func (PreeditEvent) isEvent()           {}

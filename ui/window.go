@@ -63,7 +63,8 @@ type Window struct {
 	// The application's menu (AppMenu), and what runs once the frame is
 	// built: commands of menu items sent to the focus.
 	appMenu    *Ctx
-	closeGuard *Ctx // the CloseGuard in the tree, guard its node
+	closeGuard *Ctx   // the CloseGuard in the tree, guard its node
+	sessions   []*Ctx // the OnSession nodes in the tree
 	guard      CloseGuard
 	menus      []Menu
 	onMenuKey  func()
@@ -615,6 +616,9 @@ func (w *Window) forget(c *Ctx) {
 	}
 	if w.closeGuard == c {
 		w.closeGuard, w.guard = nil, CloseGuard{}
+	}
+	if i := slices.Index(w.sessions, c); i >= 0 {
+		w.sessions = slices.Delete(w.sessions, i, i+1)
 	}
 	if i := slices.Index(w.hover, c); i >= 0 {
 		w.hover = slices.Delete(w.hover, i, i+1)

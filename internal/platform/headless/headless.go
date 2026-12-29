@@ -41,6 +41,8 @@ type Driver struct {
 	clock    time.Duration
 	windows  []*Window
 	settings platform.Settings
+	idle     time.Duration // what IdleTime says, once idleSet
+	idleSet  bool
 	clip     clipboard
 	dialogs  platform.Dialogs
 	opened   []string
@@ -177,6 +179,27 @@ func (d *Driver) SetSettings(s platform.Settings) {
 
 // RequestQuit sends a QuitRequestEvent, as Cmd+Q does on macOS.
 func (d *Driver) RequestQuit() { d.q.Push(platform.QuitRequestEvent{}) }
+
+// ChangeSession plays a change to the user's session: the screen locks,
+// the computer sleeps.
+func (d *Driver) ChangeSession(c platform.SessionChange) {
+	d.q.Push(platform.SessionEvent{Change: c})
+}
+
+// SetIdleTime sets what IdleTime reports; until it is called, the
+// driver does not say.
+func (d *Driver) SetIdleTime(t time.Duration) {
+	d.mu.Lock()
+	d.idle, d.idleSet = t, true
+	d.mu.Unlock()
+}
+
+// IdleTime implements platform.IdleTimer.
+func (d *Driver) IdleTime() (time.Duration, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.idle, d.idleSet
+}
 
 // SetDialogs replaces the dialog answers; by default every dialog is
 // canceled (see Cancel).

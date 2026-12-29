@@ -679,3 +679,30 @@ func TestDrop(t *testing.T) {
 		}
 	})
 }
+
+// TestSession posts sleep and wake to the workspace's center, which is
+// the program's own, and calls the lock's methods as the distributed
+// center would: posting there would tell every program on the computer.
+func TestSession(t *testing.T) {
+	run(t, func(d *Driver) {
+		onMain(t, d, func() {
+			ws := class("NSWorkspace").Send(sel("sharedWorkspace")).Send(sel("notificationCenter"))
+			for _, n := range []string{"NSWorkspaceWillSleepNotification", "NSWorkspaceDidWakeNotification"} {
+				ws.Send(sel("postNotificationName:object:"), nsString(n), objc.ID(0))
+			}
+			d.delegate.Send(sel("screenLocked:"), objc.ID(0))
+			d.delegate.Send(sel("screenUnlocked:"), objc.ID(0))
+		})
+		for _, want := range []platform.SessionChange{platform.SessionSleep, platform.SessionWake,
+			platform.SessionLock, platform.SessionUnlock} {
+			if e := next[platform.SessionEvent](t, d, nil); e.Change != want {
+				t.Errorf("%v, want %v", e.Change, want)
+			}
+		}
+		if idle, ok := d.IdleTime(); !ok || idle < 0 {
+			t.Errorf("idle %v, %v", idle, ok)
+		} else {
+			t.Logf("idle %v", idle)
+		}
+	})
+}

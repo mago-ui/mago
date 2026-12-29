@@ -208,6 +208,20 @@ func (w *Window) RequestClose() {
 // granted, or the application called Env.Close.
 func (w *Window) Closed() bool { return w.closed }
 
+// ChangeSession plays a change to the user's session (the screen locks,
+// the computer sleeps) to the window's ui.OnSession nodes, and draws a
+// frame.
+func (w *Window) ChangeSession(c ui.SessionChange) {
+	w.SessionChanged(c)
+	w.Frame()
+}
+
+// SetIdleTime makes Env.IdleTime report that the user has been away
+// for t.
+func (w *Window) SetIdleTime(t time.Duration) {
+	w.Env().IdleTime = func() (time.Duration, bool) { return t, true }
+}
+
 // Resize changes the window's size.
 func (w *Window) Resize(width, height float32) {
 	w.o.Width, w.o.Height = width, height

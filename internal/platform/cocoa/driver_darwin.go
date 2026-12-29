@@ -38,6 +38,7 @@ func current() *Driver { return running.Load() }
 
 var (
 	_ platform.Driver    = (*Driver)(nil)
+	_ platform.IdleTimer = (*Driver)(nil)
 	_ platform.URIOpener = (*Driver)(nil)
 	_ platform.AppMenu   = (*Driver)(nil)
 )
@@ -85,6 +86,7 @@ func (d *Driver) Run(main func()) error {
 		d.app.Send(sel("setDelegate:"), d.delegate)
 		d.app.Send(sel("setMainMenu:"), d.mainMenu(nil))
 		d.observeSettings()
+		d.observeSession()
 		d.mu.Lock()
 		d.settings = readSettings()
 		d.refresh = refreshInterval()
@@ -313,6 +315,57 @@ func (d *Driver) observeSettings() {
 	ws := class("NSWorkspace").Send(sel("sharedWorkspace")).Send(sel("notificationCenter"))
 	ws.Send(sel("addObserver:selector:name:object:"), d.delegate, sel("settingsChanged:"),
 		nsString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"), objc.ID(0))
+}
+
+// sessionMethod is a method of the application delegate that a session
+// notification calls.
+func sessionMethod(name string, c platform.SessionChange) objc.MethodDef {
+	return objc.MethodDef{Cmd: sel(name), Fn: func(objc.ID, objc.SEL, objc.ID) {
+		if d := current(); d != nil {
+			d.q.Push(platform.SessionEvent{Change: c})
+		}
+	}}
+}
+
+// sessionNotifications are the notifications of a change to the
+// session: NSWorkspace's sleep and wake, and the screen lock, which only
+// the distributed center tells.
+var sessionNotifications = []struct {
+	name, method string
+	distributed  bool
+}{
+	{"NSWorkspaceWillSleepNotification", "willSleep:", false},
+	{"NSWorkspaceDidWakeNotification", "didWake:", false},
+	{"com.apple.screenIsLocked", "screenLocked:", true},
+	{"com.apple.screenIsUnlocked", "screenUnlocked:", true},
+}
+
+// observeSession asks for the notifications of sessionNotifications.
+// Main thread.
+func (d *Driver) observeSession() {
+	ws := class("NSWorkspace").Send(sel("sharedWorkspace")).Send(sel("notificationCenter"))
+	dist := class("NSDistributedNotificationCenter").Send(sel("defaultCenter"))
+	for _, n := range sessionNotifications {
+		center := ws
+		if n.distributed {
+			center = dist
+		}
+		center.Send(sel("addObserver:selector:name:object:"), d.delegate, sel(n.method), nsString(n.name), objc.ID(0))
+	}
+}
+
+// IdleTime implements platform.IdleTimer: the seconds since the last
+// input event of the session, from CoreGraphics.
+func (d *Driver) IdleTime() (time.Duration, bool) {
+	if cgEventSourceSecondsSinceLastEventType == nil {
+		return 0, false
+	}
+	// kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType.
+	s := cgEventSourceSecondsSinceLastEventType(0, ^uint32(0))
+	if s < 0 {
+		return 0, false
+	}
+	return time.Duration(s * float64(time.Second)), true
 }
 
 // readSettings reads the system settings. Main thread.

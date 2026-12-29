@@ -50,6 +50,8 @@ var (
 	cgImageCreate                      func(w, h, bitsPerComponent, bitsPerPixel, bytesPerRow int, space uintptr, info uint32, provider, decode uintptr, interpolate bool, intent int32) uintptr
 	cgImageRelease                     func(uintptr)
 	cgAssociateMouseAndMouseCursorPosn func(connected int32) int32
+	// cgEventSourceSecondsSinceLastEventType(stateID, eventType) is the idle time.
+	cgEventSourceSecondsSinceLastEventType func(state int32, kind uint32) float64
 
 	dispatchAsyncF func(queue, ctx, fn uintptr)
 	pthreadMainNP  func() int32
@@ -107,6 +109,7 @@ func loadFrameworks() error {
 	purego.RegisterLibFunc(&cgImageCreate, cg, "CGImageCreate")
 	purego.RegisterLibFunc(&cgImageRelease, cg, "CGImageRelease")
 	purego.RegisterLibFunc(&cgAssociateMouseAndMouseCursorPosn, cg, "CGAssociateMouseAndMouseCursorPosition")
+	purego.RegisterLibFunc(&cgEventSourceSecondsSinceLastEventType, cg, "CGEventSourceSecondsSinceLastEventType")
 	purego.RegisterLibFunc(&dispatchAsyncF, sys, "dispatch_async_f")
 	purego.RegisterLibFunc(&pthreadMainNP, sys, "pthread_main_np")
 	libobjc, err := open("/usr/lib/libobjc.A.dylib")

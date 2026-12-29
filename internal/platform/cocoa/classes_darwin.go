@@ -57,6 +57,10 @@ func registerClasses() error {
 				d.refreshSettings()
 			}
 		}},
+		sessionMethod("willSleep:", platform.SessionSleep),
+		sessionMethod("didWake:", platform.SessionWake),
+		sessionMethod("screenLocked:", platform.SessionLock),
+		sessionMethod("screenUnlocked:", platform.SessionUnlock),
 	})
 	if err != nil {
 		return fmt.Errorf("cocoa: register MagoAppDelegate: %w", err)

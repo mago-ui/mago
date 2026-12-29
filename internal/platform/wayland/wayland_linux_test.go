@@ -316,3 +316,25 @@ func TestDragOut(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestIdleTime asks the session's compositor how long the user has been
+// away: it says, where it has ext-idle-notify-v1 or GNOME's monitor.
+func TestIdleTime(t *testing.T) {
+	if !Available() {
+		t.Skip("no Wayland session")
+	}
+	d := New()
+	err := d.Run(func() {
+		d.mu.Lock()
+		known, bus := d.idle.known, d.session != nil
+		d.mu.Unlock()
+		idle, ok := d.IdleTime()
+		t.Logf("idle %v (%v): the protocol %v, a bus %v", idle, ok, known, bus)
+		if known && (!ok || idle < 0) {
+			t.Errorf("idle %v, %v with the protocol", idle, ok)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

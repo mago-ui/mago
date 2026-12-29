@@ -25,9 +25,11 @@ type Driver struct {
 	tid      uint32
 	instance windows.Handle
 	msgHwnd  uintptr // message-only window that runs calls
-	windows  map[uintptr]*Window
-	creating *Window // window inside CreateWindowExW, not in windows yet
-	ole      bool    // OLE started on the window thread: drag and drop
+	// powerNotify is the registration for sleep and wake; window thread.
+	powerNotify uintptr
+	windows     map[uintptr]*Window
+	creating    *Window // window inside CreateWindowExW, not in windows yet
+	ole         bool    // OLE started on the window thread: drag and drop
 	// The system's drag image helper (IDropTargetHelper), window thread
 	// only.
 	helper      uintptr
@@ -142,6 +144,7 @@ func (d *Driver) Run(main func()) error {
 	d.msgHwnd = hwnd
 	d.settings = readSettings()
 	d.mu.Unlock()
+	d.watchSession(hwnd)
 
 	quit := make(chan struct{})
 	go d.frames(quit)
@@ -178,6 +181,7 @@ func (d *Driver) shutdown() {
 	for _, w := range ws {
 		w.destroy()
 	}
+	d.unwatchSession()
 	procDestroyWindow.Call(d.msgHwnd)
 	procPostQuitMessage.Call(0)
 }
@@ -353,6 +357,11 @@ func (d *Driver) windowProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	if isMsgWindow && message == wmApp {
 		d.runCalls()
 		return 0
+	}
+	if isMsgWindow {
+		if r, ok := d.sessionMessage(uint32(message), wParam); ok {
+			return r
+		}
 	}
 	if w != nil {
 		if r, ok := w.handle(uint32(message), wParam, lParam); ok {

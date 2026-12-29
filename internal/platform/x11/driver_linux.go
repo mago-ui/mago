@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/screensaver"
 	"github.com/jezek/xgb/xproto"
 
 	"github.com/mago-ui/mago/internal/platform"
@@ -31,6 +32,8 @@ type Driver struct {
 	fatal    error // why the connection failed
 	settings platform.Settings
 	wake     chan struct{}
+	session  *portal.SessionWatcher // nil without a bus
+	saver    bool                   // the server has the screen saver extension
 
 	// c is safe for concurrent use; the rest belongs to the loop
 	// goroutine, except what Window methods read under their locks.
@@ -68,7 +71,25 @@ type Driver struct {
 var (
 	_ platform.Driver    = (*Driver)(nil)
 	_ platform.URIOpener = (*Driver)(nil)
+	_ platform.IdleTimer = (*Driver)(nil)
 )
+
+// IdleTime implements platform.IdleTimer: the screen saver extension's
+// time since the last input, or the desktop's on the session bus.
+func (d *Driver) IdleTime() (time.Duration, bool) {
+	d.mu.Lock()
+	saver, sw, stopped := d.saver, d.session, d.stopped
+	d.mu.Unlock()
+	if saver && !stopped {
+		if r, err := screensaver.QueryInfo(d.c, xproto.Drawable(d.screen.Root)).Reply(); err == nil {
+			return time.Duration(r.MsSinceUserInput) * time.Millisecond, true
+		}
+	}
+	if sw != nil {
+		return sw.IdleTime()
+	}
+	return 0, false
+}
 
 var errNotRunning = errors.New("x11: the driver is not running")
 
@@ -131,6 +152,19 @@ func (d *Driver) Run(main func()) error {
 			d.settings = s
 			d.mu.Unlock()
 		}
+	}
+	if sw, err := portal.WatchSession(func(c platform.SessionChange) {
+		d.q.Push(platform.SessionEvent{Change: c})
+	}); err == nil {
+		d.mu.Lock()
+		d.session = sw
+		d.mu.Unlock()
+		defer sw.Close()
+	}
+	if screensaver.Init(c) == nil {
+		d.mu.Lock()
+		d.saver = true
+		d.mu.Unlock()
 	}
 	if dt, err := portal.NewDesktop(); err == nil {
 		d.desktop = dt
