@@ -119,6 +119,7 @@ func (d *Driver) shutdown() {
 	for _, w := range ws {
 		w.destroy()
 	}
+	d.unobserve()
 	d.app.Send(sel("stop:"), objc.ID(0))
 	// stop: takes effect after the next event: send one.
 	ev := class("NSEvent").Send(sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
@@ -320,8 +321,7 @@ func (d *Driver) observeSettings() {
 // sessionNotifications are the notifications of a change to the
 // session, which the delegate's sessionChanged: hears: NSWorkspace's
 // sleep and wake, and the screen lock, which only the distributed center
-// tells. One method for all: purego tells the methods of a class apart
-// by their functions, which closures of one literal share.
+// tells.
 var sessionNotifications = []struct {
 	name        string
 	change      platform.SessionChange
@@ -344,6 +344,19 @@ func (d *Driver) observeSession() {
 			center = dist
 		}
 		center.Send(sel("addObserver:selector:name:object:"), d.delegate, sel("sessionChanged:"), nsString(n.name), objc.ID(0))
+	}
+}
+
+// unobserve stops the notifications of observeSettings and
+// observeSession: a driver run again would get them twice, once by the
+// delegate of each run. Main thread.
+func (d *Driver) unobserve() {
+	for _, c := range []objc.ID{
+		class("NSNotificationCenter").Send(sel("defaultCenter")),
+		class("NSWorkspace").Send(sel("sharedWorkspace")).Send(sel("notificationCenter")),
+		class("NSDistributedNotificationCenter").Send(sel("defaultCenter")),
+	} {
+		c.Send(sel("removeObserver:"), d.delegate)
 	}
 }
 
