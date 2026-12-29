@@ -14,11 +14,10 @@ type editCommand struct {
 // from: labeled in the interface's language, with the platform's keys.
 // Select All comes after a divider.
 func editMenu(cx *ui.Ctx, commands []editCommand) []MenuItem {
-	lang := ui.LocaleOf(cx)
 	items := make([]MenuItem, len(commands))
 	for i, c := range commands {
 		it := ui.MenuItem{Command: c.command}
-		items[i] = MenuItem{Label: it.Text(lang), Keys: ui.Shortcut{Command: c.command}, Disabled: c.disabled,
+		items[i] = MenuItem{Label: it.Text(cx), Keys: ui.Shortcut{Command: c.command}, Disabled: c.disabled,
 			Divider: c.command == ui.CommandSelectAll && i > 0,
 			OnClick: func() { cx.RunMenuItem(it) }}
 	}

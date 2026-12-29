@@ -100,14 +100,13 @@ func (e *menuBarElem) Update(cx *ui.Ctx, n ui.Node) {
 
 // items converts menu items, submenus too.
 func (e *menuBarElem) items(cx *ui.Ctx, in []ui.MenuItem) []menuItem {
-	env := cx.Env()
 	out := make([]menuItem, len(in))
 	for j, it := range in {
 		var ic icons.Icon
 		if it.Checked {
 			ic = icons.Check
 		}
-		out[j] = menuItem{label: it.Text(env.Locale), icon: ic, disable: it.Disabled, divider: it.Divider}
+		out[j] = menuItem{label: it.Text(cx), icon: ic, disable: it.Disabled, divider: it.Divider}
 		if it.Items != nil {
 			out[j].sub = e.items(cx, it.Items)
 			continue

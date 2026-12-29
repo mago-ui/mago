@@ -91,17 +91,37 @@ func TestAppMenu(t *testing.T) {
 }
 
 func TestMenuItemText(t *testing.T) {
-	it := MenuItem{Command: CommandSettings}
-	if it.Text(Locale{Language: "en-US"}) != "Settings…" || it.Text(Locale{Language: "ru"}) != "Настройки…" {
-		t.Errorf("labels %q, %q", it.Text(Locale{Language: "en-US"}), it.Text(Locale{Language: "ru"}))
+	// text gives the item's label at a Ctx in lang, under tr if set.
+	text := func(it MenuItem, lang string, tr Translator) string {
+		var got string
+		var n Node = Builder(func(cx *Ctx) Node { got = it.Text(cx); return Column() })
+		if tr != nil {
+			n = Provide(tr, n)
+		}
+		newHarness(t, fn(func() Node { return Provide(Locale{Language: lang}, n) }), 100, 100)
+		return got
 	}
-	if (MenuItem{Label: "Свой", Command: CommandSave}).Text(Locale{}) != "Свой" {
-		t.Error("own label")
+	it := MenuItem{Command: CommandSettings}
+	if en, ru := text(it, "en-US", nil), text(it, "ru", nil); en != "Settings…" || ru != "Настройки…" {
+		t.Errorf("labels %q, %q", en, ru)
+	}
+	if got := text(MenuItem{Label: "Свой", Command: CommandSave}, "", nil); got != "Свой" {
+		t.Errorf("own label: %q", got)
+	}
+	de := Translator(func(en string) string { return map[string]string{"Settings…": "Einstellungen…"}[en] })
+	if got := text(it, "ru", de); got != "Einstellungen…" {
+		t.Errorf("translated: %q", got)
+	}
+	if got := text(MenuItem{Command: CommandQuit}, "ru", de); got != "Выйти" {
+		t.Errorf("not translated: %q", got)
 	}
 	for c := CommandUndo; c <= CommandAbout; c++ {
 		if _, ok := commandNames[c]; !ok {
 			t.Errorf("command %d has no name", c)
 		}
+	}
+	if w := Words(); len(w) != len(commandNames) || w[0] != "About" {
+		t.Errorf("Words: %q", w)
 	}
 }
 
