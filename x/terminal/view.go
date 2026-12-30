@@ -2,6 +2,8 @@ package terminal
 
 import (
 	"math"
+	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -17,6 +19,9 @@ type Palette struct {
 	Foreground, Background paint.Color
 	Cursor                 paint.Color
 	Selection              paint.Color // drawn under the text
+	// Match and CurrentMatch mark what a search found, under the text;
+	// if zero, the cursor color shows through.
+	Match, CurrentMatch paint.Color
 	// ANSI are the 16 standard and bright colors.
 	ANSI [16]paint.Color
 }
@@ -36,7 +41,8 @@ var ansi = [16]paint.Color{
 func ThemePalette(t *theme.Theme) Palette {
 	c := &t.Colors
 	return Palette{Foreground: c.OnSurface, Background: c.SurfaceContainerLowest, Cursor: c.Primary,
-		Selection: c.Primary.WithAlpha(0.3), ANSI: ansi}
+		Selection: c.Primary.WithAlpha(0.3), Match: c.Tertiary.WithAlpha(0.3),
+		CurrentMatch: c.Tertiary.WithAlpha(0.7), ANSI: ansi}
 }
 
 // color resolves a cell color.
@@ -95,7 +101,8 @@ func (p *Palette) colors(c Cell) (fg, bg paint.Color) {
 // macOS) and Shift+Insert to copy and paste, Shift+Page Up and Page Down
 // to scroll back; the wheel scrolls back too. A drag selects (a double
 // click a word, a triple click a line), unless the program takes the
-// mouse, when Shift+drag still selects.
+// mouse, when Shift+drag still selects. Control acts on the selection
+// and searches from outside.
 type View struct {
 	Term     *Terminal
 	Label    string
@@ -105,13 +112,21 @@ type View struct {
 	Padding  float32 // around the grid: 4 by default
 	OnInput  func([]byte)
 	OnResize func(cols, rows int)
+	// OnPaste, if set, gets the text of every paste before it goes to
+	// the program, and sends it if it returns true. An application that
+	// asks before pasting several lines returns false and, if the user
+	// agrees, sends it with Control.SendPaste.
+	OnPaste func(string) bool
+	// Control, if set, lets the application act on the view: give the
+	// same one in every build.
+	Control *Control
 }
 
 // NewElement implements ui.Node.
 func (View) NewElement() ui.Element { return &viewElem{} }
 
-// pos is a cell, its line counted from the oldest line kept (scrollback
-// then screen), which output does not move.
+// pos is a cell, its line numbered from the first (see
+// Snapshot.Scrolled), which output does not move.
 type pos struct{ x, y int }
 
 type viewElem struct {
@@ -135,6 +150,14 @@ type viewElem struct {
 	preedit   string
 	focused   bool
 	layouts   map[runKey]*text.Layout
+	find      struct {
+		re      *regexp.Regexp // nil when not searching
+		matches []Match
+		cur     int    // the current match, or -1
+		changed uint64 // Snapshot.Changed when they were found
+	}
+	scrolled int // Snapshot.Scrolled at the last paint
+	control  *Control
 }
 
 type runKey struct {
@@ -145,12 +168,18 @@ type runKey struct {
 func (e *viewElem) Update(cx *ui.Ctx, n ui.Node) {
 	e.n = n.(View)
 	if e.layouts == nil {
-		e.layouts, e.mouseDown = map[runKey]*text.Layout{}, -1
+		e.layouts, e.mouseDown, e.find.cur = map[runKey]*text.Layout{}, -1, -1
 	}
 	if e.n.Palette != nil {
 		e.pal = *e.n.Palette
 	} else {
 		e.pal = ThemePalette(theme.Of(cx))
+	}
+	if e.pal.Match == 0 {
+		e.pal.Match = e.pal.Cursor.WithAlpha(0.3)
+	}
+	if e.pal.CurrentMatch == 0 {
+		e.pal.CurrentMatch = e.pal.Cursor.WithAlpha(0.7)
 	}
 	fam := e.n.Family
 	if fam == "" {
@@ -174,6 +203,15 @@ func (e *viewElem) Update(cx *ui.Ctx, n ui.Node) {
 	if e.pad <= 0 {
 		e.pad = 4
 	}
+	if e.control != e.n.Control {
+		if e.control != nil && e.control.e == e {
+			e.control.e, e.control.cx = nil, nil
+		}
+		e.control = e.n.Control
+	}
+	if e.control != nil {
+		e.control.e, e.control.cx = e, cx
+	}
 	e.focused = cx.Focused()
 	cx.SetFocusable(true)
 	cx.SetCursor(ui.CursorText)
@@ -186,6 +224,13 @@ func (e *viewElem) Update(cx *ui.Ctx, n ui.Node) {
 		kids[i] = viewRow{e: e, i: i}
 	}
 	cx.SetChildren(kids...)
+}
+
+// Unmount implements ui.Unmounter: the Control lets go.
+func (e *viewElem) Unmount(*ui.Ctx) {
+	if e.control != nil && e.control.e == e {
+		e.control.e, e.control.cx = nil, nil
+	}
 }
 
 func (e *viewElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
@@ -224,6 +269,11 @@ func (e *viewElem) Paint(cx *ui.Ctx, l *paint.List) {
 		return
 	}
 	e.snap = e.n.Term.Snapshot()
+	if e.scroll > 0 {
+		// Scrolled back, the view stays on its lines as output comes.
+		e.scroll += e.snap.Scrolled - e.scrolled
+	}
+	e.scrolled = e.snap.Scrolled
 	if e.snap.AltScreen {
 		e.scroll = 0
 	}
@@ -241,10 +291,40 @@ func (e *viewElem) Paint(cx *ui.Ctx, l *paint.List) {
 // line returns the Terminal line shown on row i.
 func (e *viewElem) line(i int) int { return i - e.scroll }
 
-// abs turns a Terminal line into a position counted from the oldest
+// abs turns a Terminal line into a position numbered from the first
 // line, and back.
-func (e *viewElem) abs(x, y int) pos     { return pos{x, y + e.snap.HistoryLen} }
-func (e *viewElem) rel(p pos) (int, int) { return p.x, p.y - e.snap.HistoryLen }
+func (e *viewElem) abs(x, y int) pos     { return pos{x, y + e.snap.Scrolled} }
+func (e *viewElem) rel(p pos) (int, int) { return p.x, p.y - e.snap.Scrolled }
+
+// lineText returns the text of Terminal line y.
+func (e *viewElem) lineText(y int) string {
+	var b strings.Builder
+	for _, c := range e.n.Term.Line(y).Cells {
+		b.WriteString(c.Text())
+	}
+	return b.String()
+}
+
+// search finds the matches of the search again.
+func (e *viewElem) search() {
+	e.find.matches = e.n.Term.Find(e.find.re)
+	e.find.changed = e.snap.Changed
+	e.find.cur = min(e.find.cur, len(e.find.matches)-1)
+}
+
+// reveal scrolls the current match into view, to the middle if it is
+// out of it.
+func (e *viewElem) reveal() {
+	if e.find.cur < 0 || e.find.cur >= len(e.find.matches) {
+		return
+	}
+	y := e.find.matches[e.find.cur].Y0 - e.snap.Scrolled // a Terminal line
+	if y >= -e.scroll && y < e.snap.Rows-e.scroll {
+		return
+	}
+	e.scroll = min(max(e.snap.Rows/2-y, 0), e.snap.HistoryLen)
+	e.scrolled = e.snap.Scrolled
+}
 
 // cellAt returns the cell under a point of the view, clamped to the grid.
 func (e *viewElem) cellAt(p paint.Point) (x, y int) {
@@ -299,21 +379,40 @@ func (e *viewElem) send(b []byte) {
 	}
 }
 
-func (e *viewElem) copySelection(cx *ui.Ctx) {
+// selection returns the selected text.
+func (e *viewElem) selection() string {
 	a, b, ok := e.selected()
 	if !ok {
-		return
+		return ""
 	}
 	ax, ay := e.rel(a)
 	bx, by := e.rel(b)
-	if s := e.n.Term.Text(ax, ay, bx, by); s != "" {
-		_ = cx.Env().Clipboard.WriteText(s)
+	return strings.TrimRight(e.n.Term.Text(ax, ay, bx, by), "\n")
+}
+
+func (e *viewElem) copySelection(cx *ui.Ctx) bool {
+	s := e.selection()
+	if s == "" {
+		return false
 	}
+	_ = cx.Env().Clipboard.WriteText(s)
+	return true
 }
 
 func (e *viewElem) paste(cx *ui.Ctx) {
 	s, err := cx.Env().Clipboard.ReadText()
 	if err != nil || s == "" {
+		return
+	}
+	if e.n.OnPaste != nil && !e.n.OnPaste(s) {
+		return
+	}
+	e.sendPaste(s)
+}
+
+// sendPaste sends s to the program as a paste.
+func (e *viewElem) sendPaste(s string) {
+	if s == "" {
 		return
 	}
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\r"), "\n", "\r")
@@ -580,6 +679,9 @@ func (r *viewRowElem) Paint(_ *ui.Ctx, l *paint.List) {
 		}
 		x = j
 	}
+	if e.find.re != nil {
+		e.paintMatches(l, line, e.abs(0, y).y)
+	}
 	if a, b, ok := e.selected(); ok {
 		p := e.abs(0, y).y
 		if p >= a.y && p <= b.y {
@@ -656,6 +758,33 @@ func (r *viewRowElem) Paint(_ *ui.Ctx, l *paint.List) {
 		default:
 			l.FillRect(paint.XYWH(x, ch-2, cw, 2), paint.Solid(e.pal.Cursor))
 		}
+	}
+}
+
+// paintMatches marks the search's matches on line n.
+func (e *viewElem) paintMatches(l *paint.List, line Line, n int) {
+	ms := e.find.matches
+	i := sort.Search(len(ms), func(i int) bool { return ms[i].Y1 >= n })
+	for ; i < len(ms) && ms[i].Y0 <= n; i++ {
+		m := ms[i]
+		x0, x1 := 0, len(line.Cells)-1
+		if m.Y0 == n {
+			x0 = m.X0
+		}
+		if m.Y1 == n {
+			x1 = m.X1
+			if x1 >= 0 && x1 < len(line.Cells) && line.Cells[x1].Width == 2 {
+				x1++
+			}
+		}
+		if x1 < x0 {
+			continue
+		}
+		c := e.pal.Match
+		if i == e.find.cur {
+			c = e.pal.CurrentMatch
+		}
+		l.FillRect(paint.XYWH(float32(x0)*e.cellW, 0, float32(x1-x0+1)*e.cellW, e.cellH), paint.Solid(c))
 	}
 }
 

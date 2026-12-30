@@ -84,6 +84,8 @@ type viewApp struct {
 	term    *Terminal
 	input   bytes.Buffer
 	resized [][2]int
+	control Control
+	onPaste func(string) bool
 }
 
 func newViewApp() *viewApp { return &viewApp{term: New(80, 24)} }
@@ -92,7 +94,8 @@ func (a *viewApp) Build() ui.Node {
 	th := theme.Default(true)
 	return theme.Provide(th, View{Term: a.term, Label: "Терминал", Size: 14,
 		OnInput:  func(b []byte) { a.input.Write(b) },
-		OnResize: func(c, r int) { a.resized = append(a.resized, [2]int{c, r}) }})
+		OnResize: func(c, r int) { a.resized = append(a.resized, [2]int{c, r}) },
+		OnPaste:  a.onPaste, Control: &a.control})
 }
 
 func (a *viewApp) take() string {
@@ -366,4 +369,44 @@ func diff(a, b int) int {
 		return a - b
 	}
 	return b - a
+}
+
+// TestViewFlood writes 100 MB to a terminal while the window draws:
+// the frames keep coming, as the writes let go of the terminal often.
+func TestViewFlood(t *testing.T) {
+	size := 100 << 20
+	if testing.Short() {
+		size = 10 << 20
+	}
+	a := newViewApp()
+	h := newHarness(t, a, 800, 600)
+	chunk := bytes.Repeat([]byte("\x1b[32mINFO\x1b[0m request handled in 12ms path=/api/v1/items status=200 中文\r\n"), 400)
+	done := make(chan time.Duration)
+	go func() {
+		start := time.Now()
+		for n := 0; n < size; n += len(chunk) {
+			a.term.Write(chunk)
+		}
+		done <- time.Since(start)
+	}()
+	var frames int
+	var worst time.Duration
+	for {
+		select {
+		case d := <-done:
+			t.Logf("%d MB in %v, %d frames, the slowest %v", size>>20, d, frames, worst)
+			if frames < 10 {
+				t.Errorf("%d frames while writing", frames)
+			}
+			if worst > time.Second {
+				t.Errorf("a frame took %v", worst)
+			}
+			return
+		default:
+		}
+		start := time.Now()
+		h.frame()
+		worst = max(worst, time.Since(start))
+		frames++
+	}
 }
