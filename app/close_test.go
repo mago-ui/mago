@@ -94,3 +94,47 @@ func TestCloseGuard(t *testing.T) {
 		})
 	}
 }
+
+// TestSession runs a window on the headless driver: a change to the
+// session reaches OnSession, and Env.IdleTime asks the driver.
+func TestSession(t *testing.T) {
+	d := headless.New(headless.Config{})
+	d.SetIdleTime(3 * time.Minute)
+	var mu sync.Mutex
+	var got atomic.Int32
+	var env atomic.Pointer[ui.Env]
+	root := rootFn(func() ui.Node {
+		return ui.Builder(func(cx *ui.Ctx) ui.Node {
+			env.Store(cx.Env())
+			return ui.OnSession{Do: func(c ui.SessionChange) { got.Store(int32(c)) }, Child: m3.Text{Text: "t"}}
+		})
+	})
+	done := make(chan error, 1)
+	go func() {
+		done <- d.Run(func() {
+			if err := run(d, Options{Title: "t"}, root); err != nil {
+				t.Error(err)
+			}
+		})
+	}()
+	var w *headless.Window
+	eventually(t, &mu, func() bool {
+		if ws := d.Windows(); len(ws) > 0 {
+			w = ws[0]
+		}
+		return w != nil
+	}, "the window")
+	w.Resize(300, 200, 1)
+	eventually(t, &mu, func() bool { d.Tick(); return env.Load() != nil }, "a frame")
+	d.ChangeSession(ui.SessionSleep)
+	eventually(t, &mu, func() bool { d.Tick(); return got.Load() == int32(ui.SessionSleep) }, "the sleep")
+	if e := env.Load(); e.IdleTime == nil {
+		t.Error("no IdleTime")
+	} else if idle, ok := e.IdleTime(); !ok || idle != 3*time.Minute {
+		t.Errorf("idle %v, %v", idle, ok)
+	}
+	w.RequestClose()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

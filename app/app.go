@@ -120,6 +120,9 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	}
 	env := &ui.Env{Fonts: fonts, Clipboard: d.Clipboard(), Locale: ui.NewLocale(cmp.Or(o.Language, platform.Locale()))}
 	applySettings(env, d.Settings())
+	if it, ok := d.(platform.IdleTimer); ok {
+		env.IdleTime = it.IdleTime
+	}
 	if fs, ok := pw.(platform.Fullscreener); ok {
 		env.SetFullscreen = fs.SetFullscreen
 	}
@@ -331,6 +334,8 @@ func (l *loop) event(e platform.Event) bool {
 			f(e.Action)
 			w.Invalidate()
 		}
+	case platform.SessionEvent:
+		w.SessionChanged(e.Change)
 	case platform.SettingsEvent:
 		applySettings(w.Env(), e.Settings)
 		w.Invalidate()

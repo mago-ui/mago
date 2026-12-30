@@ -45,6 +45,7 @@ What does not work yet in `v0.1.0-alpha.1`, checked against the code. If somethi
 - Choosing a folder on Windows opens the old folder dialog.
 - There is no system tray, no notifications and no printing.
 - `x/terminal/pty`, which runs a local shell, works on Linux only. The terminal component itself works everywhere.
+- On Linux the screen lock comes from logind and the screen savers of GNOME and KDE, so other desktops may not report it. The idle time comes from the Wayland compositor (`ext-idle-notify`), GNOME, or the X server's screen saver extension: Xwayland and KDE on X11 without that extension give none. The end of the session on Linux comes only as the loss of the display: there is no chance to ask before it.
 - `mago build` writes no version information into Windows programs and makes no universal macOS binaries.
 
 ## Speed

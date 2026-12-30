@@ -547,3 +547,40 @@ func TestEndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestSession sends the message window the session's lock and the
+// computer's sleep, and reads the idle time.
+func TestSession(t *testing.T) {
+	d := New()
+	err := d.Run(func() {
+		send := func(msg uint32, wParam uintptr) uintptr {
+			var r uintptr
+			_ = d.call(func() { r, _, _ = procSendMessageW.Call(d.msgHwnd, uintptr(msg), wParam, 0) })
+			return r
+		}
+		for _, c := range []struct {
+			msg    uint32
+			wParam uintptr
+			want   platform.SessionChange
+		}{
+			{wmWtsSessionChange, wtsSessionLock, platform.SessionLock},
+			{wmWtsSessionChange, wtsSessionUnlock, platform.SessionUnlock},
+			{wmPowerBroadcast, pbtApmSuspend, platform.SessionSleep},
+			{wmPowerBroadcast, pbtApmResumeAutomatic, platform.SessionWake},
+		} {
+			send(c.msg, c.wParam)
+			if e := next[platform.SessionEvent](t, d, nil); e.Change != c.want {
+				t.Errorf("message %#x %#x: %v, want %v", c.msg, c.wParam, e.Change, c.want)
+			}
+		}
+		if r := send(wmPowerBroadcast, 0x7); r != 1 { // PBT_APMRESUMESUSPEND: no event
+			t.Errorf("power broadcast: %d, want TRUE", r)
+		}
+		if idle, ok := d.IdleTime(); !ok || idle < 0 || idle > 24*time.Hour*60 {
+			t.Errorf("idle %v, %v", idle, ok)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

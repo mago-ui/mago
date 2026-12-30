@@ -38,6 +38,7 @@ func current() *Driver { return running.Load() }
 
 var (
 	_ platform.Driver    = (*Driver)(nil)
+	_ platform.IdleTimer = (*Driver)(nil)
 	_ platform.URIOpener = (*Driver)(nil)
 	_ platform.AppMenu   = (*Driver)(nil)
 )
@@ -85,6 +86,7 @@ func (d *Driver) Run(main func()) error {
 		d.app.Send(sel("setDelegate:"), d.delegate)
 		d.app.Send(sel("setMainMenu:"), d.mainMenu(nil))
 		d.observeSettings()
+		d.observeSession()
 		d.mu.Lock()
 		d.settings = readSettings()
 		d.refresh = refreshInterval()
@@ -117,6 +119,7 @@ func (d *Driver) shutdown() {
 	for _, w := range ws {
 		w.destroy()
 	}
+	d.unobserve()
 	d.app.Send(sel("stop:"), objc.ID(0))
 	// stop: takes effect after the next event: send one.
 	ev := class("NSEvent").Send(sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
@@ -313,6 +316,62 @@ func (d *Driver) observeSettings() {
 	ws := class("NSWorkspace").Send(sel("sharedWorkspace")).Send(sel("notificationCenter"))
 	ws.Send(sel("addObserver:selector:name:object:"), d.delegate, sel("settingsChanged:"),
 		nsString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"), objc.ID(0))
+}
+
+// sessionNotifications are the notifications of a change to the
+// session, which the delegate's sessionChanged: hears: NSWorkspace's
+// sleep and wake, and the screen lock, which only the distributed center
+// tells.
+var sessionNotifications = []struct {
+	name        string
+	change      platform.SessionChange
+	distributed bool
+}{
+	{"NSWorkspaceWillSleepNotification", platform.SessionSleep, false},
+	{"NSWorkspaceDidWakeNotification", platform.SessionWake, false},
+	{"com.apple.screenIsLocked", platform.SessionLock, true},
+	{"com.apple.screenIsUnlocked", platform.SessionUnlock, true},
+}
+
+// observeSession asks for the notifications of sessionNotifications.
+// Main thread.
+func (d *Driver) observeSession() {
+	ws := class("NSWorkspace").Send(sel("sharedWorkspace")).Send(sel("notificationCenter"))
+	dist := class("NSDistributedNotificationCenter").Send(sel("defaultCenter"))
+	for _, n := range sessionNotifications {
+		center := ws
+		if n.distributed {
+			center = dist
+		}
+		center.Send(sel("addObserver:selector:name:object:"), d.delegate, sel("sessionChanged:"), nsString(n.name), objc.ID(0))
+	}
+}
+
+// unobserve stops the notifications of observeSettings and
+// observeSession: a driver run again would get them twice, once by the
+// delegate of each run. Main thread.
+func (d *Driver) unobserve() {
+	for _, c := range []objc.ID{
+		class("NSNotificationCenter").Send(sel("defaultCenter")),
+		class("NSWorkspace").Send(sel("sharedWorkspace")).Send(sel("notificationCenter")),
+		class("NSDistributedNotificationCenter").Send(sel("defaultCenter")),
+	} {
+		c.Send(sel("removeObserver:"), d.delegate)
+	}
+}
+
+// IdleTime implements platform.IdleTimer: the seconds since the last
+// input event of the session, from CoreGraphics.
+func (d *Driver) IdleTime() (time.Duration, bool) {
+	if cgEventSourceSecondsSinceLastEventType == nil {
+		return 0, false
+	}
+	// kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType.
+	s := cgEventSourceSecondsSinceLastEventType(0, ^uint32(0))
+	if s < 0 {
+		return 0, false
+	}
+	return time.Duration(s * float64(time.Second)), true
 }
 
 // readSettings reads the system settings. Main thread.

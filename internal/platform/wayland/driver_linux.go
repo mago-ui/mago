@@ -43,7 +43,9 @@ type Driver struct {
 	seat, keyboard, pointer, touch, shapeDev uint32
 	dataDevice                               uint32
 	appID                                    string
-	desktop                                  *portal.Desktop // nil without a session bus
+	desktop                                  *portal.Desktop        // nil without a session bus
+	session                                  *portal.SessionWatcher // nil without a bus; under mu
+	idle                                     idleState              // under mu
 
 	windows map[uint32]*Window // by wl_surface id
 
@@ -150,6 +152,14 @@ func (d *Driver) Run(main func()) error {
 			d.settings = s
 			d.mu.Unlock()
 		}
+	}
+	if sw, err := portal.WatchSession(func(c platform.SessionChange) {
+		d.q.Push(platform.SessionEvent{Change: c})
+	}); err == nil {
+		d.mu.Lock()
+		d.session = sw
+		d.mu.Unlock()
+		defer sw.Close()
 	}
 	if dt, err := portal.NewDesktop(); err == nil {
 		d.desktop = dt
@@ -303,6 +313,7 @@ func (d *Driver) setup(msgs <-chan message, errs <-chan error) error {
 	d.relMgr = d.bind(registry, "zwp_relative_pointer_manager_v1", 1, 1, nil)
 	d.seat = d.bind(registry, "wl_seat", 1, 8, d.seatEvent)
 	if d.seat != 0 {
+		d.watchIdle(registry)
 		// Version 1 is enough: v2 adds actions and input panel requests.
 		d.tiMgr = d.bind(registry, "zwp_text_input_manager_v3", 1, 1, nil)
 		if d.tiMgr != 0 {

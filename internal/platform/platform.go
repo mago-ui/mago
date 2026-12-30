@@ -82,6 +82,14 @@ type Window interface {
 	Close()
 }
 
+// IdleTimer is a Driver that knows how long the user has not touched the
+// keyboard or the pointer, in any window of any program.
+type IdleTimer interface {
+	// IdleTime returns that time, and false when the system does not
+	// say.
+	IdleTime() (time.Duration, bool)
+}
+
 // CloseGuarder is a Window that can hold the end of the session up while
 // the application asks the user before closing it (Windows). Drivers
 // that can do so implement it.

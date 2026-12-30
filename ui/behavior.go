@@ -116,6 +116,12 @@ type Env struct {
 	// StartDrag drags data out of the window (Ctx.StartDrag); nil where
 	// the system cannot.
 	StartDrag func(DragData, func(DropAction)) error
+	// IdleTime returns how long the user has not touched the keyboard or
+	// the pointer, anywhere on the computer, and false where the system
+	// does not say (a Wayland compositor other than GNOME's or KDE's).
+	// Nil there too. A program locks itself after a while without its
+	// user with it.
+	IdleTime func() (time.Duration, bool)
 	// Close closes the window without asking its CloseGuard: the button
 	// of a dialog that asked "Close anyway?". Nil where nothing runs the
 	// window, as in tests of ui alone.

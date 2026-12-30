@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `ui.OnSession` hears the screen lock and unlock and the computer's sleep and wake, and `Env.IdleTime` tells how long the user has been away. They work on Windows, macOS and Linux (logind, the screen savers of GNOME and KDE, `ext-idle-notify` on Wayland, the X screen saver extension). `magotest` plays them with `ChangeSession` and `SetIdleTime`.
 - Tabs: `Tab.Status` shows a status indicator before the label, and `Tab.Menu` is the tab's context menu. With `Tabs.OnMove`, tabs reorder by dragging or with Ctrl+Shift+Page Up and Page Down. Scrollable tabs that do not fit get a button listing them all.
 - `ui.PointerInterceptor` lets an element take a press from the element below it once the press turns into a drag.
 - `ui.Translator` gives the application's words for the labels components show on their own ("Close", "Cut"): provide one with `ui.Provide`. `m3.Words` lists them all, for a test that finds the missing ones. `ui.MenuItem.Text` now takes the `*ui.Ctx` instead of a `Locale`.

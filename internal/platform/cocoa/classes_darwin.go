@@ -57,6 +57,16 @@ func registerClasses() error {
 				d.refreshSettings()
 			}
 		}},
+		{Cmd: sel("sessionChanged:"), Fn: func(_ objc.ID, _ objc.SEL, n objc.ID) {
+			name := goString(n.Send(sel("name")))
+			if d := current(); d != nil {
+				for _, s := range sessionNotifications {
+					if s.name == name {
+						d.q.Push(platform.SessionEvent{Change: s.change})
+					}
+				}
+			}
+		}},
 	})
 	if err != nil {
 		return fmt.Errorf("cocoa: register MagoAppDelegate: %w", err)
