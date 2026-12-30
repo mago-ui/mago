@@ -60,6 +60,7 @@ func (c *Control) SelectAll() {
 	}
 	e.sel.on, e.sel.active, e.sel.unit = true, false, 1
 	e.sel.anchor, e.sel.head = pos{0, first}, pos{max(s.Cols-1, 0), s.Scrolled + last}
+	e.offerPrimary(c.cx)
 	c.redraw()
 }
 

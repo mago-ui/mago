@@ -651,16 +651,36 @@ func (e *viewElem) pointer(cx *ui.Ctx, ev ui.PointerEvent) bool {
 		}
 		if e.sel.active {
 			e.sel.active = false
+			e.offerPrimary(cx)
 			return true
 		}
 	}
 	return false
 }
 
-// pasteMiddle pastes on a middle click, as X11 terminals do.
+// offerPrimary puts what was selected on the primary selection, where
+// there is one.
+func (e *viewElem) offerPrimary(cx *ui.Ctx) {
+	if p := cx.Env().Primary; p != nil {
+		if s := e.selection(); s != "" {
+			_ = p.WriteText(s)
+		}
+	}
+}
+
+// pasteMiddle pastes on a middle click, as X11 terminals do: the
+// primary selection, or the clipboard where there is none.
 func (e *viewElem) pasteMiddle(cx *ui.Ctx) bool {
 	if cx.Env().Behavior.OS != "linux" {
 		return false
+	}
+	if p := cx.Env().Primary; p != nil {
+		if s, err := p.ReadText(); err == nil && s != "" {
+			if e.n.OnPaste == nil || e.n.OnPaste(s) {
+				e.sendPaste(s)
+			}
+		}
+		return true
 	}
 	e.paste(cx)
 	return true

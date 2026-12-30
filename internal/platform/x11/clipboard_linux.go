@@ -34,30 +34,54 @@ func (d *Driver) convert(selection, target, prop xproto.Atom, t xproto.Timestamp
 	return true
 }
 
-// clipboard is the CLIPBOARD selection.
-type clipboard struct{ d *Driver }
+// clipboard is a selection: CLIPBOARD, or PRIMARY, the text selected
+// last, which the middle button pastes.
+type clipboard struct {
+	d       *Driver
+	primary bool
+}
+
+// names returns the selection's atom name and the property its reads
+// go into.
+func (c clipboard) names() (sel, prop string) {
+	if c.primary {
+		return "PRIMARY", "MAGO_PRIMARY"
+	}
+	return "CLIPBOARD", "MAGO_SELECTION"
+}
+
+// owned returns what the application put on a selection.
+func (d *Driver) owned(sel xproto.Atom) *clipOwner {
+	if sel == d.atoms["PRIMARY"] {
+		return &d.primary
+	}
+	return &d.clip
+}
 
 const readTimeout = 3 * time.Second
 
 var errBusy = errors.New("x11: a clipboard read is in progress")
 
-// read asks the clipboard's owner for its data as target and waits.
-func (d *Driver) read(target string) ([]byte, error) {
+// read asks the selection's owner for its data as target and waits.
+func (c clipboard) read(target string) ([]byte, error) {
+	d := c.d
+	selName, propName := c.names()
 	var own []byte
 	var owned bool
 	done := make(chan []byte, 1)
 	var err error
 	if e := d.call(func() {
-		t := d.atom(target)
-		if d.clip.data != nil && !d.owner() {
-			d.clip = clipOwner{} // another client took it; its SelectionClear is on the way
+		t, sel := d.atom(target), d.atoms[selName]
+		mine := d.owned(sel)
+		if mine.data != nil && !d.owner(sel) {
+			*mine = clipOwner{} // another client took it; its SelectionClear is on the way
 		}
-		if d.clip.data != nil {
-			own, owned = d.clip.data[t]
+		if mine.data != nil {
+			own, owned = mine.data[t]
 			owned = true
 			return
 		}
-		if !d.convert(d.atoms["CLIPBOARD"], t, d.atoms["MAGO_SELECTION"], d.time, func(b []byte) { done <- b }) {
+		if !d.convert(sel, t, d.atoms[propName], d.time, func(b []byte) { done <- b }) {
 			err = errBusy
 		}
 	}); e != nil {
@@ -79,7 +103,7 @@ func (d *Driver) read(target string) ([]byte, error) {
 		}
 		return b, nil
 	case <-time.After(readTimeout):
-		d.post(func() { delete(d.reads, d.atoms["MAGO_SELECTION"]) })
+		d.post(func() { delete(d.reads, d.atoms[propName]) })
 		return nil, errors.New("x11: the clipboard's owner did not answer")
 	}
 }
@@ -114,8 +138,11 @@ func (d *Driver) selectionNotify(e xproto.SelectionNotifyEvent) {
 	prop := e.Property
 	if prop == 0 {
 		prop = d.atoms["MAGO_SELECTION"]
-		if e.Selection == d.atoms["XdndSelection"] {
+		switch e.Selection {
+		case d.atoms["XdndSelection"]:
 			prop = d.atoms["MAGO_DND"]
+		case d.atoms["PRIMARY"]:
+			prop = d.atoms["MAGO_PRIMARY"]
 		}
 	}
 	r := d.reads[prop]
@@ -158,18 +185,19 @@ func (d *Driver) selectionProperty(e xproto.PropertyNotifyEvent) {
 	r.buf = append(r.buf, p.Value...)
 }
 
-// own puts data on the clipboard. Loop goroutine.
-func (d *Driver) own(data map[xproto.Atom][]byte) {
-	d.clip = clipOwner{data: data}
-	xproto.SetSelectionOwner(d.c, d.helper, d.atoms["CLIPBOARD"], d.time)
-	if !d.owner() { // the round trip also orders the change before later reads
-		d.clip = clipOwner{}
+// own puts data on a selection. Loop goroutine.
+func (d *Driver) own(sel xproto.Atom, data map[xproto.Atom][]byte) {
+	mine := d.owned(sel)
+	*mine = clipOwner{data: data}
+	xproto.SetSelectionOwner(d.c, d.helper, sel, d.time)
+	if !d.owner(sel) { // the round trip also orders the change before later reads
+		*mine = clipOwner{}
 	}
 }
 
-// owner reports whether the driver owns the clipboard, asking the server.
-func (d *Driver) owner() bool {
-	r, err := xproto.GetSelectionOwner(d.c, d.atoms["CLIPBOARD"]).Reply()
+// owner reports whether the driver owns a selection, asking the server.
+func (d *Driver) owner(sel xproto.Atom) bool {
+	r, err := xproto.GetSelectionOwner(d.c, sel).Reply()
 	return err == nil && r.Owner == d.helper
 }
 
@@ -186,6 +214,8 @@ func (d *Driver) selectionRequest(e xproto.SelectionRequestEvent) {
 	switch e.Selection {
 	case d.atoms["CLIPBOARD"]:
 		source = d.clip.data
+	case d.atoms["PRIMARY"]:
+		source = d.primary.data
 	case d.atoms["XdndSelection"]:
 		source = d.dragSource()
 	}
@@ -211,9 +241,9 @@ func (d *Driver) selectionRequest(e xproto.SelectionRequestEvent) {
 
 // ReadText implements platform.Clipboard.
 func (c clipboard) ReadText() (string, error) {
-	b, err := c.d.read("UTF8_STRING")
+	b, err := c.read("UTF8_STRING")
 	if errors.Is(err, platform.ErrNoData) {
-		b, err = c.d.read("STRING") // Latin-1
+		b, err = c.read("STRING") // Latin-1
 		if err == nil {
 			r := make([]rune, len(b))
 			for i, x := range b {
@@ -227,16 +257,17 @@ func (c clipboard) ReadText() (string, error) {
 
 // WriteText implements platform.Clipboard.
 func (c clipboard) WriteText(s string) error {
+	sel, _ := c.names()
 	return c.d.call(func() {
 		b := []byte(s)
-		c.d.own(map[xproto.Atom][]byte{c.d.atoms["UTF8_STRING"]: b, c.d.atoms["TEXT"]: b,
+		c.d.own(c.d.atoms[sel], map[xproto.Atom][]byte{c.d.atoms["UTF8_STRING"]: b, c.d.atoms["TEXT"]: b,
 			c.d.atoms["text/plain;charset=utf-8"]: b, xproto.AtomString: b})
 	})
 }
 
 // ReadImage implements platform.Clipboard: PNG.
 func (c clipboard) ReadImage() (image.Image, error) {
-	b, err := c.d.read("image/png")
+	b, err := c.read("image/png")
 	if err != nil {
 		return nil, err
 	}
@@ -249,5 +280,6 @@ func (c clipboard) WriteImage(img image.Image) error {
 	if err := png.Encode(&buf, img); err != nil {
 		return err
 	}
-	return c.d.call(func() { c.d.own(map[xproto.Atom][]byte{c.d.atoms["image/png"]: buf.Bytes()}) })
+	sel, _ := c.names()
+	return c.d.call(func() { c.d.own(c.d.atoms[sel], map[xproto.Atom][]byte{c.d.atoms["image/png"]: buf.Bytes()}) })
 }

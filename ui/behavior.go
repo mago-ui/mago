@@ -75,6 +75,10 @@ type Env struct {
 	Fonts     *text.Fonts
 	Behavior  Behavior
 	Clipboard Clipboard
+	// Primary is the primary selection of X11 and Wayland: the text
+	// selected last, which the middle button pastes. It is nil on
+	// systems without one, Windows and macOS among them.
+	Primary Clipboard
 	// Dark is set when the system prefers a dark color scheme.
 	Dark bool
 	// Accent is the system accent color, zero if there is none: a seed

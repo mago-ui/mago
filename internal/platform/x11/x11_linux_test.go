@@ -177,3 +177,48 @@ func TestClipboard(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestPrimary passes text through the PRIMARY selection, apart from the
+// clipboard.
+func TestPrimary(t *testing.T) {
+	if !Available() {
+		t.Skip("no X server")
+	}
+	a, b := New(), New()
+	ready, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		_ = b.Run(func() {
+			close(ready)
+			<-done
+		})
+	}()
+	defer close(done)
+	<-ready
+	err := a.Run(func() {
+		if err := a.Clipboard().WriteText("clipboard"); err != nil {
+			t.Error(err)
+			return
+		}
+		if err := a.PrimarySelection().WriteText("выделено"); err != nil {
+			t.Error(err)
+			return
+		}
+		if s, err := b.PrimarySelection().ReadText(); err != nil || s != "выделено" {
+			t.Errorf("primary %q, %v", s, err)
+		}
+		if s, err := b.Clipboard().ReadText(); err != nil || s != "clipboard" {
+			t.Errorf("clipboard %q, %v", s, err)
+		}
+		// Another client takes it.
+		if err := b.PrimarySelection().WriteText("other"); err != nil {
+			t.Error(err)
+			return
+		}
+		if s, err := a.PrimarySelection().ReadText(); err != nil || s != "other" {
+			t.Errorf("primary after b %q, %v", s, err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

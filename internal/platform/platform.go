@@ -288,6 +288,13 @@ type Clipboard interface {
 	WriteImage(image.Image) error
 }
 
+// PrimarySelectioner is a Driver with a primary selection, as X11 and
+// Wayland have: the text selected last, which the middle button pastes.
+// PrimarySelection returns nil if the system lacks it.
+type PrimarySelectioner interface {
+	PrimarySelection() Clipboard
+}
+
 // ErrNoData is returned by Clipboard when it has nothing of the asked kind.
 var ErrNoData = errors.New("platform: clipboard has no data of this kind")
 

@@ -64,6 +64,7 @@ type Driver struct {
 	out *dndOut // a drag the application started
 
 	clip    clipOwner
+	primary clipOwner
 	reads   map[xproto.Atom]*selRead // selection reads by property
 	desktop *portal.Desktop          // nil without a session bus
 }
@@ -118,7 +119,7 @@ var atomNames = []string{
 	"_NET_WM_STATE_MAXIMIZED_HORZ", "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_HIDDEN",
 	"_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NORMAL", "_NET_WM_MOVERESIZE", "_MOTIF_WM_HINTS",
 	"_GTK_SHOW_WINDOW_MENU", "CLIPBOARD", "TARGETS", "INCR", "TEXT", "text/plain;charset=utf-8",
-	"image/png", "MAGO_SELECTION", "MAGO_DND",
+	"image/png", "MAGO_SELECTION", "MAGO_DND", "PRIMARY", "MAGO_PRIMARY",
 	"XdndAware", "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished",
 	"XdndSelection", "XdndTypeList", "XdndActionCopy", "XdndActionMove", "XdndActionLink", "XdndActionAsk",
 	"XdndActionPrivate", "text/uri-list", "text/plain",
@@ -495,7 +496,10 @@ func (d *Driver) anyInvalid() bool {
 func (d *Driver) Events() <-chan platform.Event { return d.q.C() }
 
 // Clipboard implements platform.Driver.
-func (d *Driver) Clipboard() platform.Clipboard { return clipboard{d} }
+func (d *Driver) Clipboard() platform.Clipboard { return clipboard{d: d} }
+
+// PrimarySelection implements platform.PrimarySelectioner.
+func (d *Driver) PrimarySelection() platform.Clipboard { return clipboard{d: d, primary: true} }
 
 // Dialogs implements platform.Driver: the portal's file chooser.
 func (d *Driver) Dialogs() platform.Dialogs {
@@ -635,8 +639,8 @@ func (d *Driver) event(ev xgb.Event) {
 	case xproto.SelectionNotifyEvent:
 		d.selectionNotify(e)
 	case xproto.SelectionClearEvent:
-		if e.Selection == d.atoms["CLIPBOARD"] {
-			d.clip = clipOwner{}
+		if e.Selection == d.atoms["CLIPBOARD"] || e.Selection == d.atoms["PRIMARY"] {
+			*d.owned(e.Selection) = clipOwner{}
 		}
 	case xproto.MappingNotifyEvent:
 		if e.Request == xproto.MappingKeyboard || e.Request == xproto.MappingModifier {
