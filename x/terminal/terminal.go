@@ -291,9 +291,12 @@ func (t *Terminal) Title() string {
 	return t.title
 }
 
-// Resize changes the size to cols×rows cells. Lines are cut or padded,
-// not reflowed; on the main screen the lines above a cursor that would
-// fall off the bottom go to the scrollback.
+// Resize changes the size to cols×rows cells. On the main screen a
+// new width wraps the scrollback and the screen again, lines that
+// wrapped joined, so no text is lost; the cursor stays on its
+// character. The alternate screen, which its program draws again, is
+// cut or padded. Lines above a cursor that would fall off the bottom go
+// to the scrollback.
 func (t *Terminal) Resize(cols, rows int) {
 	cols, rows = max(cols, 1), max(rows, 1)
 	t.mu.Lock()
@@ -302,6 +305,9 @@ func (t *Terminal) Resize(cols, rows int) {
 		return
 	}
 	t.sync, t.frozen = false, nil // what it held back no longer fits
+	if cols != t.cols {
+		t.reflow(cols, rows)
+	}
 	fit := func(s []Line, keepCursor bool) []Line {
 		if keepCursor && rows < len(s) {
 			if drop := t.y + 1 - rows; drop > 0 {
@@ -352,11 +358,15 @@ func fitLine(l Line, cols int) Line {
 	return l
 }
 
-func (t *Terminal) addHistory(lines ...Line) {
-	maxH := t.MaxHistory
-	if maxH <= 0 {
-		maxH = 5000
+func (t *Terminal) maxHistory() int {
+	if t.MaxHistory <= 0 {
+		return 5000
 	}
+	return t.MaxHistory
+}
+
+func (t *Terminal) addHistory(lines ...Line) {
+	maxH := t.maxHistory()
 	t.scrolled += len(lines)
 	// The lines leave the screen: the history takes them as they are.
 	t.history = append(t.history, lines...)
@@ -709,8 +719,11 @@ func (t *Terminal) print(r rune) {
 			if c.Width == 0 && x > 0 {
 				c = &s[t.y].Cells[x-1]
 			}
-			if len(c.Comb) < 32 {
-				c.Comb += string(r)
+			switch {
+			case c.Comb[0] == 0:
+				c.Comb[0] = r
+			case c.Comb[1] == 0:
+				c.Comb[1] = r
 			}
 		}
 		return
