@@ -1,7 +1,8 @@
 // Package terminal is a terminal emulator and its widget: the xterm
 // escape sequences most programs use (cursor movement, colors in 16, 256
 // and 24-bit, scroll regions, the alternate screen, mouse and paste
-// modes), a screen with scrollback, and View, which draws it as a grid
+// modes, synchronized output, hyperlinks, color queries and copying to
+// the clipboard if the application allows it), a screen with scrollback, and View, which draws it as a grid
 // of a monospace font and turns keys, the mouse and pastes into the
 // bytes programs expect.
 //
@@ -72,15 +73,18 @@ const (
 
 // Cell is a character cell of the screen.
 type Cell struct {
+	// Comb holds combining marks that follow R.
+	Comb string
 	// R is the character, 0 for an empty cell. A wide character takes
 	// two cells: the second has R 0 and Width 0.
-	R rune
-	// Comb holds combining marks that follow R.
-	Comb  string
-	Width uint8
-	Attr  Attr
+	R     rune
 	Fg    Color
 	Bg    Color
+	Width uint8
+	Attr  Attr
+	// Link is the hyperlink the cell is part of (OSC 8), 0 for none:
+	// Terminal.Link returns its address.
+	Link uint16
 }
 
 // Text returns the cell's character with its marks, or a space.
