@@ -34,6 +34,10 @@ type Semantics struct {
 	Expanded Expansion
 	// Level is the depth of a tree item, from 1; 0 elsewhere.
 	Level int
+	// Index is the position of a row from 1, and Count how many rows a
+	// table has: a virtual table builds only the rows in view, so these
+	// tell where a row is and how many there are.
+	Index, Count int
 	// Password hides the value; Multiline marks a text area.
 	Password, Multiline bool
 	// Merge shows the subtree as this one node: its labels are joined
@@ -84,11 +88,16 @@ const (
 	RoleTree
 	RoleTreeItem
 	RoleToolbar // a row of the actions of a screen
+	RoleTable
+	RoleRow
+	RoleCell
+	RoleColumnHeader
 )
 
 var roleNames = [...]string{"none", "group", "window", "text", "heading", "image", "button", "link",
 	"checkbox", "switch", "radio", "radiogroup", "tab", "tablist", "slider", "progressbar",
-	"textfield", "list", "listitem", "scrollview", "menu", "menuitem", "dialog", "combobox", "spinbutton", "tree", "treeitem", "toolbar"}
+	"textfield", "list", "listitem", "scrollview", "menu", "menuitem", "dialog", "combobox", "spinbutton", "tree", "treeitem", "toolbar",
+	"table", "row", "cell", "columnheader"}
 
 func (r Role) String() string {
 	if int(r) < len(roleNames) {
@@ -181,6 +190,8 @@ type SemNode struct {
 	Disabled    bool
 	Expanded    Expansion
 	Level       int
+	Index       int
+	Count       int
 	Password    bool
 	Multiline   bool
 	Focusable   bool
@@ -254,7 +265,7 @@ func (w *Window) collectSem(c *Ctx, out *[]*SemNode) {
 	}
 	n := &SemNode{ID: w.semID(c), Role: s.Role, Label: s.Label, Value: s.Value,
 		Description: s.Description, Checked: s.Checked, Range: s.Range, Selected: s.Selected,
-		Expanded: s.Expanded, Level: s.Level,
+		Expanded: s.Expanded, Level: s.Level, Index: s.Index, Count: s.Count,
 		Disabled: s.Disabled, Password: s.Password, Multiline: s.Multiline,
 		Focusable: content.focusable, Focused: w.focus == content,
 		Offscreen: c.painted != w.frame,
@@ -336,6 +347,12 @@ func overlay(base, top Semantics) Semantics {
 	}
 	if top.Level != 0 {
 		base.Level = top.Level
+	}
+	if top.Index != 0 {
+		base.Index = top.Index
+	}
+	if top.Count != 0 {
+		base.Count = top.Count
 	}
 	base.Selected = base.Selected || top.Selected
 	base.Disabled = base.Disabled || top.Disabled
@@ -425,6 +442,14 @@ func (n *SemNode) dump(b *strings.Builder, depth int) {
 	}
 	if n.Level > 0 {
 		fmt.Fprintf(b, " level=%d", n.Level)
+	}
+	switch {
+	case n.Index > 0 && n.Count > 0:
+		fmt.Fprintf(b, " %d/%d", n.Index, n.Count)
+	case n.Index > 0:
+		fmt.Fprintf(b, " #%d", n.Index)
+	case n.Count > 0:
+		fmt.Fprintf(b, " count=%d", n.Count)
 	}
 	switch n.Expanded {
 	case ExpansionCollapsed:

@@ -47,6 +47,7 @@ type Components struct {
 	showLib, showProps bool
 	libWidth           float32
 	lib                *library
+	fileTable          *files
 
 	dialog, sheet, snack, menu bool
 	sideSheet                  bool
@@ -77,6 +78,7 @@ func (g *Components) init() {
 	g.tags = []string{"production", "database", "london"}
 	g.showLib, g.libWidth = true, 200
 	g.lib = newLibrary()
+	g.fileTable = newFiles()
 	g.upload = 0.4
 	g.prefs = newSettingsState()
 	g.remote = newRemote()
@@ -347,6 +349,7 @@ func (g *Components) Build() ui.Node {
 			m3.ChipSet{Label: "Tags", Chips: tagChips}),
 		section("Window panes", panes),
 		section("Tree", treeSection(g.lib)),
+		section("Table", g.fileTable.section()...),
 		section("Dialogs, sheets, menus and tooltips", g.overlays()...),
 		section("Progress and badges", g.progress()...),
 		section("Settings, picker, banner, empty state", g.prefs.section()...),
