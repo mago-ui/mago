@@ -12,7 +12,7 @@ import (
 
 func TestCellSize(t *testing.T) {
 	// The scrollback holds a few hundred thousand of them.
-	if s := unsafe.Sizeof(Cell{}); s > 32 {
+	if s := unsafe.Sizeof(Cell{}); s > 24 {
 		t.Errorf("a cell takes %d bytes", s)
 	}
 }

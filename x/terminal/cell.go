@@ -73,11 +73,13 @@ const (
 
 // Cell is a character cell of the screen.
 type Cell struct {
-	// Comb holds combining marks that follow R.
-	Comb string
 	// R is the character, 0 for an empty cell. A wide character takes
 	// two cells: the second has R 0 and Width 0.
-	R     rune
+	R rune
+	// Comb holds up to two combining marks that follow R, 0 if none;
+	// more are dropped. No pointers: the garbage collector need not
+	// look at the cells of the scrollback.
+	Comb  [2]rune
 	Fg    Color
 	Bg    Color
 	Width uint8
@@ -95,7 +97,13 @@ func (c Cell) Text() string {
 		}
 		return " "
 	}
-	return string(c.R) + c.Comb
+	if c.Comb[0] == 0 {
+		return string(c.R)
+	}
+	if c.Comb[1] == 0 {
+		return string([]rune{c.R, c.Comb[0]})
+	}
+	return string([]rune{c.R, c.Comb[0], c.Comb[1]})
 }
 
 // Line is a row of cells.

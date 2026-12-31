@@ -266,6 +266,16 @@ func (e *viewElem) Layout(cx *ui.Ctx, c ui.Constraints) ui.Size {
 	rows := max(int((sz.H-2*e.pad)/e.cellH), 1)
 	if oc, or := e.n.Term.Size(); oc != cols || or != rows {
 		e.n.Term.Resize(cols, rows)
+		if oc != cols {
+			// The lines wrapped again: what was selected and found
+			// moved.
+			e.sel.on, e.sel.active = false, false
+			if e.find.re != nil {
+				e.snap = e.n.Term.Snapshot()
+				e.search()
+				e.find.cur = len(e.find.matches) - 1
+			}
+		}
 		if f := e.n.OnResize; f != nil {
 			ui.Update(func() { f(cols, rows) }) // not in the middle of a frame
 		}
