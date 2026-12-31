@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"math"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -102,7 +103,9 @@ func (p *Palette) colors(c Cell) (fg, bg paint.Color) {
 // to scroll back; the wheel scrolls back too. A drag selects (a double
 // click a word, a triple click a line), unless the program takes the
 // mouse, when Shift+drag still selects. Control acts on the selection
-// and searches from outside.
+// and searches from outside. Hyperlinks a program prints (OSC 8) are
+// underlined under the pointer and open with Ctrl+click (Command+click
+// on macOS) through OnLink.
 type View struct {
 	Term     *Terminal
 	Label    string
@@ -120,6 +123,12 @@ type View struct {
 	// Control, if set, lets the application act on the view: give the
 	// same one in every build.
 	Control *Control
+	// OnLink opens a hyperlink the user clicked. It gets only addresses
+	// whose scheme is one of LinkSchemes: http, https and mailto if
+	// there are none. A program decides where its links lead, so a
+	// scheme that runs something on this computer should not be added.
+	OnLink      func(url string)
+	LinkSchemes []string
 }
 
 // NewElement implements ui.Node.
@@ -158,6 +167,8 @@ type viewElem struct {
 	}
 	scrolled int // Snapshot.Scrolled at the last paint
 	control  *Control
+	hover    paint.Point // where the pointer is
+	link     uint16      // the link under the pointer, or 0
 }
 
 type runKey struct {
@@ -212,9 +223,15 @@ func (e *viewElem) Update(cx *ui.Ctx, n ui.Node) {
 	if e.control != nil {
 		e.control.e, e.control.cx = e, cx
 	}
+	if e.n.Term != nil {
+		e.n.Term.SetColors(e.pal.Foreground, e.pal.Background, e.pal.Cursor)
+	}
 	e.focused = cx.Focused()
 	cx.SetFocusable(true)
 	cx.SetCursor(ui.CursorText)
+	if e.link != 0 {
+		cx.SetCursor(ui.CursorPointer)
+	}
 	rows := 0
 	if e.n.Term != nil {
 		_, rows = e.n.Term.Size()
@@ -511,12 +528,83 @@ func (e *viewElem) mouseTaken(ev ui.PointerEvent) bool {
 	return e.snap.Mouse != MouseOff && ev.Mods&key.ModShift == 0
 }
 
+// linkAt returns the hyperlink in the cell under p, or 0.
+func (e *viewElem) linkAt(p paint.Point) uint16 {
+	if e.n.Term == nil || e.cellW <= 0 {
+		return 0
+	}
+	x, y := e.cellAt(p)
+	cells := e.n.Term.Line(e.line(y)).Cells
+	if x >= len(cells) {
+		return 0
+	}
+	if c := cells[x]; c.Link != 0 && (c.R != 0 || c.Width == 0) {
+		return c.Link
+	}
+	return 0
+}
+
+// openLink opens link id through OnLink if its scheme is allowed.
+func (e *viewElem) openLink(id uint16) bool {
+	u := e.n.Term.Link(id)
+	if u == "" || e.n.OnLink == nil || !e.linkAllowed(u) {
+		return false
+	}
+	e.n.OnLink(u)
+	return true
+}
+
+func (e *viewElem) linkAllowed(u string) bool {
+	p, err := url.Parse(u)
+	if err != nil || p.Scheme == "" {
+		return false
+	}
+	schemes := e.n.LinkSchemes
+	if len(schemes) == 0 {
+		schemes = []string{"http", "https", "mailto"}
+	}
+	for _, s := range schemes {
+		if strings.EqualFold(s, p.Scheme) {
+			return true
+		}
+	}
+	return false
+}
+
+// linkMods are the modifiers of a click that opens a link.
+func linkMods(cx *ui.Ctx, m key.Modifiers) bool {
+	m &^= key.ModCapsLock | key.ModNumLock | key.ModShift
+	if cx.Env().Behavior.OS == "darwin" {
+		return m == key.ModSuper
+	}
+	return m == key.ModCtrl
+}
+
 func (e *viewElem) pointer(cx *ui.Ctx, ev ui.PointerEvent) bool {
 	x, y := e.cellAt(ev.Pos)
 	mods := ui.KeyEvent{Mods: ev.Mods}
+	if ev.Kind == ui.PointerMove || ev.Kind == ui.PointerPress || ev.Kind == ui.PointerLeave {
+		e.hover = ev.Pos
+		l := uint16(0)
+		if ev.Kind != ui.PointerLeave {
+			l = e.linkAt(ev.Pos)
+		}
+		if l != e.link {
+			e.link = l
+			cx.SetCursor(ui.CursorText)
+			if l != 0 {
+				cx.SetCursor(ui.CursorPointer)
+			}
+			cx.Redraw()
+		}
+	}
 	switch ev.Kind {
 	case ui.PointerPress:
 		cx.Focus()
+		if ev.Button == ui.ButtonLeft && e.link != 0 && linkMods(cx, ev.Mods) && !e.mouseTaken(ev) &&
+			e.openLink(e.link) {
+			return true
+		}
 		if e.mouseTaken(ev) {
 			b := map[ui.Buttons]int{ui.ButtonLeft: 0, ui.ButtonMiddle: 1, ui.ButtonRight: 2}[ev.Button]
 			e.mouseDown = b
@@ -739,6 +827,14 @@ func (r *viewRowElem) Paint(_ *ui.Ctx, l *paint.List) {
 			}
 		}
 		x = j
+	}
+	if e.link != 0 {
+		for x, c := range line.Cells {
+			if c.Link == e.link {
+				fg, _ := e.pal.colors(c)
+				l.FillRect(paint.XYWH(float32(x)*cw, ch-2, cw, 1), paint.Solid(fg))
+			}
+		}
 	}
 	if !cursorHere && e.preedit != "" && e.scroll == 0 && y == e.snap.CursorY {
 		lay := e.layout(e.preedit, Underline)

@@ -96,6 +96,18 @@ func (c *Control) SendPaste(s string) {
 	}
 }
 
+// PointerLink returns the address of the hyperlink under the pointer,
+// "" if there is none: for a context menu that copies or opens it. An
+// application that opens it should check its scheme as View.OnLink
+// does.
+func (c *Control) PointerLink() string {
+	e := c.view()
+	if e == nil || e.link == 0 {
+		return ""
+	}
+	return e.n.Term.Link(e.link)
+}
+
 // FindOptions are how Find matches.
 type FindOptions struct {
 	// CaseSensitive tells capitals from small letters.

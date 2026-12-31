@@ -144,3 +144,52 @@ func TestControlFind(t *testing.T) {
 		t.Errorf("ended: %d of %d", cur, n)
 	}
 }
+
+func TestViewLinks(t *testing.T) {
+	a := newViewApp()
+	h := newHarness(t, a, 400, 300)
+	a.term.WriteString("\x1b]8;;https://example.org/\x07web\x1b]8;;\x07 \x1b]8;;file:///bin/sh\x07file\x1b]8;;\x07")
+	h.frame()
+	v := h.view()
+	at := func(x int) (float32, float32) { return v.pad + (float32(x)+0.5)*v.cellW, v.pad + 0.5*v.cellH }
+	click := func(x int, mods key.Modifiers) {
+		px, py := at(x)
+		h.pointer(ui.PointerMove, px, py, 0, mods)
+		h.pointer(ui.PointerPress, px, py, ui.ButtonLeft, mods)
+		h.pointer(ui.PointerRelease, px, py, ui.ButtonLeft, mods)
+		h.frame()
+	}
+	// A plain click selects; Ctrl+click opens.
+	click(1, 0)
+	if len(a.opened) != 0 {
+		t.Errorf("a plain click opened %q", a.opened)
+	}
+	if got := a.control.PointerLink(); got != "https://example.org/" {
+		t.Errorf("link under the pointer %q", got)
+	}
+	click(1, key.ModCtrl)
+	// A scheme not allowed is not opened.
+	click(5, key.ModCtrl)
+	if len(a.opened) != 1 || a.opened[0] != "https://example.org/" {
+		t.Errorf("opened %q", a.opened)
+	}
+	// Off the links, none.
+	px, py := at(20)
+	h.pointer(ui.PointerMove, px, py, 0, 0)
+	if got := a.control.PointerLink(); got != "" {
+		t.Errorf("off the links %q", got)
+	}
+}
+
+func TestViewColors(t *testing.T) {
+	a := newViewApp()
+	var got []string
+	a.term.OnReply = func(b []byte) { got = append(got, string(b)) }
+	newHarness(t, a, 400, 300)
+	a.term.WriteString("\x1b]11;?\x07")
+	// The dark theme's background: a dark color, by which editors pick
+	// their dark theme.
+	if len(got) != 1 || got[0][:9] != "\x1b]11;rgb:" || got[0][9] > '3' {
+		t.Errorf("background %q", got)
+	}
+}

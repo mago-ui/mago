@@ -1,12 +1,15 @@
 package terminal
 
 import (
+	"encoding/base64"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
+	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/ui"
 )
 
@@ -44,6 +47,12 @@ type Terminal struct {
 	OnTitle func(string)
 	// OnBell runs on the bell character.
 	OnBell func()
+	// OnClipboard, if set, lets the program put text on the clipboard
+	// (OSC 52), as editors and multiplexers on a remote host do; it gets
+	// the text. Without it the requests are dropped, and a program can
+	// never read the clipboard. Like OnTitle, it runs on the goroutine
+	// that called Write, after it lets go of the terminal.
+	OnClipboard func(string)
 	// MaxHistory is how many lines of scrollback are kept; 5000 if 0.
 	MaxHistory int
 
@@ -65,6 +74,23 @@ type Terminal struct {
 	shift       int     // 0 for G0, 1 for G1
 	last        rune    // the last character printed, for REP
 
+	// Hyperlinks (OSC 8): the addresses by Cell.Link, and the link of
+	// an id and address, so that a link sent again keeps its number.
+	links    map[uint16]link
+	linkIDs  map[string]uint16
+	lastLink uint16
+
+	// The colors the program can ask for (OSC 10, 11, 12).
+	fg, bg, cursorColor paint.Color
+
+	// Synchronized output (2026): while on, readers see the screen as
+	// it was when it began, for up to syncTimeout.
+	sync      bool
+	syncStart time.Time
+	frozen    []Line
+	frozenSn  Snapshot
+	now       func() time.Time // time.Now; tests change it
+
 	// Modes.
 	autowrap, origin, insert bool
 	appCursor, appKeypad     bool
@@ -84,13 +110,24 @@ type Terminal struct {
 	private byte
 	inter   []byte
 	osc     []byte
+	oscBel  bool   // the OSC ended with BEL, not ST: so does the reply
 	pending []byte // an incomplete UTF-8 sequence
 	changed uint64
 
 	// Gathered during a Write, delivered after it unlocks.
 	replies      *[][]byte
 	titleChanged func(string)
+	clips        []string
 }
+
+type link struct{ uri, key string }
+
+// maxLinks is how many hyperlinks are kept: past it the numbers go
+// round, the oldest link giving its number to the newest.
+const maxLinks = 1 << 14
+
+// syncTimeout is how long synchronized output may hold the screen back.
+const syncTimeout = time.Second
 
 type savedCursor struct {
 	x, y        int
@@ -103,7 +140,7 @@ type savedCursor struct {
 
 // New returns a terminal of cols×rows cells.
 func New(cols, rows int) *Terminal {
-	t := &Terminal{}
+	t := &Terminal{now: time.Now, fg: ansi[7], bg: ansi[0], cursorColor: ansi[7]}
 	t.cols, t.rows = max(cols, 1), max(rows, 1)
 	t.reset()
 	return t
@@ -123,6 +160,7 @@ func (t *Terminal) reset() {
 	t.cursorVisible, t.bracketedPaste = true, false
 	t.mouse, t.mouseSGR, t.focusEvents = MouseOff, false, false
 	t.shape = CursorBlock
+	t.sync, t.frozen = false, nil
 	t.saved = [2]savedCursor{{charsets: t.charsets}, {charsets: t.charsets}}
 }
 
@@ -168,6 +206,9 @@ func (t *Terminal) Write(p []byte) (int, error) {
 	t.changed++
 	title, onTitle := t.title, t.titleChanged
 	t.titleChanged = nil
+	clips, onClip := t.clips, t.OnClipboard
+	t.clips = nil
+	held := t.held()
 	t.mu.Unlock()
 	for _, r := range replies {
 		reply(r)
@@ -175,8 +216,62 @@ func (t *Terminal) Write(p []byte) (int, error) {
 	if onTitle != nil {
 		onTitle(title)
 	}
-	ui.Redraw()
+	if onClip != nil {
+		for _, c := range clips {
+			onClip(c)
+		}
+	}
+	if !held {
+		ui.Redraw()
+	}
 	return len(p), nil
+}
+
+// held reports whether synchronized output holds the screen back, and
+// ends it when it has gone on too long.
+func (t *Terminal) held() bool {
+	if t.sync && t.now().Sub(t.syncStart) >= syncTimeout {
+		t.sync, t.frozen = false, nil
+	}
+	return t.sync
+}
+
+// setSync begins or ends synchronized output.
+func (t *Terminal) setSync(on bool) {
+	if on == t.sync {
+		return
+	}
+	t.sync = on
+	if !on {
+		t.frozen = nil
+		return
+	}
+	t.syncStart = t.now()
+	t.frozenSn = t.snapshot()
+	t.frozen = make([]Line, len(t.screen()))
+	for i, l := range t.screen() {
+		t.frozen[i] = Line{Cells: slices.Clone(l.Cells), Wrapped: l.Wrapped}
+	}
+	// If the program never ends it, the screen shows when it times out.
+	time.AfterFunc(syncTimeout, ui.Redraw)
+}
+
+// SetColors sets the colors a program gets when it asks for the
+// foreground, background and cursor colors (OSC 10, 11 and 12), by
+// which editors pick a light or a dark theme. A View sets them from its
+// palette.
+func (t *Terminal) SetColors(fg, bg, cursor paint.Color) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.fg, t.bg, t.cursorColor = fg, bg, cursor
+}
+
+// Link returns the address of hyperlink id, as Cell.Link gives it, or
+// "" if there is none.
+func (t *Terminal) Link(id uint16) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.links[id].uri
 }
 
 // WriteString is Write for a string.
@@ -206,6 +301,7 @@ func (t *Terminal) Resize(cols, rows int) {
 	if cols == t.cols && rows == t.rows {
 		return
 	}
+	t.sync, t.frozen = false, nil // what it held back no longer fits
 	fit := func(s []Line, keepCursor bool) []Line {
 		if keepCursor && rows < len(s) {
 			if drop := t.y + 1 - rows; drop > 0 {
@@ -304,6 +400,15 @@ type Snapshot struct {
 func (t *Terminal) Snapshot() Snapshot {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.held() {
+		sn := t.frozenSn
+		sn.Changed = t.changed // a View draws again when it ends
+		return sn
+	}
+	return t.snapshot()
+}
+
+func (t *Terminal) snapshot() Snapshot {
 	return Snapshot{Cols: t.cols, Rows: t.rows, HistoryLen: len(t.history), CursorX: t.x, CursorY: t.y,
 		CursorVisible: t.cursorVisible, CursorShape: t.shape, AltScreen: t.altActive,
 		AppCursor: t.appCursor, AppKeypad: t.appKeypad, BracketedPaste: t.bracketedPaste,
@@ -312,16 +417,22 @@ func (t *Terminal) Snapshot() Snapshot {
 
 // Line returns a copy of line y: 0 is the top of the screen, negative
 // lines are the scrollback (-1 the newest). Lines out of range are
-// empty.
+// empty. During synchronized output it returns the lines as they were
+// when it began.
 func (t *Terminal) Line(y int) Line {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	s, hist, alt := t.screen(), len(t.history), t.altActive
+	if t.held() {
+		// The lines that went to the scrollback since are not shown.
+		s, hist, alt = t.frozen, hist-(t.scrolled-t.frozenSn.Scrolled), t.frozenSn.AltScreen
+	}
 	var l Line
-	switch s := t.screen(); {
+	switch {
 	case y >= 0 && y < len(s):
 		l = s[y]
-	case y < 0 && -y <= len(t.history) && !t.altActive:
-		l = t.history[len(t.history)+y]
+	case y < 0 && -y <= hist && !alt:
+		l = t.history[hist+y]
 	default:
 		return Line{}
 	}
@@ -475,18 +586,19 @@ func (t *Terminal) byte(c byte) {
 	case stOSC:
 		switch c {
 		case 0x07:
-			t.state = stGround
+			t.state, t.oscBel = stGround, true
 			t.oscDone()
 		case 0x1b:
 			t.state = stOSCEsc
 		default:
-			if len(t.osc) < 4096 {
+			if len(t.osc) < maxOSC {
 				t.osc = append(t.osc, c)
 			}
 		}
 	case stOSCEsc:
 		t.state = stGround
 		if c == '\\' {
+			t.oscBel = false
 			t.oscDone()
 		}
 	case stString:
@@ -621,9 +733,9 @@ func (t *Terminal) print(r rune) {
 	if w == 2 && t.x+1 < t.cols {
 		t.clearWide(line, t.x+1)
 	}
-	line[t.x] = Cell{R: r, Width: uint8(w), Attr: t.pen.Attr, Fg: t.pen.Fg, Bg: t.pen.Bg}
+	line[t.x] = Cell{R: r, Width: uint8(w), Attr: t.pen.Attr, Fg: t.pen.Fg, Bg: t.pen.Bg, Link: t.pen.Link}
 	if w == 2 && t.x+1 < t.cols {
-		line[t.x+1] = Cell{Width: 0, Attr: t.pen.Attr, Fg: t.pen.Fg, Bg: t.pen.Bg}
+		line[t.x+1] = Cell{Width: 0, Attr: t.pen.Attr, Fg: t.pen.Fg, Bg: t.pen.Bg, Link: t.pen.Link}
 	}
 	t.last = r
 	t.x += w
@@ -832,9 +944,12 @@ func (t *Terminal) csi(c byte) {
 		inter = t.inter[0]
 	}
 	if t.private == '?' {
-		switch c {
-		case 'h', 'l':
+		switch {
+		case inter == 0 && (c == 'h' || c == 'l'):
 			t.setModes(c == 'h')
+		case inter == '$' && c == 'p': // DECRQM: is the mode set?
+			m := t.argZ(0, 0)
+			t.reply(fmt.Sprintf("\x1b[?%d;%d$y", m, t.modeState(m)))
 		}
 		return
 	}
@@ -1041,8 +1156,47 @@ func (t *Terminal) setModes(on bool) {
 			t.mouseSGR = on
 		case 2004:
 			t.bracketedPaste = on
+		case 2026:
+			t.setSync(on)
 		}
 	}
+}
+
+// modeState answers DECRQM for DEC mode m: 1 set, 2 reset, 0 unknown.
+func (t *Terminal) modeState(m int) int {
+	var on bool
+	switch m {
+	case 1:
+		on = t.appCursor
+	case 6:
+		on = t.origin
+	case 7:
+		on = t.autowrap
+	case 25:
+		on = t.cursorVisible
+	case 47, 1047, 1049:
+		on = t.altActive
+	case 1000:
+		on = t.mouse == MousePress
+	case 1002:
+		on = t.mouse == MouseDrag
+	case 1003:
+		on = t.mouse == MouseMotion
+	case 1004:
+		on = t.focusEvents
+	case 1006:
+		on = t.mouseSGR
+	case 2004:
+		on = t.bracketedPaste
+	case 2026:
+		on = t.sync
+	default:
+		return 0
+	}
+	if on {
+		return 1
+	}
+	return 2
 }
 
 func (t *Terminal) setMouse(on bool, m MouseMode) {
@@ -1196,6 +1350,9 @@ func extColor(p []int) (Color, int) {
 	return DefaultColor, 1
 }
 
+// maxOSC is the longest OSC kept: room for text a program copies.
+const maxOSC = 1 << 20
+
 func (t *Terminal) oscDone() {
 	s := string(t.osc)
 	num, rest, ok := strings.Cut(s, ";")
@@ -1204,11 +1361,67 @@ func (t *Terminal) oscDone() {
 	}
 	switch num {
 	case "0", "2":
+		if len(rest) > 4096 {
+			return
+		}
 		if t.title != rest {
 			t.title = rest
 			t.titleChanged = t.OnTitle
 		}
+	case "8":
+		t.hyperlink(rest)
+	case "10", "11", "12":
+		if rest != "?" {
+			return // the program cannot change them
+		}
+		c := map[string]paint.Color{"10": t.fg, "11": t.bg, "12": t.cursorColor}[num]
+		r, g, b := c.R(), c.G(), c.B()
+		end := "\x1b\\"
+		if t.oscBel {
+			end = "\a"
+		}
+		t.reply(fmt.Sprintf("\x1b]%s;rgb:%02x%02x/%02x%02x/%02x%02x%s", num, r, r, g, g, b, b, end))
+	case "52":
+		// Pc;Pd: which clipboards, then base64 text; "?" would read it.
+		_, data, ok := strings.Cut(rest, ";")
+		if !ok || data == "?" || t.OnClipboard == nil {
+			return
+		}
+		if b, err := base64.StdEncoding.DecodeString(data); err == nil && utf8.Valid(b) {
+			t.clips = append(t.clips, string(b))
+		}
 	}
+}
+
+// hyperlink begins a link to the address after the parameters, or ends
+// it if there is none (OSC 8 ; params ; URI).
+func (t *Terminal) hyperlink(s string) {
+	params, uri, ok := strings.Cut(s, ";")
+	if !ok || uri == "" || len(uri) > 2048 {
+		t.pen.Link = 0
+		return
+	}
+	// Cells of one link with an id are one link, however they were sent.
+	key := uri
+	for p := range strings.SplitSeq(params, ":") {
+		if id, ok := strings.CutPrefix(p, "id="); ok {
+			key = id + "\x00" + uri
+		}
+	}
+	if id, ok := t.linkIDs[key]; ok {
+		t.pen.Link = id
+		return
+	}
+	if t.links == nil {
+		t.links, t.linkIDs = map[uint16]link{}, map[string]uint16{}
+	}
+	t.lastLink = t.lastLink%maxLinks + 1
+	id := t.lastLink
+	if old, ok := t.links[id]; ok {
+		delete(t.linkIDs, old.key)
+	}
+	t.links[id], t.linkIDs[key] = link{uri, key}, id
+	t.pen.Link = id
 }
 
 func (t *Terminal) reply(s string) {

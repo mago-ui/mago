@@ -86,6 +86,7 @@ type viewApp struct {
 	resized [][2]int
 	control Control
 	onPaste func(string) bool
+	opened  []string
 }
 
 func newViewApp() *viewApp { return &viewApp{term: New(80, 24)} }
@@ -95,7 +96,8 @@ func (a *viewApp) Build() ui.Node {
 	return theme.Provide(th, View{Term: a.term, Label: "Терминал", Size: 14,
 		OnInput:  func(b []byte) { a.input.Write(b) },
 		OnResize: func(c, r int) { a.resized = append(a.resized, [2]int{c, r}) },
-		OnPaste:  a.onPaste, Control: &a.control})
+		OnPaste:  a.onPaste, Control: &a.control,
+		OnLink: func(u string) { a.opened = append(a.opened, u) }})
 }
 
 func (a *viewApp) take() string {
