@@ -71,11 +71,14 @@ type Driver struct {
 
 	offers    map[uint32]*offer
 	selection *offer
-	dnd       dnd
-	dndX      float64
-	dndY      float64
-	drag      *dragOut
-	sources   map[uint32]map[string][]byte
+	// The primary selection (zwp_primary_selection_device_manager_v1).
+	primaryMgr, primaryDevice uint32
+	primarySel                *offer
+	dnd                       dnd
+	dndX                      float64
+	dndY                      float64
+	drag                      *dragOut
+	sources                   map[uint32]map[string][]byte
 }
 
 type global struct{ name, version uint32 }
@@ -307,6 +310,7 @@ func (d *Driver) setup(msgs <-chan message, errs <-chan error) error {
 	}
 	d.shapeMgr = d.bind(registry, "wp_cursor_shape_manager_v1", 1, 1, nil)
 	d.ddMgr = d.bind(registry, "wl_data_device_manager", 1, 3, nil)
+	d.primaryMgr = d.bind(registry, "zwp_primary_selection_device_manager_v1", 1, 1, nil)
 	d.iconMgr = d.bind(registry, "xdg_toplevel_icon_manager_v1", 1, 1, nil)
 	d.inhibitMgr = d.bind(registry, "zwp_keyboard_shortcuts_inhibit_manager_v1", 1, 1, nil)
 	d.constraints = d.bind(registry, "zwp_pointer_constraints_v1", 1, 1, nil)
@@ -324,6 +328,10 @@ func (d *Driver) setup(msgs <-chan message, errs <-chan error) error {
 		if d.ddMgr != 0 {
 			d.dataDevice = c.newObject(c.versions[d.ddMgr], d.dataDeviceEvent)
 			_ = c.send(d.ddMgr, 1, d.dataDevice, d.seat) // get_data_device
+		}
+		if d.primaryMgr != 0 {
+			d.primaryDevice = c.newObject(1, d.primaryDeviceEvent)
+			_ = c.send(d.primaryMgr, 1, d.primaryDevice, d.seat) // get_device
 		}
 	}
 	return d.roundtrip(msgs, errs) // seat capabilities, keymap
@@ -385,7 +393,16 @@ func (d *Driver) now() time.Duration { return time.Since(d.start) }
 func (d *Driver) Events() <-chan platform.Event { return d.q.C() }
 
 // Clipboard implements platform.Driver.
-func (d *Driver) Clipboard() platform.Clipboard { return clipboard{d} }
+func (d *Driver) Clipboard() platform.Clipboard { return clipboard{d: d} }
+
+// PrimarySelection implements platform.PrimarySelectioner: nil if the
+// compositor lacks the primary selection protocol.
+func (d *Driver) PrimarySelection() platform.Clipboard {
+	if d.primaryMgr == 0 {
+		return nil
+	}
+	return clipboard{d: d, primary: true}
+}
 
 // Dialogs implements platform.Driver. The portal's file chooser is not done
 // yet: every call returns errors.ErrUnsupported.

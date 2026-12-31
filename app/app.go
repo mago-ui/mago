@@ -120,6 +120,11 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 	}
 	env := &ui.Env{Fonts: fonts, Clipboard: d.Clipboard(), Locale: ui.NewLocale(cmp.Or(o.Language, platform.Locale()))}
 	applySettings(env, d.Settings())
+	if ps, ok := d.(platform.PrimarySelectioner); ok {
+		if p := ps.PrimarySelection(); p != nil {
+			env.Primary = p
+		}
+	}
 	if it, ok := d.(platform.IdleTimer); ok {
 		env.IdleTime = it.IdleTime
 	}

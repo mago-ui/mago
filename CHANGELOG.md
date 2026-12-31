@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `ui.Env.Primary` is the primary selection of X11 and Wayland (`zwp_primary_selection`): the text selected last, which the middle button pastes. It is nil on other systems. The terminal view puts what is selected there, and the middle button pastes it.
 - `x/terminal` speaks more of xterm:
   - Synchronized output (mode 2026) holds the screen back while a program redraws it, so `tmux` and `vim` no longer flicker. DECRQM tells programs which modes are on.
   - Hyperlinks (OSC 8) are underlined under the pointer and open with Ctrl+click through `View.OnLink`. Only the schemes in `View.LinkSchemes` are opened: http, https and mailto by default. `Control.PointerLink` serves a context menu.

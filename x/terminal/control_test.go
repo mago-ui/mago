@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/mago-ui/mago/paint"
 	"github.com/mago-ui/mago/ui"
 	"github.com/mago-ui/mago/ui/key"
 )
@@ -191,5 +192,42 @@ func TestViewColors(t *testing.T) {
 	// their dark theme.
 	if len(got) != 1 || got[0][:9] != "\x1b]11;rgb:" || got[0][9] > '3' {
 		t.Errorf("background %q", got)
+	}
+}
+
+type memClip struct{ s string }
+
+func (c *memClip) ReadText() (string, error) { return c.s, nil }
+func (c *memClip) WriteText(s string) error  { c.s = s; return nil }
+
+func TestViewPrimary(t *testing.T) {
+	a := newViewApp()
+	h := newHarness(t, a, 400, 300)
+	primary := &memClip{}
+	h.Env().Primary = primary
+	a.term.WriteString("hello world")
+	h.frame()
+	v := h.view()
+	at := func(x int) (float32, float32) { return v.pad + (float32(x)+0.5)*v.cellW, v.pad + 0.5*v.cellH }
+	// What a drag selects goes to the primary selection.
+	x0, y := at(0)
+	x1, _ := at(4)
+	h.pointer(ui.PointerMove, x0, y, 0, 0)
+	h.pointer(ui.PointerPress, x0, y, ui.ButtonLeft, 0)
+	h.pointer(ui.PointerMove, x1, y, ui.ButtonLeft, 0)
+	h.pointer(ui.PointerRelease, x1, y, ui.ButtonLeft, 0)
+	if primary.s != "hello" {
+		t.Errorf("primary %q", primary.s)
+	}
+	if s, _ := h.Env().Clipboard.ReadText(); s != "" {
+		t.Errorf("the clipboard took %q", s)
+	}
+	// The middle button pastes it, not the clipboard.
+	_ = h.Env().Clipboard.WriteText("clipboard")
+	a.take()
+	h.Event(ui.PointerEvent{Kind: ui.PointerPress, Pos: paint.Pt(x0, y), Button: ui.ButtonMiddle, Buttons: ui.ButtonMiddle})
+	h.Event(ui.PointerEvent{Kind: ui.PointerRelease, Pos: paint.Pt(x0, y), Button: ui.ButtonMiddle})
+	if got := a.take(); got != "hello" {
+		t.Errorf("middle click pasted %q", got)
 	}
 }

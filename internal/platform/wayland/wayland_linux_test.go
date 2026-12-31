@@ -338,3 +338,37 @@ func TestIdleTime(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestPrimary writes the primary selection and reads it back through
+// the compositor, if it has the protocol.
+func TestPrimary(t *testing.T) {
+	if !Available() {
+		t.Skip("no Wayland session")
+	}
+	d := New()
+	err := d.Run(func() {
+		p := d.PrimarySelection()
+		if p == nil {
+			t.Skip("the compositor lacks the primary selection")
+		}
+		if err := p.WriteText("выделено"); err != nil {
+			t.Error(err)
+			return
+		}
+		var s string
+		var err error
+		for range 20 { // the compositor sends the new offer
+			if s, err = p.ReadText(); s == "выделено" {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Logf("read back %q, %v", s, err)
+		if s != "выделено" && !errors.Is(err, platform.ErrNoData) {
+			t.Errorf("read %q, %v", s, err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

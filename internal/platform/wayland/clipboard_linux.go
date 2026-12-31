@@ -64,8 +64,35 @@ func (d *Driver) dropOffer(o *offer) {
 	}
 }
 
-// clipboard implements platform.Clipboard.
-type clipboard struct{ d *Driver }
+// primaryDeviceEvent is an event of zwp_primary_selection_device_v1:
+// the primary selection, the text selected last, as offers like the
+// clipboard's.
+func (d *Driver) primaryDeviceEvent(op uint16, r *reader) {
+	switch op {
+	case 0: // data_offer(id)
+		o := &offer{id: r.uint()}
+		d.offers[o.id] = o
+		d.c.listen(o.id, 1, func(op uint16, r *reader) {
+			if op == 0 { // offer(mime_type)
+				o.mimes = append(o.mimes, r.string())
+			}
+		})
+	case 1: // selection(id or null)
+		id := r.uint()
+		if o := d.primarySel; o != nil && o.id != id {
+			_ = d.c.send(o.id, 1) // zwp_primary_selection_offer_v1.destroy
+			delete(d.offers, o.id)
+		}
+		d.primarySel = d.offers[id]
+	}
+}
+
+// clipboard implements platform.Clipboard: the clipboard, or the
+// primary selection.
+type clipboard struct {
+	d       *Driver
+	primary bool
+}
 
 // receive asks the selection's owner for data in the first available MIME
 // type of want and reads it.
@@ -74,11 +101,14 @@ func (c clipboard) receive(want []string) ([]byte, error) {
 	var rfd int
 	var err error
 	if e := d.call(func() {
-		if d.dataDevice == 0 {
+		if d.dataDevice == 0 || c.primary && d.primaryDevice == 0 {
 			err = errors.ErrUnsupported
 			return
 		}
-		o := d.selection
+		o, receive := d.selection, uint16(1) // wl_data_offer.receive
+		if c.primary {
+			o, receive = d.primarySel, 0 // zwp_primary_selection_offer_v1.receive
+		}
 		if o == nil {
 			err = platform.ErrNoData
 			return
@@ -92,7 +122,7 @@ func (c clipboard) receive(want []string) ([]byte, error) {
 		if err = unix.Pipe2(p[:], unix.O_CLOEXEC); err != nil {
 			return
 		}
-		err = d.c.send(o.id, 1, want[i], fd(p[1])) // receive(mime_type, fd)
+		err = d.c.send(o.id, receive, want[i], fd(p[1])) // receive(mime_type, fd)
 		_ = unix.Close(p[1])
 		if err != nil {
 			_ = unix.Close(p[0])
@@ -117,14 +147,22 @@ func (c clipboard) offerData(data map[string][]byte) error {
 	d := c.d
 	var err error
 	if e := d.call(func() {
-		if d.dataDevice == 0 {
+		if d.dataDevice == 0 || c.primary && d.primaryDevice == 0 {
 			err = errors.ErrUnsupported
 			return
 		}
+		// The events of wl_data_source, and of the primary selection's
+		// source, which has no target event before them.
+		send, canceled := uint16(1), uint16(2)
+		mgr, version, device := d.ddMgr, d.c.versions[d.ddMgr], d.dataDevice
+		if c.primary {
+			send, canceled = 0, 1
+			mgr, version, device = d.primaryMgr, 1, d.primaryDevice
+		}
 		var src uint32
-		src = d.c.newObject(d.c.versions[d.ddMgr], func(op uint16, r *reader) {
+		src = d.c.newObject(version, func(op uint16, r *reader) {
 			switch op {
-			case 1: // send(mime_type, fd)
+			case send: // send(mime_type, fd)
 				mime, f := r.string(), d.c.takeFD()
 				if f < 0 {
 					return
@@ -135,17 +173,21 @@ func (c clipboard) offerData(data map[string][]byte) error {
 					_, _ = w.Write(b)
 					_ = w.Close()
 				}()
-			case 2: // canceled: another program took the selection
+			case canceled: // another program took the selection
 				_ = d.c.send(src, 1) // destroy
 				delete(d.sources, src)
 			}
 		})
-		_ = d.c.send(d.ddMgr, 0, src) // create_data_source
+		_ = d.c.send(mgr, 0, src) // create_data_source, create_source
 		for mime := range data {
 			_ = d.c.send(src, 0, mime) // offer
 		}
 		d.sources[src] = data
-		err = d.c.send(d.dataDevice, 1, src, d.serial) // set_selection(source, serial)
+		setSelection := uint16(1) // wl_data_device.set_selection
+		if c.primary {
+			setSelection = 0
+		}
+		err = d.c.send(device, setSelection, src, d.serial) // set_selection(source, serial)
 	}); e != nil {
 		return e
 	}
