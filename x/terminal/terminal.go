@@ -51,6 +51,8 @@ type Terminal struct {
 	main, alt  []Line
 	altActive  bool
 	history    []Line
+	scrolled   int      // lines that went to the scrollback, ever
+	spare      [][]Cell // the cells of lines gone, for new ones
 	title      string
 
 	x, y        int
@@ -259,11 +261,17 @@ func (t *Terminal) addHistory(lines ...Line) {
 	if maxH <= 0 {
 		maxH = 5000
 	}
-	for _, l := range lines {
-		t.history = append(t.history, Line{Cells: append([]Cell(nil), l.Cells...), Wrapped: l.Wrapped})
-	}
+	t.scrolled += len(lines)
+	// The lines leave the screen: the history takes them as they are.
+	t.history = append(t.history, lines...)
 	if over := len(t.history) - maxH; over > 0 {
-		t.history = append(t.history[:0:0], t.history[over:]...)
+		// Dropped from the front without copying the rest: append
+		// copies it only when it grows the array, now and then.
+		for _, l := range t.history[:over] {
+			t.recycle(l)
+		}
+		clear(t.history[:over])
+		t.history = t.history[over:]
 	}
 }
 
@@ -282,6 +290,11 @@ type Snapshot struct {
 	Mouse          MouseMode
 	MouseSGR       bool
 	FocusEvents    bool
+	// Scrolled counts the lines that went to the scrollback since the
+	// terminal was made, the ones it has since dropped too. Adding it to
+	// a Line number numbers the lines from the first: a line keeps its
+	// number as output scrolls it up, as Find's matches use.
+	Scrolled int
 	// Changed counts the writes and resizes: a View draws again when it
 	// moves.
 	Changed uint64
@@ -294,7 +307,7 @@ func (t *Terminal) Snapshot() Snapshot {
 	return Snapshot{Cols: t.cols, Rows: t.rows, HistoryLen: len(t.history), CursorX: t.x, CursorY: t.y,
 		CursorVisible: t.cursorVisible, CursorShape: t.shape, AltScreen: t.altActive,
 		AppCursor: t.appCursor, AppKeypad: t.appKeypad, BracketedPaste: t.bracketedPaste,
-		Mouse: t.mouse, MouseSGR: t.mouseSGR, FocusEvents: t.focusEvents, Changed: t.changed}
+		Mouse: t.mouse, MouseSGR: t.mouseSGR, FocusEvents: t.focusEvents, Scrolled: t.scrolled, Changed: t.changed}
 }
 
 // Line returns a copy of line y: 0 is the top of the screen, negative
@@ -665,20 +678,51 @@ func (t *Terminal) scrollUpKeep(n int, keep bool) {
 	n = min(n, t.bottom-t.top+1)
 	if keep && t.top == 0 && !t.altActive {
 		t.addHistory(s[:n]...)
+	} else {
+		for _, l := range s[t.top : t.top+n] {
+			t.recycle(l)
+		}
 	}
 	copy(s[t.top:], s[t.top+n:t.bottom+1])
 	for i := t.bottom - n + 1; i <= t.bottom; i++ {
-		s[i] = newLine(t.cols, t.pen)
+		s[i] = t.newLine()
 	}
+}
+
+// recycle keeps the cells of a line that is gone for a new line.
+func (t *Terminal) recycle(l Line) {
+	if len(t.spare) < 64 && cap(l.Cells) >= t.cols {
+		t.spare = append(t.spare, l.Cells)
+	}
+}
+
+// newLine returns a blank line in the colors of the pen, from the
+// cells of one gone if there are some.
+func (t *Terminal) newLine() Line {
+	n := len(t.spare)
+	if n == 0 {
+		return newLine(t.cols, t.pen)
+	}
+	c := t.spare[n-1][:t.cols]
+	t.spare[n-1] = nil
+	t.spare = t.spare[:n-1]
+	b := blank(t.pen)
+	for i := range c {
+		c[i] = b
+	}
+	return Line{Cells: c}
 }
 
 // scrollDown scrolls the region down n lines.
 func (t *Terminal) scrollDown(n int) {
 	s := t.screen()
 	n = min(n, t.bottom-t.top+1)
+	for _, l := range s[t.bottom+1-n : t.bottom+1] {
+		t.recycle(l)
+	}
 	copy(s[t.top+n:t.bottom+1], s[t.top:t.bottom+1-n])
 	for i := t.top; i < t.top+n; i++ {
-		s[i] = newLine(t.cols, t.pen)
+		s[i] = t.newLine()
 	}
 }
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `x/terminal`: `View.Control` lets the application act on the view from a context menu or a search bar: the selection (`HasSelection`, `Selection`, `SelectAll`, `ClearSelection`), `Copy` and `Paste`, and search through the scrollback (`Find`, `FindNext`, `FindPrevious`), with the matches highlighted. `View.OnPaste` sees every paste first, to ask before pasting several lines. `Terminal.Find` searches a terminal without a view. A selection now stays on its text as output scrolls it, and a view scrolled back stays on its lines. A full scrollback no longer slows output down: 100 MB now take seconds, not minutes.
 - `ui.OnSession` hears the screen lock and unlock and the computer's sleep and wake, and `Env.IdleTime` tells how long the user has been away. They work on Windows, macOS and Linux (logind, the screen savers of GNOME and KDE, `ext-idle-notify` on Wayland, the X screen saver extension). `magotest` plays them with `ChangeSession` and `SetIdleTime`.
 - Tabs: `Tab.Status` shows a status indicator before the label, and `Tab.Menu` is the tab's context menu. With `Tabs.OnMove`, tabs reorder by dragging or with Ctrl+Shift+Page Up and Page Down. Scrollable tabs that do not fit get a button listing them all.
 - `ui.PointerInterceptor` lets an element take a press from the element below it once the press turns into a drag.
