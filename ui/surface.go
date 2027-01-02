@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"slices"
 	"sync"
 
 	"github.com/mago-ui/mago/paint"
@@ -11,18 +12,28 @@ import (
 
 // Framebuffer is a picture that changes in parts: the screen of a remote
 // desktop, a video. A session updates rectangles of it from any
-// goroutine; a Surface shows it and redraws only what changed. It is
-// kept in tiles of immutable paint.Images, and an update replaces the
-// tiles it touches.
+// goroutine; a Surface shows it and redraws only what changed.
+//
+// It is kept in tiles of 256×256 pixels. A tile the screen has shown is
+// never changed, since the renderer may keep it: the first update after
+// that copies it, and the updates until the next frame change the copy
+// in place. So many small rectangles in a frame copy each tile once.
 type Framebuffer struct {
 	mu    sync.Mutex
 	w, h  int
 	cols  int
 	tiles []*paint.Image
+	// shown marks the tiles handed out to be drawn, which must be
+	// copied before they change.
+	shown   []bool
+	scratch []uint32 // for CopyRect
 }
 
 // tileSize is the side of a framebuffer tile.
 const tileSize = 256
+
+// opaque is the alpha of a pixel that covers what is under it.
+const opaque = 0xFF000000
 
 // NewFramebuffer makes a framebuffer of w×h pixels, black.
 func NewFramebuffer(w, h int) *Framebuffer {
@@ -39,11 +50,12 @@ func (f *Framebuffer) Resize(w, h int) {
 	f.cols = (f.w + tileSize - 1) / tileSize
 	rows := (f.h + tileSize - 1) / tileSize
 	f.tiles = make([]*paint.Image, f.cols*rows)
+	f.shown = make([]bool, len(f.tiles))
 	for i := range f.tiles {
 		tw, th := f.tileDims(i)
 		img := &paint.Image{Pix: make([]uint32, tw*th), Width: tw, Height: th}
 		for j := range img.Pix {
-			img.Pix[j] = 0xFF000000
+			img.Pix[j] = opaque
 		}
 		f.tiles[i] = img
 	}
@@ -64,43 +76,118 @@ func (f *Framebuffer) tileDims(i int) (int, int) {
 	return min(tileSize, f.w-x), min(tileSize, f.h-y)
 }
 
+// UpdateBGRA copies pixels in BGRA order, 4 bytes each, to r of the
+// framebuffer, clipped to it: what remote desktop protocols send. Row y
+// of r starts at pix[(y-r.Min.Y)*stride]. The fourth byte is ignored and
+// the pixels are opaque, as a screen is, so they are copied as they are.
+// It asks for a frame.
+func (f *Framebuffer) UpdateBGRA(r image.Rectangle, pix []byte, stride int) {
+	if r.Empty() || stride < 4*r.Dx() || len(pix) < (r.Dy()-1)*stride+4*r.Dx() {
+		return
+	}
+	f.mu.Lock()
+	f.spans(r, func(dst []uint32, x, y int) {
+		off := (y-r.Min.Y)*stride + (x-r.Min.X)*4
+		bgraRow(dst, pix[off:off+4*len(dst)])
+	})
+	f.mu.Unlock()
+	Redraw()
+}
+
+// UpdateBGRAAlpha is UpdateBGRA for pixels with alpha, not
+// premultiplied: a cursor, an overlay. They replace what was there.
+func (f *Framebuffer) UpdateBGRAAlpha(r image.Rectangle, pix []byte, stride int) {
+	if r.Empty() || stride < 4*r.Dx() || len(pix) < (r.Dy()-1)*stride+4*r.Dx() {
+		return
+	}
+	f.mu.Lock()
+	f.spans(r, func(dst []uint32, x, y int) {
+		p := pix[(y-r.Min.Y)*stride+(x-r.Min.X)*4:]
+		for i := range dst {
+			q := p[4*i : 4*i+4 : 4*i+4]
+			dst[i] = premul(q[2], q[1], q[0], q[3])
+		}
+	})
+	f.mu.Unlock()
+	Redraw()
+}
+
 // Update copies src to the framebuffer at (x, y), clipped to it, and
 // asks for a frame.
 func (f *Framebuffer) Update(x, y int, src image.Image) {
 	b := src.Bounds()
-	rgba, _ := src.(*image.RGBA)
-	f.update(image.Rect(x, y, x+b.Dx(), y+b.Dy()), func(px, py int) uint32 {
-		sx, sy := b.Min.X+px-x, b.Min.Y+py-y
-		if rgba != nil {
-			p := rgba.Pix[rgba.PixOffset(sx, sy):]
-			return premul(p[0], p[1], p[2], p[3])
-		}
-		r, g, bl, a := src.At(sx, sy).RGBA()
-		return a>>8<<24 | r>>8<<16 | g>>8<<8 | bl>>8
-	})
+	r := image.Rect(x, y, x+b.Dx(), y+b.Dy())
+	f.mu.Lock()
+	switch s := src.(type) {
+	case *image.RGBA:
+		f.spans(r, func(dst []uint32, px, py int) {
+			p := s.Pix[s.PixOffset(b.Min.X+px-x, b.Min.Y+py-y):]
+			for i := range dst {
+				q := p[4*i : 4*i+4 : 4*i+4]
+				if q[3] == 0xFF {
+					dst[i] = opaque | uint32(q[0])<<16 | uint32(q[1])<<8 | uint32(q[2])
+				} else {
+					dst[i] = premul(q[0], q[1], q[2], q[3])
+				}
+			}
+		})
+	default:
+		f.spans(r, func(dst []uint32, px, py int) {
+			for i := range dst {
+				cr, cg, cb, ca := src.At(b.Min.X+px-x+i, b.Min.Y+py-y).RGBA()
+				dst[i] = ca>>8<<24 | cr>>8<<16 | cg>>8<<8 | cb>>8
+			}
+		})
+	}
+	f.mu.Unlock()
+	Redraw()
 }
 
 // Fill paints r with c, as remote protocols send solid rectangles.
 func (f *Framebuffer) Fill(r image.Rectangle, c color.Color) {
 	cr, cg, cb, ca := c.RGBA()
 	p := ca>>8<<24 | cr>>8<<16 | cg>>8<<8 | cb>>8
-	f.update(r, func(int, int) uint32 { return p })
+	f.mu.Lock()
+	f.spans(r, func(dst []uint32, _, _ int) {
+		for i := range dst {
+			dst[i] = p
+		}
+	})
+	f.mu.Unlock()
+	Redraw()
 }
 
 // CopyRect copies the pixels of r to have their top left at dst: a
-// window moved on the remote screen.
+// window moved on the remote screen, a scroll. Source and destination
+// may overlap.
 func (f *Framebuffer) CopyRect(r image.Rectangle, dst image.Point) {
 	f.mu.Lock()
 	r = r.Intersect(image.Rect(0, 0, f.w, f.h))
-	buf := make([]uint32, r.Dx()*r.Dy())
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		for x := r.Min.X; x < r.Max.X; x++ {
-			buf[(y-r.Min.Y)*r.Dx()+x-r.Min.X] = f.at(x, y)
-		}
+	if r.Empty() {
+		f.mu.Unlock()
+		return
+	}
+	// Through a buffer: the rows of the source are read before any
+	// changes.
+	w := r.Dx()
+	n := w * r.Dy()
+	if cap(f.scratch) < n {
+		f.scratch = make([]uint32, n)
+	}
+	buf := f.scratch[:n]
+	f.read(r, func(src []uint32, x, y int) {
+		copy(buf[(y-r.Min.Y)*w+x-r.Min.X:], src)
+	})
+	d := r.Sub(r.Min).Add(dst)
+	f.spans(d, func(out []uint32, x, y int) {
+		off := (y-d.Min.Y)*w + x - d.Min.X
+		copy(out, buf[off:off+len(out)])
+	})
+	if n > 1<<22 {
+		f.scratch = nil // do not keep more than 16 MB
 	}
 	f.mu.Unlock()
-	d := r.Sub(r.Min).Add(dst)
-	f.update(d, func(x, y int) uint32 { return buf[(y-d.Min.Y)*r.Dx()+x-d.Min.X] })
+	Redraw()
 }
 
 // at returns pixel (x, y). Callers hold mu.
@@ -109,46 +196,77 @@ func (f *Framebuffer) at(x, y int) uint32 {
 	return t.Pix[y%tileSize*t.Width+x%tileSize]
 }
 
-// update sets the pixels of r from px, replacing the tiles it touches.
-func (f *Framebuffer) update(r image.Rectangle, px func(x, y int) uint32) {
-	f.mu.Lock()
+// spans calls fn with each row of r, clipped to the framebuffer, within
+// each tile: dst are the pixels from (x, y) on, to be written. It copies
+// the tiles shown first. Callers hold mu.
+func (f *Framebuffer) spans(r image.Rectangle, fn func(dst []uint32, x, y int)) {
 	r = r.Intersect(image.Rect(0, 0, f.w, f.h))
 	if r.Empty() {
-		f.mu.Unlock()
 		return
 	}
 	for ty := r.Min.Y / tileSize; ty <= (r.Max.Y-1)/tileSize; ty++ {
 		for tx := r.Min.X / tileSize; tx <= (r.Max.X-1)/tileSize; tx++ {
 			i := ty*f.cols + tx
-			old := f.tiles[i]
-			t := &paint.Image{Pix: append([]uint32(nil), old.Pix...), Width: old.Width, Height: old.Height}
-			ox, oy := tx*tileSize, ty*tileSize
-			part := r.Intersect(image.Rect(ox, oy, ox+t.Width, oy+t.Height))
-			for y := part.Min.Y; y < part.Max.Y; y++ {
-				row := t.Pix[(y-oy)*t.Width:]
-				for x := part.Min.X; x < part.Max.X; x++ {
-					row[x-ox] = px(x, y)
+			t := f.tiles[i]
+			if f.shown[i] {
+				ox, oy := tx*tileSize, ty*tileSize
+				var pix []uint32
+				if image.Rect(ox, oy, ox+t.Width, oy+t.Height).In(r) {
+					pix = make([]uint32, len(t.Pix)) // all of it changes
+				} else {
+					pix = slices.Clone(t.Pix)
 				}
+				t = &paint.Image{Pix: pix, Width: t.Width, Height: t.Height}
+				f.tiles[i], f.shown[i] = t, false
 			}
-			f.tiles[i] = t
+			f.rows(t, tx, ty, r, fn)
 		}
 	}
-	f.mu.Unlock()
-	Redraw()
 }
 
-// snapshot returns the tiles as they are now.
+// read calls fn with each row of r within each tile, to be read.
+// Callers hold mu.
+func (f *Framebuffer) read(r image.Rectangle, fn func(src []uint32, x, y int)) {
+	for ty := r.Min.Y / tileSize; ty <= (r.Max.Y-1)/tileSize; ty++ {
+		for tx := r.Min.X / tileSize; tx <= (r.Max.X-1)/tileSize; tx++ {
+			f.rows(f.tiles[ty*f.cols+tx], tx, ty, r, fn)
+		}
+	}
+}
+
+func (f *Framebuffer) rows(t *paint.Image, tx, ty int, r image.Rectangle, fn func([]uint32, int, int)) {
+	ox, oy := tx*tileSize, ty*tileSize
+	part := r.Intersect(image.Rect(ox, oy, ox+t.Width, oy+t.Height))
+	for y := part.Min.Y; y < part.Max.Y; y++ {
+		o := (y-oy)*t.Width + part.Min.X - ox
+		fn(t.Pix[o:o+part.Dx():o+part.Dx()], part.Min.X, y)
+	}
+}
+
+// dims returns the framebuffer's size and tiles, without handing them
+// out.
+func (f *Framebuffer) dims() (w, h, cols, n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.w, f.h, f.cols, len(f.tiles)
+}
+
+// snapshot returns the tiles as they are now, to be drawn.
 func (f *Framebuffer) snapshot() (w, h, cols int, tiles []*paint.Image) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.w, f.h, f.cols, append([]*paint.Image(nil), f.tiles...)
+	for i := range f.shown {
+		f.shown[i] = true
+	}
+	return f.w, f.h, f.cols, slices.Clone(f.tiles)
 }
 
-// tile returns tile i, or nil after a resize took it away.
+// tile returns tile i to be drawn, or nil after a resize took it away.
 func (f *Framebuffer) tile(i int) *paint.Image {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if i < len(f.tiles) {
+		f.shown[i] = true
 		return f.tiles[i]
 	}
 	return nil
@@ -233,9 +351,9 @@ func (e *surfaceElem) Update(cx *Ctx, n Node) {
 	// update redraws only the tiles it replaced.
 	var kids []Node
 	if e.n.Buffer != nil {
-		_, _, _, tiles := e.n.Buffer.snapshot()
-		kids = make([]Node, len(tiles))
-		for i := range tiles {
+		_, _, _, n := e.n.Buffer.dims()
+		kids = make([]Node, n)
+		for i := range kids {
 			kids[i] = surfaceTile{e.n.Buffer, i}
 		}
 	}
@@ -243,10 +361,9 @@ func (e *surfaceElem) Update(cx *Ctx, n Node) {
 }
 
 func (e *surfaceElem) Layout(cx *Ctx, c Constraints) Size {
-	var w, h, cols int
-	var tiles []*paint.Image
+	var w, h, cols, n int
 	if e.n.Buffer != nil {
-		w, h, cols, tiles = e.n.Buffer.snapshot()
+		w, h, cols, n = e.n.Buffer.dims()
 	}
 	sz := c.Max
 	if sz.W >= Inf || sz.H >= Inf {
@@ -261,14 +378,14 @@ func (e *surfaceElem) Layout(cx *Ctx, c Constraints) Size {
 	}
 	e.at, e.scale = at, scale
 	for i, k := range cx.kids {
-		if i >= len(tiles) {
+		if i >= n {
 			k.Layout(Tight(Size{}))
 			continue
 		}
-		t := tiles[i]
-		x, y := float32(i%cols*tileSize), float32(i/cols*tileSize)
-		k.Layout(Tight(Size{float32(t.Width) * scale, float32(t.Height) * scale}))
-		k.Place(paint.Pt(at.X+x*scale, at.Y+y*scale))
+		x, y := i%cols*tileSize, i/cols*tileSize
+		tw, th := min(tileSize, w-x), min(tileSize, h-y)
+		k.Layout(Tight(Size{float32(tw) * scale, float32(th) * scale}))
+		k.Place(paint.Pt(at.X+float32(x)*scale, at.Y+float32(y)*scale))
 	}
 	return sz
 }
