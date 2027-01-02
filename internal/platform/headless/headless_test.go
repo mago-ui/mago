@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"math/rand/v2"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -459,7 +460,7 @@ func TestServices(t *testing.T) {
 	}); err != nil || asked != 0 || d.ClipboardSecret() {
 		t.Fatal("lazy data asked for before the paste")
 	}
-	if f, err := fc.ReadFiles(); err != nil || !reflect.DeepEqual(f, []string{"/srv/x"}) || asked != 1 {
+	if f, err := fc.ReadFiles(); err != nil || !reflect.DeepEqual(f, []string{filepath.FromSlash("/srv/x")}) || asked != 1 {
 		t.Fatalf("lazy files %v %v, asked %d", f, err, asked)
 	}
 	if ev := d.Drain(); len(ev) != 5 || ev[0] != (platform.ClipboardEvent{}) {
