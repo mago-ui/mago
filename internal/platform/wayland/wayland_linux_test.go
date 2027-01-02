@@ -3,6 +3,7 @@ package wayland
 import (
 	"errors"
 	"image"
+	"strings"
 	"testing"
 	"time"
 
@@ -367,6 +368,54 @@ func TestPrimary(t *testing.T) {
 		if s != "выделено" && !errors.Is(err, platform.ErrNoData) {
 			t.Errorf("read %q, %v", s, err)
 		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestClipboardKinds writes files, a secret and data given when pasted,
+// and reads them back where the compositor lets a window without input
+// own the clipboard. KWin does not; try it by hand there.
+func TestClipboardKinds(t *testing.T) {
+	if !Available() {
+		t.Skip("no Wayland session")
+	}
+	d := New()
+	err := d.Run(func() {
+		c := d.Clipboard()
+		readBack := func(want string, read func() (string, error)) {
+			var s string
+			var err error
+			for range 10 {
+				if s, err = read(); s == want {
+					return
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			t.Logf("read back %q, %v", s, err)
+			if s != "" && s != want {
+				t.Errorf("read %q, want %q", s, want)
+			}
+		}
+		if err := c.(platform.FileClipboard).WriteFiles([]string{"/tmp/a b"}); err != nil {
+			t.Error(err)
+			return
+		}
+		readBack("/tmp/a b", func() (string, error) {
+			f, err := c.(platform.FileClipboard).ReadFiles()
+			return strings.Join(f, ","), err
+		})
+		if err := c.(platform.SecretClipboard).WriteSecret("пароль"); err != nil {
+			t.Error(err)
+		}
+		readBack("пароль", c.ReadText)
+		if err := c.(platform.LazyClipboard).WriteLazy([]string{platform.MimeText}, func(string) ([]byte, error) {
+			return []byte("по запросу"), nil
+		}); err != nil {
+			t.Error(err)
+		}
+		readBack("по запросу", c.ReadText)
 	})
 	if err != nil {
 		t.Fatal(err)

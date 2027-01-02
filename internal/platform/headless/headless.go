@@ -64,6 +64,7 @@ func New(cfg Config) *Driver {
 		cfg.FrameInterval = time.Second / 60
 	}
 	d := &Driver{cfg: cfg, q: platform.NewQueue(), settings: platform.DefaultSettings}
+	d.clip.d = d
 	if cfg.Settings != nil {
 		d.settings = *cfg.Settings
 	}
@@ -262,26 +263,51 @@ func (c *Cancel) SaveFile(o platform.SaveOptions) (string, error) { c.record(o);
 // Message implements platform.Dialogs: dismissed.
 func (c *Cancel) Message(o platform.MessageOptions) (int, error) { c.record(o); return -1, nil }
 
-// clipboard keeps either text or an image, like a system clipboard.
+// clipboard keeps one thing at a time, like a system clipboard, and
+// tells of each write.
 type clipboard struct {
-	mu   sync.Mutex
-	text *string
-	img  image.Image
+	mu     sync.Mutex
+	d      *Driver
+	text   *string
+	img    image.Image
+	files  []string
+	secret bool
+	types  []string
+	lazy   func(string) ([]byte, error)
+}
+
+func (c *clipboard) set(f func()) {
+	c.mu.Lock()
+	c.text, c.img, c.files, c.secret, c.types, c.lazy = nil, nil, nil, false, nil, nil
+	f()
+	c.mu.Unlock()
+	if c.d != nil {
+		c.d.q.Push(platform.ClipboardEvent{})
+	}
 }
 
 func (c *clipboard) ReadText() (string, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.text == nil {
-		return "", platform.ErrNoData
+	text, lazy, types := c.text, c.lazy, c.types
+	c.mu.Unlock()
+	switch {
+	case text != nil:
+		return *text, nil
+	case lazy != nil && slices.Contains(types, platform.MimeText):
+		b, err := lazy(platform.MimeText)
+		return string(b), err
 	}
-	return *c.text, nil
+	return "", platform.ErrNoData
 }
 
 func (c *clipboard) WriteText(s string) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.text, c.img = &s, nil
+	c.set(func() { c.text = &s })
+	return nil
+}
+
+// WriteSecret implements platform.SecretClipboard.
+func (c *clipboard) WriteSecret(s string) error {
+	c.set(func() { c.text, c.secret = &s, true })
 	return nil
 }
 
@@ -295,8 +321,48 @@ func (c *clipboard) ReadImage() (image.Image, error) {
 }
 
 func (c *clipboard) WriteImage(m image.Image) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.text, c.img = nil, m
+	c.set(func() { c.img = m })
 	return nil
 }
+
+// ReadFiles implements platform.FileClipboard.
+func (c *clipboard) ReadFiles() ([]string, error) {
+	c.mu.Lock()
+	files, lazy, types := c.files, c.lazy, c.types
+	c.mu.Unlock()
+	switch {
+	case files != nil:
+		return slices.Clone(files), nil
+	case lazy != nil && slices.Contains(types, platform.MimeURIList):
+		b, err := lazy(platform.MimeURIList)
+		if err != nil {
+			return nil, err
+		}
+		_, paths := platform.URIPaths(b)
+		return paths, nil
+	}
+	return nil, platform.ErrNoData
+}
+
+// WriteFiles implements platform.FileClipboard.
+func (c *clipboard) WriteFiles(paths []string) error {
+	c.set(func() { c.files = slices.Clone(paths) })
+	return nil
+}
+
+// WriteLazy implements platform.LazyClipboard.
+func (c *clipboard) WriteLazy(types []string, data func(string) ([]byte, error)) error {
+	c.set(func() { c.types, c.lazy = slices.Clone(types), data })
+	return nil
+}
+
+// ClipboardSecret reports whether the clipboard's text was written as a
+// secret.
+func (d *Driver) ClipboardSecret() bool {
+	d.clip.mu.Lock()
+	defer d.clip.mu.Unlock()
+	return d.clip.secret
+}
+
+// WatchesClipboard implements platform.ClipboardWatcher.
+func (d *Driver) WatchesClipboard() bool { return true }

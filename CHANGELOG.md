@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The clipboard holds more than text:
+  - `ui.ImageClipboard`, `ui.FileClipboard`, `ui.SecretClipboard` and `ui.LazyClipboard` are what the system's clipboard can do besides text: `Env.Clipboard` implements them on Windows, macOS, X11 and Wayland.
+  - Files are read and written as Explorer, Finder and the file managers of Linux copy them.
+  - `ui.WriteSecret` copies a password that the clipboard history and its cloud sync do not keep (Windows), that clipboard managers leave alone (macOS, KDE).
+  - `WriteLazy` promises data that is asked for only when something pastes it: a file on a remote machine is fetched then.
+  - `ui.OnClipboard` hears when the clipboard changes, from another application or this one; `Env.ClipboardWatched` tells whether the system says.
+  - A window without a clipboard of its own, as in tests, gets a `ui.MemClipboard` that holds all of these.
 - `ui.Framebuffer.UpdateBGRA` takes pixels in BGRA, as remote desktop protocols send them, and copies them row by row; `UpdateBGRAAlpha` takes them with alpha. `Update`, `Fill` and `CopyRect` work by rows too, and `CopyRect` is right when the rectangles overlap. Many updates between two frames copy each tile once. The software renderer draws pictures that are not rotated by rows. A 1080p remote screen now updates and draws in 9 ms a frame, 13 ms scaled, where it took 34 and 49.
 - `ui.Env.Primary` is the primary selection of X11 and Wayland (`zwp_primary_selection`): the text selected last, which the middle button pastes. It is nil on other systems. The terminal view puts what is selected there, and the middle button pastes it.
 - `x/terminal` speaks more of xterm:

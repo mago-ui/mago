@@ -65,6 +65,7 @@ type Window struct {
 	appMenu    *Ctx
 	closeGuard *Ctx   // the CloseGuard in the tree, guard its node
 	sessions   []*Ctx // the OnSession nodes in the tree
+	clipWatch  []*Ctx // the OnClipboard nodes
 	guard      CloseGuard
 	menus      []Menu
 	onMenuKey  func()
@@ -77,8 +78,11 @@ func NewWindow(root Component, env *Env) *Window {
 	if env.Behavior.OS == "" {
 		env.Behavior = BehaviorFor(runtime.GOOS)
 	}
+	var mem *MemClipboard
 	if env.Clipboard == nil {
-		env.Clipboard = &memClipboard{}
+		mem = &MemClipboard{}
+		env.Clipboard = mem
+		env.ClipboardWatched = true
 	}
 	if env.TextStyle.Size == 0 {
 		env.TextStyle.Size = 14
@@ -90,6 +94,9 @@ func NewWindow(root Component, env *Env) *Window {
 		env.Background = paint.Hex(0xFEF7FF)
 	}
 	w := &Window{env: env, scale: 1, needBuild: true, fullDamage: true}
+	if mem != nil {
+		mem.OnChange = func() { Update(w.ClipboardChanged) }
+	}
 	w.top = &Ctx{w: w, el: &topElem{root: root}, mounted: true}
 	return w
 }
@@ -619,6 +626,9 @@ func (w *Window) forget(c *Ctx) {
 	}
 	if i := slices.Index(w.sessions, c); i >= 0 {
 		w.sessions = slices.Delete(w.sessions, i, i+1)
+	}
+	if i := slices.Index(w.clipWatch, c); i >= 0 {
+		w.clipWatch = slices.Delete(w.clipWatch, i, i+1)
 	}
 	if i := slices.Index(w.hover, c); i >= 0 {
 		w.hover = slices.Delete(w.hover, i, i+1)

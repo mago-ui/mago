@@ -63,7 +63,9 @@ func BehaviorFor(goos string) Behavior {
 	return b
 }
 
-// Clipboard is the system clipboard.
+// Clipboard is the system clipboard, or the primary selection. The
+// system's also hold images, files, secrets and data given when pasted:
+// see ImageClipboard, FileClipboard, SecretClipboard and LazyClipboard.
 type Clipboard interface {
 	ReadText() (string, error)
 	WriteText(string) error
@@ -79,6 +81,9 @@ type Env struct {
 	// selected last, which the middle button pastes. It is nil on
 	// systems without one, Windows and macOS among them.
 	Primary Clipboard
+	// ClipboardWatched is set when OnClipboard hears the changes other
+	// applications make to the clipboard.
+	ClipboardWatched bool
 	// Dark is set when the system prefers a dark color scheme.
 	Dark bool
 	// Accent is the system accent color, zero if there is none: a seed
@@ -165,9 +170,3 @@ const (
 	EdgeLeft   = platform.EdgeLeft
 	EdgeRight  = platform.EdgeRight
 )
-
-// memClipboard is the clipboard of an Env without one.
-type memClipboard struct{ s string }
-
-func (c *memClipboard) ReadText() (string, error) { return c.s, nil }
-func (c *memClipboard) WriteText(s string) error  { c.s = s; return nil }

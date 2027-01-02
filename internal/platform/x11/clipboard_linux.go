@@ -5,15 +5,22 @@ import (
 	"errors"
 	"image"
 	"image/png"
+	"strings"
 	"time"
 
+	"github.com/jezek/xgb/xfixes"
 	"github.com/jezek/xgb/xproto"
 
 	"github.com/mago-ui/mago/internal/platform"
 )
 
-// clipOwner is what the application put on the clipboard, by target.
-type clipOwner struct{ data map[xproto.Atom][]byte }
+// clipOwner is what the application put on the clipboard, by target;
+// or, with lazy set, the MIME type of each target it promised.
+type clipOwner struct {
+	data  map[xproto.Atom][]byte
+	lazy  func(string) ([]byte, error)
+	types map[xproto.Atom]string
+}
 
 // selRead is a read of a selection in progress, into a property of the
 // helper window.
@@ -73,8 +80,20 @@ func (c clipboard) read(target string) ([]byte, error) {
 	if e := d.call(func() {
 		t, sel := d.atom(target), d.atoms[selName]
 		mine := d.owned(sel)
-		if mine.data != nil && !d.owner(sel) {
+		if mine.has() && !d.owner(sel) {
 			*mine = clipOwner{} // another client took it; its SelectionClear is on the way
+		}
+		if mine.lazy != nil {
+			lazy, mime := mine.lazy, mine.types[t]
+			owned = true
+			if mime != "" {
+				go func() { // the data may take long to come; not on the loop
+					b, _ := lazy(mime)
+					done <- b
+				}()
+				owned = false
+			}
+			return
 		}
 		if mine.data != nil {
 			own, owned = mine.data[t]
@@ -185,10 +204,18 @@ func (d *Driver) selectionProperty(e xproto.PropertyNotifyEvent) {
 	r.buf = append(r.buf, p.Value...)
 }
 
+func (o *clipOwner) has() bool { return o.data != nil || o.lazy != nil }
+
 // own puts data on a selection. Loop goroutine.
 func (d *Driver) own(sel xproto.Atom, data map[xproto.Atom][]byte) {
+	d.ownAs(sel, clipOwner{data: data})
+}
+
+// ownAs makes o what the application has on a selection. Loop
+// goroutine.
+func (d *Driver) ownAs(sel xproto.Atom, o clipOwner) {
 	mine := d.owned(sel)
-	*mine = clipOwner{data: data}
+	*mine = o
 	xproto.SetSelectionOwner(d.c, d.helper, sel, d.time)
 	if !d.owner(sel) { // the round trip also orders the change before later reads
 		*mine = clipOwner{}
@@ -213,6 +240,10 @@ func (d *Driver) selectionRequest(e xproto.SelectionRequestEvent) {
 	var source map[xproto.Atom][]byte
 	switch e.Selection {
 	case d.atoms["CLIPBOARD"]:
+		if d.clip.lazy != nil {
+			d.lazyRequest(e, prop, d.clip)
+			return
+		}
 		source = d.clip.data
 	case d.atoms["PRIMARY"]:
 		source = d.primary.data
@@ -239,6 +270,139 @@ func (d *Driver) selectionRequest(e xproto.SelectionRequestEvent) {
 	xproto.SendEvent(d.c, false, e.Requestor, 0, string(reply.Bytes()))
 }
 
+// lazyRequest answers a request for data the application promised: the
+// data is asked for on a goroutine of its own, as it may take long to
+// come, and the answer goes back from the loop.
+func (d *Driver) lazyRequest(e xproto.SelectionRequestEvent, prop xproto.Atom, o clipOwner) {
+	reply := xproto.SelectionNotifyEvent{Time: e.Time, Requestor: e.Requestor, Selection: e.Selection, Target: e.Target, Property: prop}
+	if e.Target == d.atoms["TARGETS"] {
+		targets := []uint32{uint32(d.atoms["TARGETS"])}
+		for t := range o.types {
+			targets = append(targets, uint32(t))
+		}
+		xproto.ChangeProperty(d.c, xproto.PropModeReplace, e.Requestor, prop, xproto.AtomAtom, 32, uint32(len(targets)), u32s(targets...))
+		xproto.SendEvent(d.c, false, e.Requestor, 0, string(reply.Bytes()))
+		return
+	}
+	mime := o.types[e.Target]
+	if mime == "" {
+		reply.Property = 0
+		xproto.SendEvent(d.c, false, e.Requestor, 0, string(reply.Bytes()))
+		return
+	}
+	go func() {
+		data, err := o.lazy(mime)
+		d.post(func() {
+			if err != nil || len(data)+64 > d.maxReq {
+				reply.Property = 0
+			} else {
+				xproto.ChangeProperty(d.c, xproto.PropModeReplace, e.Requestor, prop, e.Target, 8, uint32(len(data)), data)
+			}
+			xproto.SendEvent(d.c, false, e.Requestor, 0, string(reply.Bytes()))
+		})
+	}()
+}
+
+// watchClipboard asks XFixes to tell of each new owner of the
+// clipboard. Loop goroutine, before the loop starts.
+func (d *Driver) watchClipboard() {
+	if xfixes.Init(d.c) != nil {
+		return
+	}
+	if _, err := xfixes.QueryVersion(d.c, 5, 0).Reply(); err != nil {
+		return
+	}
+	if xfixes.SelectSelectionInputChecked(d.c, d.helper, d.atoms["CLIPBOARD"], xfixes.SelectionEventMaskSetSelectionOwner).Check() != nil {
+		return
+	}
+	d.mu.Lock()
+	d.xfixes = true
+	d.mu.Unlock()
+}
+
+// WatchesClipboard implements platform.ClipboardWatcher: where the
+// server has XFixes.
+func (d *Driver) WatchesClipboard() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.xfixes
+}
+
+// textTargets are the targets of text.
+func (d *Driver) textTargets(b []byte) map[xproto.Atom][]byte {
+	return map[xproto.Atom][]byte{d.atoms["UTF8_STRING"]: b, d.atoms["TEXT"]: b,
+		d.atoms["text/plain;charset=utf-8"]: b, xproto.AtomString: b}
+}
+
+// WriteSecret implements platform.SecretClipboard: text marked for
+// KDE's Klipper, which then keeps no copy.
+func (c clipboard) WriteSecret(s string) error {
+	sel, _ := c.names()
+	return c.d.call(func() {
+		data := c.d.textTargets([]byte(s))
+		data[c.d.atoms["x-kde-passwordManagerHint"]] = []byte("secret")
+		c.d.own(c.d.atoms[sel], data)
+	})
+}
+
+// ReadFiles implements platform.FileClipboard: a URI list, or what
+// GNOME's file manager copies.
+func (c clipboard) ReadFiles() ([]string, error) {
+	b, err := c.read("text/uri-list")
+	if errors.Is(err, platform.ErrNoData) {
+		if b, err = c.read("x-special/gnome-copied-files"); err == nil {
+			_, rest, _ := strings.Cut(string(b), "\n") // copy or cut
+			b = []byte(rest)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	_, paths := platform.URIPaths(b)
+	if len(paths) == 0 {
+		return nil, platform.ErrNoData
+	}
+	return paths, nil
+}
+
+// WriteFiles implements platform.FileClipboard: as a URI list, as GNOME
+// copies files, and as text, a path a line.
+func (c clipboard) WriteFiles(paths []string) error {
+	list := platform.URIList(paths)
+	gnome := "copy\n" + strings.TrimSuffix(strings.ReplaceAll(string(list), "\r\n", "\n"), "\n")
+	sel, _ := c.names()
+	return c.d.call(func() {
+		data := c.d.textTargets([]byte(strings.Join(paths, "\n")))
+		data[c.d.atoms["text/uri-list"]] = list
+		data[c.d.atoms["x-special/gnome-copied-files"]] = []byte(gnome)
+		c.d.own(c.d.atoms[sel], data)
+	})
+}
+
+// WriteLazy implements platform.LazyClipboard: the data is asked for
+// when another client asks, or this one reads. Text goes by the targets
+// of text, files by GNOME's too.
+func (c clipboard) WriteLazy(types []string, data func(string) ([]byte, error)) error {
+	sel, _ := c.names()
+	return c.d.call(func() {
+		d := c.d
+		o := clipOwner{lazy: data, types: map[xproto.Atom]string{}}
+		for _, m := range types {
+			switch m {
+			case platform.MimeText:
+				for t := range d.textTargets(nil) {
+					o.types[t] = m
+				}
+			default:
+				if a := d.atom(m); a != 0 {
+					o.types[a] = m
+				}
+			}
+		}
+		d.ownAs(d.atoms[sel], o)
+	})
+}
+
 // ReadText implements platform.Clipboard.
 func (c clipboard) ReadText() (string, error) {
 	b, err := c.read("UTF8_STRING")
@@ -259,9 +423,7 @@ func (c clipboard) ReadText() (string, error) {
 func (c clipboard) WriteText(s string) error {
 	sel, _ := c.names()
 	return c.d.call(func() {
-		b := []byte(s)
-		c.d.own(c.d.atoms[sel], map[xproto.Atom][]byte{c.d.atoms["UTF8_STRING"]: b, c.d.atoms["TEXT"]: b,
-			c.d.atoms["text/plain;charset=utf-8"]: b, xproto.AtomString: b})
+		c.d.own(c.d.atoms[sel], c.d.textTargets([]byte(s)))
 	})
 }
 

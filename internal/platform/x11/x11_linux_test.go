@@ -3,6 +3,9 @@ package x11
 import (
 	"image"
 	"image/color"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -216,6 +219,91 @@ func TestPrimary(t *testing.T) {
 		}
 		if s, err := a.PrimarySelection().ReadText(); err != nil || s != "other" {
 			t.Errorf("primary after b %q, %v", s, err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestClipboardKinds passes files, a secret and data given when pasted
+// between two clients, and hears the changes.
+func TestClipboardKinds(t *testing.T) {
+	if !Available() {
+		t.Skip("no X server")
+	}
+	a, b := New(), New()
+	ready, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		_ = b.Run(func() {
+			close(ready)
+			<-done
+		})
+	}()
+	defer close(done)
+	<-ready
+	err := a.Run(func() {
+		if !b.WatchesClipboard() {
+			t.Log("no XFixes: changes not heard")
+		}
+		files := []string{"/tmp/a b.txt", "/home/Документы"}
+		if err := a.Clipboard().(platform.FileClipboard).WriteFiles(files); err != nil {
+			t.Error(err)
+			return
+		}
+		if b.WatchesClipboard() {
+			if _, ok := next[platform.ClipboardEvent](b, 2*time.Second, nil); !ok {
+				t.Error("no ClipboardEvent")
+			}
+		}
+		if got, err := b.Clipboard().(platform.FileClipboard).ReadFiles(); err != nil || !slices.Equal(got, files) {
+			t.Errorf("files %q, %v", got, err)
+		}
+		if s, _ := b.Clipboard().ReadText(); s != strings.Join(files, "\n") {
+			t.Errorf("files as text %q", s)
+		}
+		bc := b.Clipboard().(clipboard)
+		if g, err := bc.read("x-special/gnome-copied-files"); err != nil || !strings.HasPrefix(string(g), "copy\nfile:///tmp/a%20b.txt\n") {
+			t.Errorf("GNOME files %q, %v", g, err)
+		}
+		if err := a.Clipboard().(platform.SecretClipboard).WriteSecret("пароль"); err != nil {
+			t.Error(err)
+			return
+		}
+		if h, err := bc.read("x-kde-passwordManagerHint"); err != nil || string(h) != "secret" {
+			t.Errorf("secret hint %q, %v", h, err)
+		}
+		if s, _ := b.Clipboard().ReadText(); s != "пароль" {
+			t.Errorf("secret %q", s)
+		}
+		var asked []string
+		var mu sync.Mutex
+		if err := a.Clipboard().(platform.LazyClipboard).WriteLazy([]string{platform.MimeText, "application/x-mago-test"},
+			func(m string) ([]byte, error) {
+				mu.Lock()
+				asked = append(asked, m)
+				mu.Unlock()
+				return []byte("по запросу " + m), nil
+			}); err != nil {
+			t.Error(err)
+			return
+		}
+		mu.Lock()
+		if len(asked) != 0 { // a clipboard manager, as KDE's Klipper, reads the text at once
+			t.Logf("asked before the paste: %v", asked)
+		}
+		mu.Unlock()
+		if s, err := b.Clipboard().ReadText(); err != nil || s != "по запросу "+platform.MimeText {
+			t.Errorf("lazy text %q, %v", s, err)
+		}
+		if g, err := bc.read("application/x-mago-test"); err != nil || string(g) != "по запросу application/x-mago-test" {
+			t.Errorf("lazy type %q, %v", g, err)
+		}
+		if s, err := a.Clipboard().ReadText(); err != nil || s != "по запросу "+platform.MimeText {
+			t.Errorf("own lazy text %q, %v", s, err)
+		}
+		if _, err := b.Clipboard().ReadImage(); err == nil {
+			t.Error("an image not offered")
 		}
 	})
 	if err != nil {

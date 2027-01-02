@@ -12,6 +12,7 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/screensaver"
+	"github.com/jezek/xgb/xfixes"
 	"github.com/jezek/xgb/xproto"
 
 	"github.com/mago-ui/mago/internal/platform"
@@ -34,6 +35,7 @@ type Driver struct {
 	wake     chan struct{}
 	session  *portal.SessionWatcher // nil without a bus
 	saver    bool                   // the server has the screen saver extension
+	xfixes   bool                   // the server tells of new clipboard owners
 
 	// c is safe for concurrent use; the rest belongs to the loop
 	// goroutine, except what Window methods read under their locks.
@@ -122,7 +124,8 @@ var atomNames = []string{
 	"image/png", "MAGO_SELECTION", "MAGO_DND", "PRIMARY", "MAGO_PRIMARY",
 	"XdndAware", "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished",
 	"XdndSelection", "XdndTypeList", "XdndActionCopy", "XdndActionMove", "XdndActionLink", "XdndActionAsk",
-	"XdndActionPrivate", "text/uri-list", "text/plain",
+	"XdndActionPrivate", "text/uri-list", "text/plain", "x-special/gnome-copied-files",
+	"x-kde-passwordManagerHint",
 }
 
 // Run connects, runs main on a new goroutine and handles events until
@@ -302,6 +305,7 @@ func (d *Driver) setup() error {
 		return fmt.Errorf("x11: selection window: %w", err)
 	}
 	d.helper = id
+	d.watchClipboard()
 	return nil
 }
 
@@ -638,6 +642,10 @@ func (d *Driver) event(ev xgb.Event) {
 		d.selectionRequest(e)
 	case xproto.SelectionNotifyEvent:
 		d.selectionNotify(e)
+	case xfixes.SelectionNotifyEvent:
+		if e.Selection == d.atoms["CLIPBOARD"] {
+			d.q.Push(platform.ClipboardEvent{})
+		}
 	case xproto.SelectionClearEvent:
 		if e.Selection == d.atoms["CLIPBOARD"] || e.Selection == d.atoms["PRIMARY"] {
 			*d.owned(e.Selection) = clipOwner{}

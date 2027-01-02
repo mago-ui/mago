@@ -78,7 +78,7 @@ type Driver struct {
 	dndX                      float64
 	dndY                      float64
 	drag                      *dragOut
-	sources                   map[uint32]map[string][]byte
+	sources                   map[uint32]source
 }
 
 type global struct{ name, version uint32 }
@@ -103,7 +103,7 @@ func New() *Driver {
 		windows:     map[uint32]*Window{},
 		touches:     map[int32]*touchPoint{},
 		offers:      map[uint32]*offer{},
-		sources:     map[uint32]map[string][]byte{},
+		sources:     map[uint32]source{},
 		repeatRate:  25,
 		repeatDelay: 600,
 		appID:       filepath.Base(os.Args[0]),

@@ -441,6 +441,30 @@ func TestServices(t *testing.T) {
 	if m, err := c.ReadImage(); err != nil || m.Bounds().Dx() != 1 {
 		t.Fatal("image lost")
 	}
+	fc := c.(platform.FileClipboard)
+	if err := fc.WriteFiles([]string{"/tmp/a b.txt", "/tmp/c"}); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := fc.ReadFiles(); err != nil || !reflect.DeepEqual(f, []string{"/tmp/a b.txt", "/tmp/c"}) {
+		t.Fatalf("files %v %v", f, err)
+	}
+	if err := c.(platform.SecretClipboard).WriteSecret("пароль"); err != nil || !d.ClipboardSecret() {
+		t.Fatal("secret not marked")
+	}
+	asked := 0
+	lc := c.(platform.LazyClipboard)
+	if err := lc.WriteLazy([]string{platform.MimeURIList}, func(string) ([]byte, error) {
+		asked++
+		return platform.URIList([]string{"/srv/x"}), nil
+	}); err != nil || asked != 0 || d.ClipboardSecret() {
+		t.Fatal("lazy data asked for before the paste")
+	}
+	if f, err := fc.ReadFiles(); err != nil || !reflect.DeepEqual(f, []string{"/srv/x"}) || asked != 1 {
+		t.Fatalf("lazy files %v %v, asked %d", f, err, asked)
+	}
+	if ev := d.Drain(); len(ev) != 5 || ev[0] != (platform.ClipboardEvent{}) {
+		t.Fatalf("clipboard events %v", ev)
+	}
 
 	dl := d.Dialogs()
 	if files, err := dl.OpenFiles(platform.OpenOptions{Title: "open"}); files != nil || err != nil {

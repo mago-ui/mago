@@ -54,6 +54,9 @@ var (
 	procGetClipboardData              = user32.NewProc("GetClipboardData")
 	procSetClipboardData              = user32.NewProc("SetClipboardData")
 	procIsClipboardFormatAvailable    = user32.NewProc("IsClipboardFormatAvailable")
+	procRegisterClipboardFormatW      = user32.NewProc("RegisterClipboardFormatW")
+	procGetClipboardOwner             = user32.NewProc("GetClipboardOwner")
+	procAddClipboardFormatListener    = user32.NewProc("AddClipboardFormatListener")
 
 	procStretchDIBits = gdi32.NewProc("StretchDIBits")
 
@@ -157,9 +160,14 @@ const (
 	hwndMessage        = ^uintptr(2) // (HWND)-3
 
 	cfUnicodeText = 13
-	cfDIB         = 8
-	cfDIBV5       = 17
-	gmemMoveable  = 0x0002
+
+	wmRenderFormat     = 0x0305
+	wmRenderAllFormats = 0x0306
+	wmDestroyClipboard = 0x0307
+	wmClipboardUpdate  = 0x031D
+	cfDIB              = 8
+	cfDIBV5            = 17
+	gmemMoveable       = 0x0002
 
 	spiGetNonClientMetrics     = 0x0029
 	spiGetClientAreaAnimation  = 0x1042

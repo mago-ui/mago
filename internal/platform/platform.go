@@ -288,6 +288,37 @@ type Clipboard interface {
 	WriteImage(image.Image) error
 }
 
+// FileClipboard is a Clipboard that holds lists of files, as file
+// managers copy them. ReadFiles returns ErrNoData if it holds none.
+type FileClipboard interface {
+	ReadFiles() ([]string, error)
+	WriteFiles(paths []string) error
+}
+
+// SecretClipboard is a Clipboard that can hold text the system's
+// clipboard history and its sync between devices must not keep: a
+// password. WriteSecret writes text as WriteText does, marked so where
+// the system has a mark for it.
+type SecretClipboard interface {
+	WriteSecret(string) error
+}
+
+// LazyClipboard is a Clipboard that takes data promised rather than
+// given: the owner offers its MIME types, and data gives the bytes of
+// one only when an application pastes it, on the application's
+// goroutine or the driver's. A file on a remote machine is fetched only
+// when it is pasted. MimeText and MimeURIList are text and files as the
+// system holds them.
+type LazyClipboard interface {
+	WriteLazy(types []string, data func(mime string) ([]byte, error)) error
+}
+
+// ClipboardWatcher is a Driver that sends a ClipboardEvent when the
+// clipboard changes.
+type ClipboardWatcher interface {
+	WatchesClipboard() bool
+}
+
 // PrimarySelectioner is a Driver with a primary selection, as X11 and
 // Wayland have: the text selected last, which the middle button pastes.
 // PrimarySelection returns nil if the system lacks it.

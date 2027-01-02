@@ -125,6 +125,9 @@ func run(d platform.Driver, o Options, root ui.Component) error {
 			env.Primary = p
 		}
 	}
+	if cw, ok := d.(platform.ClipboardWatcher); ok {
+		env.ClipboardWatched = cw.WatchesClipboard()
+	}
 	if it, ok := d.(platform.IdleTimer); ok {
 		env.IdleTime = it.IdleTime
 	}
@@ -341,6 +344,8 @@ func (l *loop) event(e platform.Event) bool {
 		}
 	case platform.SessionEvent:
 		w.SessionChanged(e.Change)
+	case platform.ClipboardEvent:
+		w.ClipboardChanged()
 	case platform.SettingsEvent:
 		applySettings(w.Env(), e.Settings)
 		w.Invalidate()

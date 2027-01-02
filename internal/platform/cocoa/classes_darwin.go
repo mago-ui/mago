@@ -14,6 +14,7 @@ import (
 //     Command held to the key window (AppKit keeps them otherwise);
 //   - MagoAppDelegate: ⌘Q, the application's menu items and settings
 //     notifications;
+//   - MagoPasteboardProvider: the data of WriteLazy, when pasted;
 //   - MagoView: the content view of every window, also its delegate,
 //     its NSTextInputClient and its drag destination and source.
 func registerClasses() error {
@@ -70,6 +71,18 @@ func registerClasses() error {
 	})
 	if err != nil {
 		return fmt.Errorf("cocoa: register MagoAppDelegate: %w", err)
+	}
+
+	_, err = objc.RegisterClass("MagoPasteboardProvider", objc.GetClass("NSObject"), protocols("NSPasteboardItemDataProvider"), nil, []objc.MethodDef{
+		{Cmd: sel("pasteboard:item:provideDataForType:"), Fn: func(_ objc.ID, _ objc.SEL, _, item, typ objc.ID) {
+			if d := current(); d != nil {
+				d.provide(item, goString(typ))
+			}
+		}},
+		{Cmd: sel("pasteboardFinishedWithDataProvider:"), Fn: func(objc.ID, objc.SEL, objc.ID) {}},
+	})
+	if err != nil {
+		return fmt.Errorf("cocoa: register MagoPasteboardProvider: %w", err)
 	}
 
 	_, err = objc.RegisterClass("MagoView", objc.GetClass("NSView"),

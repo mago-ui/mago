@@ -60,6 +60,10 @@ type CloseRequestEvent struct {
 // display went away instead.
 type QuitRequestEvent struct{ Lost bool }
 
+// ClipboardEvent says the clipboard changed: another application, or
+// this one, put something new on it.
+type ClipboardEvent struct{}
+
 // SessionEvent says something happened to the user's session, for
 // every window: the screen locked or unlocked, the computer is going to
 // sleep or woke up.
@@ -236,6 +240,7 @@ func (CloseRequestEvent) isEvent()      {}
 func (QuitRequestEvent) isEvent()       {}
 func (SettingsEvent) isEvent()          {}
 func (SessionEvent) isEvent()           {}
+func (ClipboardEvent) isEvent()         {}
 func (KeyEvent) isEvent()               {}
 func (TextEvent) isEvent()              {}
 func (PreeditEvent) isEvent()           {}

@@ -29,6 +29,11 @@ type Driver struct {
 
 	app      objc.ID // NSApp, main thread
 	delegate objc.ID
+	// lazy gives what WriteLazy promised; pasteboard types to MIME
+	// types. Main thread.
+	lazy      func(string) ([]byte, error)
+	lazyTypes map[string]string
+	provider  objc.ID // the MagoPasteboardProvider, made once
 }
 
 var running atomic.Pointer[Driver]
@@ -37,10 +42,11 @@ var running atomic.Pointer[Driver]
 func current() *Driver { return running.Load() }
 
 var (
-	_ platform.Driver    = (*Driver)(nil)
-	_ platform.IdleTimer = (*Driver)(nil)
-	_ platform.URIOpener = (*Driver)(nil)
-	_ platform.AppMenu   = (*Driver)(nil)
+	_ platform.Driver           = (*Driver)(nil)
+	_ platform.IdleTimer        = (*Driver)(nil)
+	_ platform.ClipboardWatcher = (*Driver)(nil)
+	_ platform.URIOpener        = (*Driver)(nil)
+	_ platform.AppMenu          = (*Driver)(nil)
 )
 
 var errNotRunning = errors.New("cocoa: the driver is not running")
@@ -95,6 +101,7 @@ func (d *Driver) Run(main func()) error {
 
 	quit := make(chan struct{})
 	go d.frames(quit)
+	go d.watchPasteboard(quit)
 	go func() {
 		defer d.post(d.shutdown)
 		main()

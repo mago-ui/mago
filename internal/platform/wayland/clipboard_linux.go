@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -53,6 +54,9 @@ func (d *Driver) dataDeviceEvent(op uint16, r *reader) {
 			d.dropOffer(d.selection)
 		}
 		d.selection = d.offers[id]
+		// Sent when the selection changes while the application has the
+		// keyboard focus, and when it gets it.
+		d.q.Push(platform.ClipboardEvent{})
 	}
 }
 
@@ -142,8 +146,21 @@ func (c clipboard) receive(want []string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
+// source is what the application put on a selection: data by MIME
+// type, or data promised.
+type source struct {
+	data map[string][]byte
+	lazy func(string) ([]byte, error)
+	as   map[string]string // the MIME type of lazy data each offered type asks for
+}
+
 // offerData becomes the selection, answering requests for each MIME type.
 func (c clipboard) offerData(data map[string][]byte) error {
+	return c.offer(source{data: data})
+}
+
+// offer becomes the selection with the data of so.
+func (c clipboard) offer(so source) error {
 	d := c.d
 	var err error
 	if e := d.call(func() {
@@ -167,9 +184,15 @@ func (c clipboard) offerData(data map[string][]byte) error {
 				if f < 0 {
 					return
 				}
-				b := d.sources[src][mime]
-				go func() { // the reader may be slow; never block the loop
+				so := d.sources[src]
+				go func() { // the reader may be slow, the data too; never block the loop
 					w := os.NewFile(uintptr(f), "clipboard")
+					b := so.data[mime]
+					if so.lazy != nil {
+						if m, ok := so.as[mime]; ok {
+							b, _ = so.lazy(m)
+						}
+					}
 					_, _ = w.Write(b)
 					_ = w.Close()
 				}()
@@ -179,10 +202,13 @@ func (c clipboard) offerData(data map[string][]byte) error {
 			}
 		})
 		_ = d.c.send(mgr, 0, src) // create_data_source, create_source
-		for mime := range data {
+		for mime := range so.data {
 			_ = d.c.send(src, 0, mime) // offer
 		}
-		d.sources[src] = data
+		for mime := range so.as {
+			_ = d.c.send(src, 0, mime)
+		}
+		d.sources[src] = so
 		setSelection := uint16(1) // wl_data_device.set_selection
 		if c.primary {
 			setSelection = 0
@@ -201,12 +227,82 @@ func (c clipboard) ReadText() (string, error) {
 }
 
 // WriteText implements platform.Clipboard.
-func (c clipboard) WriteText(s string) error {
+func (c clipboard) WriteText(s string) error { return c.offerData(textData(s)) }
+
+func textData(s string) map[string][]byte {
 	data := map[string][]byte{}
 	for _, m := range textMimes {
 		data[m] = []byte(s)
 	}
+	return data
+}
+
+const (
+	uriListMime = "text/uri-list"
+	gnomeFiles  = "x-special/gnome-copied-files"
+	kdeSecret   = "x-kde-passwordManagerHint"
+)
+
+// WriteSecret implements platform.SecretClipboard: text marked for
+// KDE's Klipper, which then keeps no copy.
+func (c clipboard) WriteSecret(s string) error {
+	data := textData(s)
+	data[kdeSecret] = []byte("secret")
 	return c.offerData(data)
+}
+
+// ReadFiles implements platform.FileClipboard: a URI list, or what
+// GNOME's file manager copies.
+func (c clipboard) ReadFiles() ([]string, error) {
+	b, err := c.receive([]string{uriListMime})
+	if errors.Is(err, platform.ErrNoData) {
+		if b, err = c.receive([]string{gnomeFiles}); err == nil {
+			_, rest, _ := strings.Cut(string(b), "\n") // copy or cut
+			b = []byte(rest)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	_, paths := platform.URIPaths(b)
+	if len(paths) == 0 {
+		return nil, platform.ErrNoData
+	}
+	return paths, nil
+}
+
+// WriteFiles implements platform.FileClipboard: as a URI list, as GNOME
+// copies files, and as text, a path a line.
+func (c clipboard) WriteFiles(paths []string) error {
+	list := platform.URIList(paths)
+	data := textData(strings.Join(paths, "\n"))
+	data[uriListMime] = list
+	data[gnomeFiles] = []byte("copy\n" + strings.TrimSuffix(strings.ReplaceAll(string(list), "\r\n", "\n"), "\n"))
+	return c.offerData(data)
+}
+
+// WriteLazy implements platform.LazyClipboard: the data is asked for
+// when a program pastes it, this one too.
+func (c clipboard) WriteLazy(types []string, data func(string) ([]byte, error)) error {
+	so := source{lazy: data, as: map[string]string{}}
+	for _, m := range types {
+		if m == platform.MimeText {
+			for _, t := range textMimes {
+				so.as[t] = m
+			}
+			continue
+		}
+		so.as[m] = m
+	}
+	return c.offer(so)
+}
+
+// WatchesClipboard implements platform.ClipboardWatcher: the compositor
+// tells of the selection while a window has the keyboard focus.
+func (d *Driver) WatchesClipboard() bool {
+	var ok bool
+	_ = d.call(func() { ok = d.dataDevice != 0 })
+	return ok
 }
 
 // ReadImage implements platform.Clipboard.
