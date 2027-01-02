@@ -21,7 +21,8 @@ What does not work yet in `v0.1.0-alpha.1`, checked against the code. If somethi
 - `m3.Tree` selects one row, not several.
 - `m3.SegmentedButton` has a single choice.
 - `m3.RichText` links cannot be reached with the keyboard, and rich text cannot be selected; plain `m3.Text` can (`Selectable`).
-- There are no date and time pickers, no table and no charts.
+- `m3.Table` does not scroll sideways: columns that do not fit are cut off, so hide the least needed ones with `HideBelow`.
+- There are no date and time pickers and no charts.
 - Components follow the Material 3 edition of 2021, not M3 Expressive.
 
 ## Text
