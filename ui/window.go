@@ -39,6 +39,10 @@ type Window struct {
 	lastSemID uint64
 
 	focus *Ctx
+	// released is the element whose capture the user gave back, until
+	// it is clicked or focused again.
+	released *Ctx
+	release  releaseWatch
 	// selection is the selectable text with a selection, if any.
 	selection *Ctx
 	keyFocus  bool   // focus came from the keyboard: show the focus ring
@@ -296,6 +300,10 @@ func (w *Window) Event(e Event) {
 		w.needBuild = true
 	case KeyEvent:
 		w.now = e.Time
+		if w.releaseKey(e) {
+			w.needBuild = true
+			return
+		}
 		from := w.focus
 		if m := w.topModal(); m != nil && (from == nil || !m.contains(from)) {
 			// Keys reach a modal popup with nothing focused in it, from
@@ -389,6 +397,9 @@ func (w *Window) pointerEvent(e PointerEvent) {
 		// on it, drops its selection.
 		if s := w.selection; s != nil && !s.contains(target) && popupContent(target) == nil {
 			w.selected(nil)
+		}
+		if w.released != nil && w.released.contains(target) {
+			w.released, w.release = nil, releaseWatch{} // a click takes the capture again
 		}
 		if w.focus != nil && !w.focus.contains(target) && !keepsFocus(target) &&
 			(popupContent(w.focus) == nil || popupContent(w.focus) != popupContent(target)) {
@@ -546,6 +557,7 @@ func (w *Window) setFocus(c *Ctx) {
 	}
 	old := w.focus
 	w.focus = c
+	w.released, w.release = nil, releaseWatch{}
 	if old != nil {
 		w.send(old, FocusEvent{Focused: false})
 	}

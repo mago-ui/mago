@@ -19,13 +19,14 @@ func TestInputCapture(t *testing.T) {
 	d := headless.New(headless.Config{})
 	var mu sync.Mutex
 	var granted ui.InputCapture
+	var needs bool
 	var moved []ui.RelativeMotionEvent
 	cursor := &ui.CursorImage{Image: image.NewRGBA(image.Rect(0, 0, 12, 12)), Hot: image.Pt(1, 1)}
 	fb := ui.NewFramebuffer(100, 50)
 	root := rootFn(func() ui.Node {
 		return ui.Builder(func(cx *ui.Ctx) ui.Node {
 			mu.Lock()
-			granted = cx.Env().Captured
+			granted, needs = cx.Env().Captured, cx.Env().CaptureNeedsPermission
 			mu.Unlock()
 			return ui.Surface{Buffer: fb, Fit: ui.FitContain, Label: "Удалённый экран",
 				Capture: ui.InputCapture{Keys: true, Pointer: ui.PointerLock}, Cursor: cursor,
@@ -72,6 +73,11 @@ func TestInputCapture(t *testing.T) {
 	if m.Delta.X != 2 || m.Delta.Y != -1 || m.Raw.X != 8 {
 		t.Errorf("motion %+v, want 2, -1 framebuffer pixels and raw 8", m)
 	}
+
+	w.DenyKeys(true) // macOS without the permission for accessibility
+	eventually(t, &mu, func() bool { tick(); return !granted.Keys && needs }, "the permission asked")
+	w.DenyKeys(false)
+	eventually(t, &mu, func() bool { tick(); return granted.Keys && !needs }, "the permission given")
 
 	w.EndCapture()
 	eventually(t, &mu, func() bool { tick(); return !granted.Keys && granted.Pointer == ui.PointerFree }, "the end in the Env")

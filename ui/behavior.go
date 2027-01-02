@@ -138,6 +138,11 @@ type Env struct {
 	// Captured is the input capture the system grants the window now
 	// (Ctx.SetInputCapture asks for one).
 	Captured InputCapture
+	// CaptureNeedsPermission is set while the system refuses the keys
+	// until the user allows them: on macOS, the application in System
+	// Settings, Privacy & Security, Accessibility. Say so next to the
+	// capture; the system asks the user itself only the first time.
+	CaptureNeedsPermission bool
 	// TextScale is how much larger the user wants text, from the
 	// system's settings: 1.5 for 150%; 0 means 1. Themes scale their type
 	// scale by it (theme.Provide).

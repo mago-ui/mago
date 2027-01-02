@@ -658,6 +658,37 @@ func TestCapture(t *testing.T) {
 		}
 		next(t, d, func(e platform.CaptureEvent) bool { return e.Pointer == platform.PointerLock })
 		next(t, d, func(e platform.CaptureEvent) bool { return e.Pointer == platform.PointerFree })
+
+		// The keys: granted with the permission for accessibility, or
+		// refused as needing it. The system's dialog is not shown.
+		tapAsked = true
+		w.SetCapture(platform.Capture{Keys: true})
+		g := next(t, d, func(e platform.CaptureEvent) bool { return e.Keys || e.NeedsPermission })
+		t.Logf("keys: %+v", g)
+		// A key through the tap goes to the window and not on.
+		var taken uintptr = 1
+		onMain(t, d, func() {
+			cg, err := purego.Dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", purego.RTLD_NOW)
+			if err != nil || loadTap() != nil {
+				t.Error(err, tapErr)
+				return
+			}
+			var keyboard func(source uintptr, code uint16, down bool) uintptr
+			purego.RegisterLibFunc(&keyboard, cg, "CGEventCreateKeyboardEvent")
+			ev := keyboard(0, 0x30, true) // Tab
+			defer cfRelease(ev)
+			d.tapWin = w
+			if objc.Send[bool](d.app, sel("isActive")) {
+				taken = tapEvent(0, cgEventKeyDown, ev, 0)
+			}
+		})
+		if taken == 0 {
+			next(t, d, func(e platform.KeyEvent) bool { return e.Key == platform.KeyTab && e.Pressed })
+		} else {
+			t.Log("the application is not active: the tap lets keys go")
+		}
+		w.SetCapture(platform.Capture{})
+		next(t, d, func(e platform.CaptureEvent) bool { return !e.Keys && !e.NeedsPermission })
 	})
 }
 

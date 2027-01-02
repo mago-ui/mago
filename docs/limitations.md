@@ -45,7 +45,10 @@ What does not work yet in `v0.1.0-alpha.1`, checked against the code. If somethi
 - Touch screens can press, but dragging a finger may not scroll. Pinch and rotate gestures do nothing.
 - On Wayland and X11, scrolling stops when the fingers leave the touchpad.
 - On X11, the touchpad scrolls in steps, and input methods need Fcitx 5 or IBus.
-- Capturing the system's shortcuts (`ui.InputCapture`) works on Wayland and Windows. macOS only locks the pointer; X11 captures nothing.
+- Capturing input (`ui.InputCapture`):
+  - On macOS the system's shortcuts need the application allowed in Privacy & Security, Accessibility, and the pointer can be locked but not confined. Secure input (a password field of another application) and the power key are never captured.
+  - On X11 the relative motion of a locked pointer has the system's acceleration: there is no raw motion without XInput 2. Under XWayland the compositor decides whether an X client may grab the keyboard.
+  - On Wayland the compositor may ask the user first and keeps a shortcut of its own that ends the capture.
 
 ## The system
 

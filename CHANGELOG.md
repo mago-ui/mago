@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Capturing input for a remote screen:
+  - On X11 it now works: the keyboard is grabbed, so the window manager's shortcuts reach the window, and the pointer is kept in the element or locked. The remote machine's cursor is shown.
+  - On macOS the system's shortcuts (⌘Tab, ⌃←) now come too, through an event tap. It needs the application allowed in System Settings, Privacy & Security, Accessibility. The system asks the user the first time; after that `Env.CaptureNeedsPermission` tells the application to say so.
+  - `InputCapture.Release` gives the capture back, as the host key of a virtual machine does. Ctrl and Alt pressed together and let go release by default, so Ctrl+Alt with another key still reaches the remote machine. A click on the element takes the capture again. `CaptureRelease.Label` writes the keys for a hint such as "Ctrl+Alt gives them back".
 - The clipboard holds more than text:
   - `ui.ImageClipboard`, `ui.FileClipboard`, `ui.SecretClipboard` and `ui.LazyClipboard` are what the system's clipboard can do besides text: `Env.Clipboard` implements them on Windows, macOS, X11 and Wayland.
   - Files are read and written as Explorer, Finder and the file managers of Linux copy them.
