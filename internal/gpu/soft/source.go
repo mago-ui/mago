@@ -207,10 +207,11 @@ func (s *source) shadeAxis(y, x0 int, out []uint32) {
 	img := s.image
 	w, h := img.Width, img.Height
 	m := s.inv
-	// As Affine.Apply computes them, in float32, so that the pixels are
-	// those of the general path.
-	py := m.D*(float32(y)+0.5) + m.F
-	px := func(i int) float32 { return m.A*(float32(x0+i)+0.5) + m.E }
+	// Through Affine.Apply, as the general path: the same rounding, fused
+	// multiplications included, picks the same pixels.
+	yc := float32(y) + 0.5
+	py := m.Apply(paint.Point{X: float32(x0) + 0.5, Y: yc}).Y
+	px := func(i int) float32 { return m.Apply(paint.Point{X: float32(x0+i) + 0.5, Y: yc}).X }
 	if s.filter == paint.Nearest {
 		row := img.Pix[clampInt(int(math.Floor(float64(py))), 0, h-1)*w:][:w]
 		if m.A == 1 && m.E == float32(math.Floor(float64(m.E))) && math.Abs(float64(m.E)) < 1<<22 {
@@ -268,5 +269,9 @@ func spread(p uint32) uint64 {
 // pack undoes spread.
 func pack(q uint64) uint32 { return uint32(q&0xff00ff | q>>24&0xff00ff00) }
 
-// lerp64 mixes spread pixels: f/256 of b.
-func lerp64(a, b, f uint64) uint64 { return (a*(256-f) + b*f) >> 8 & 0x00ff00ff00ff00ff }
+// lerp64 mixes spread pixels: f/256 of b, rounding each part down as
+// lerp does.
+func lerp64(a, b, f uint64) uint64 {
+	const m = 0x00ff00ff00ff00ff
+	return (a*(256-f))>>8&m + (b*f)>>8&m
+}
