@@ -21,13 +21,24 @@ type source struct {
 	center    paint.Point
 	radius    float32
 	lut       [256]uint32
+	// The columns of a scaled image for a row from x0 of n pixels, the
+	// same for every row: the left source column and its weight.
+	colX0, colN int
+	cols        []imageCol
+}
+
+type imageCol struct {
+	a, b int32
+	w    uint32
 }
 
 // source prepares w.src for the brush of op.
 func (w *worker) source(op *paint.Op) (*source, bool) {
 	s := &w.src
 	b := op.Brush
+	cols := s.cols[:0] // kept for the next image
 	*s = source{}
+	s.cols, s.colN = cols, -1
 	switch {
 	case b.Gradient != nil:
 		return s, s.gradient(b.Gradient, op.Transform)
@@ -157,6 +168,10 @@ func mix(a, b paint.Color, f float32) paint.Color {
 }
 
 func (s *source) shadeImage(y, x0 int, out []uint32) {
+	if s.inv.B == 0 && s.inv.C == 0 {
+		s.shadeAxis(y, x0, out)
+		return
+	}
 	img := s.image
 	w, h := img.Width, img.Height
 	py := float32(y) + 0.5
@@ -183,3 +198,80 @@ func (s *source) shadeImage(y, x0 int, out []uint32) {
 func lerp(a, b, f uint32) uint32 { return scale(a, 256-f) + scale(b, f) }
 
 func clampInt(v, lo, hi int) int { return min(max(v, lo), hi) }
+
+// shadeAxis is shadeImage for an image neither rotated nor skewed, as
+// pictures and remote screens are: a row of the image, or two, serve the
+// whole row, and the same pixels are copied when it is drawn pixel for
+// pixel.
+func (s *source) shadeAxis(y, x0 int, out []uint32) {
+	img := s.image
+	w, h := img.Width, img.Height
+	m := s.inv
+	// Through Affine.Apply, as the general path: the same rounding, fused
+	// multiplications included, picks the same pixels.
+	yc := float32(y) + 0.5
+	py := m.Apply(paint.Point{X: float32(x0) + 0.5, Y: yc}).Y
+	px := func(i int) float32 { return m.Apply(paint.Point{X: float32(x0+i) + 0.5, Y: yc}).X }
+	if s.filter == paint.Nearest {
+		row := img.Pix[clampInt(int(math.Floor(float64(py))), 0, h-1)*w:][:w]
+		if m.A == 1 && m.E == float32(math.Floor(float64(m.E))) && math.Abs(float64(m.E)) < 1<<22 {
+			// Pixel for pixel: a copy, clamped at the edges.
+			sx := x0 + int(m.E)
+			i := 0
+			for ; i < len(out) && sx+i < 0; i++ {
+				out[i] = row[0]
+			}
+			if sx+i < w {
+				i += copy(out[i:], row[sx+i:])
+			}
+			for ; i < len(out); i++ {
+				out[i] = row[w-1]
+			}
+			return
+		}
+		for i := range out {
+			out[i] = row[clampInt(int(math.Floor(float64(px(i)))), 0, w-1)]
+		}
+		return
+	}
+	fy := float64(py - 0.5)
+	iy := math.Floor(fy)
+	wy := uint32((fy - iy) * 256)
+	ra := img.Pix[clampInt(int(iy), 0, h-1)*w:][:w]
+	rb := img.Pix[clampInt(int(iy)+1, 0, h-1)*w:][:w]
+	if s.colX0 != x0 || s.colN != len(out) {
+		s.colX0, s.colN = x0, len(out)
+		s.cols = s.cols[:0]
+		for i := range out {
+			fx := float64(px(i) - 0.5)
+			ix := math.Floor(fx)
+			s.cols = append(s.cols, imageCol{int32(clampInt(int(ix), 0, w-1)), int32(clampInt(int(ix)+1, 0, w-1)),
+				uint32((fx - ix) * 256)})
+		}
+	}
+	cols := s.cols[:len(out)]
+	wy64 := uint64(wy)
+	for i, c := range cols {
+		f := uint64(c.w)
+		top := lerp64(spread(ra[c.a]), spread(ra[c.b]), f)
+		bot := lerp64(spread(rb[c.a]), spread(rb[c.b]), f)
+		out[i] = pack(lerp64(top, bot, wy64))
+	}
+}
+
+// spread puts the four channels of a pixel in 16-bit lanes, so that one
+// multiplication scales them all.
+func spread(p uint32) uint64 {
+	q := uint64(p)
+	return q&0xff00ff | (q&0xff00ff00)<<24
+}
+
+// pack undoes spread.
+func pack(q uint64) uint32 { return uint32(q&0xff00ff | q>>24&0xff00ff00) }
+
+// lerp64 mixes spread pixels: f/256 of b, rounding each part down as
+// lerp does.
+func lerp64(a, b, f uint64) uint64 {
+	const m = 0x00ff00ff00ff00ff
+	return (a*(256-f))>>8&m + (b*f)>>8&m
+}

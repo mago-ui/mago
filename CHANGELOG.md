@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `ui.Framebuffer.UpdateBGRA` takes pixels in BGRA, as remote desktop protocols send them, and copies them row by row; `UpdateBGRAAlpha` takes them with alpha. `Update`, `Fill` and `CopyRect` work by rows too, and `CopyRect` is right when the rectangles overlap. Many updates between two frames copy each tile once. The software renderer draws pictures that are not rotated by rows. A 1080p remote screen now updates and draws in 9 ms a frame, 13 ms scaled, where it took 34 and 49.
 - `ui.Env.Primary` is the primary selection of X11 and Wayland (`zwp_primary_selection`): the text selected last, which the middle button pastes. It is nil on other systems. The terminal view puts what is selected there, and the middle button pastes it.
 - `x/terminal` speaks more of xterm:
   - Synchronized output (mode 2026) holds the screen back while a program redraws it, so `tmux` and `vim` no longer flicker. DECRQM tells programs which modes are on.
