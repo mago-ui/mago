@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -507,6 +508,62 @@ func TestMenu(t *testing.T) {
 				t.Errorf("menu event %d, want %d", e.ID, id)
 			}
 		}
+	})
+}
+
+// TestClipboardKinds writes files, a secret and data given when pasted,
+// reads them back, and hears each change.
+func TestClipboardKinds(t *testing.T) {
+	run(t, func(d *Driver) {
+		c := d.Clipboard()
+		dir := t.TempDir()
+		files := []string{dir + "/a b.txt", dir + "/Документ"}
+		for _, f := range files {
+			if err := os.WriteFile(f, nil, 0o600); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+		if err := c.(platform.FileClipboard).WriteFiles(files); err != nil {
+			t.Error(err)
+			return
+		}
+		next[platform.ClipboardEvent](t, d, nil)
+		got, err := c.(platform.FileClipboard).ReadFiles()
+		if err != nil || len(got) != 2 || !strings.HasSuffix(got[0], "/a b.txt") {
+			t.Errorf("files %q, %v", got, err)
+		}
+		if err := c.(platform.SecretClipboard).WriteSecret("пароль"); err != nil {
+			t.Error(err)
+			return
+		}
+		var concealed bool
+		onMain(t, d, func() {
+			concealed = pasteboard().Send(sel("dataForType:"), nsString(typeConcealed)) != 0
+		})
+		if s, _ := c.ReadText(); s != "пароль" || !concealed {
+			t.Errorf("secret %q, concealed %v", s, concealed)
+		}
+		var mu sync.Mutex
+		asked := 0
+		if err := c.(platform.LazyClipboard).WriteLazy([]string{platform.MimeText}, func(string) ([]byte, error) {
+			mu.Lock()
+			asked++
+			mu.Unlock()
+			return []byte("по запросу"), nil
+		}); err != nil {
+			t.Error(err)
+			return
+		}
+		if s, err := c.ReadText(); err != nil || s != "по запросу" {
+			t.Errorf("lazy text %q, %v", s, err)
+		}
+		mu.Lock()
+		if asked != 1 {
+			t.Errorf("asked %d times", asked)
+		}
+		mu.Unlock()
+		_ = c.WriteText("")
 	})
 }
 

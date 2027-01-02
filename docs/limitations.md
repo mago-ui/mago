@@ -16,6 +16,13 @@ What does not work yet in `v0.1.0-alpha.1`, checked against the code. If somethi
 |---|---|
 | Scroll positions and the text of fields do not survive the restarts of `mago run` | Keep your own values with `ui.Keep` |
 
+## Clipboard
+
+- On Wayland `ui.OnClipboard` hears changes only while a window of the application has the keyboard focus, and when it gets it.
+- On macOS `WriteLazy` cannot promise files.
+- On X11 data larger than one request (256 KB) is not sent to other applications (no INCR sending yet): big images and big promised data stay in the application.
+- Clipboard managers read text at once, so text promised with `WriteLazy` may be asked for before anyone pastes it.
+
 ## Components
 
 - `m3.Tree` selects one row, not several.

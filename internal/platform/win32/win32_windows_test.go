@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
@@ -257,6 +258,71 @@ func TestClipboard(t *testing.T) {
 		if got.Bounds() != m.Bounds() || got.At(1, 2) != m.At(1, 2) {
 			t.Errorf("image %v, pixel %v", got.Bounds(), got.At(1, 2))
 		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestClipboardKinds writes files, a secret and data given when pasted,
+// reads them back, and hears each change.
+func TestClipboardKinds(t *testing.T) {
+	d := New()
+	err := d.Run(func() {
+		c := d.Clipboard()
+		if !d.WatchesClipboard() {
+			t.Error("no clipboard listener")
+		}
+		files := []string{`C:\Temp\a b.txt`, `D:\Документы`}
+		if err := c.(platform.FileClipboard).WriteFiles(files); err != nil {
+			t.Error(err)
+			return
+		}
+		next[platform.ClipboardEvent](t, d, nil)
+		if got, err := c.(platform.FileClipboard).ReadFiles(); err != nil || !slices.Equal(got, files) {
+			t.Errorf("files %q, %v", got, err)
+		}
+		if s, _ := c.ReadText(); s != strings.Join(files, "\n") {
+			t.Errorf("files as text %q", s)
+		}
+		if err := c.(platform.SecretClipboard).WriteSecret("пароль"); err != nil {
+			t.Error(err)
+			return
+		}
+		var hint bool
+		_ = c.(clipboard).do(func() error {
+			r, _, _ := procIsClipboardFormatAvailable.Call(format("CanIncludeInClipboardHistory"))
+			hint = r != 0
+			return nil
+		})
+		if s, _ := c.ReadText(); s != "пароль" || !hint {
+			t.Errorf("secret %q, kept out of the history %v", s, hint)
+		}
+		asked := 0
+		if err := c.(platform.LazyClipboard).WriteLazy([]string{platform.MimeText, platform.MimeURIList, "application/x-mago-test"},
+			func(m string) ([]byte, error) {
+				asked++
+				if m == platform.MimeURIList {
+					return platform.URIList([]string{`C:\srv\x`}), nil
+				}
+				return []byte("по запросу"), nil
+			}); err != nil {
+			t.Error(err)
+			return
+		}
+		if asked != 0 {
+			t.Errorf("asked %d times before the paste", asked)
+		}
+		if s, err := c.ReadText(); err != nil || s != "по запросу" {
+			t.Errorf("lazy text %q, %v", s, err)
+		}
+		if f, err := c.(platform.FileClipboard).ReadFiles(); err != nil || !slices.Equal(f, []string{`C:\srv\x`}) {
+			t.Errorf("lazy files %q, %v", f, err)
+		}
+		if asked != 2 {
+			t.Errorf("asked %d times", asked)
+		}
+		_ = c.WriteText("")
 	})
 	if err != nil {
 		t.Fatal(err)
