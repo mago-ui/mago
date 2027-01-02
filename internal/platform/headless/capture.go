@@ -13,11 +13,21 @@ import (
 func (w *Window) SetCapture(c platform.Capture) {
 	defer w.lock()()
 	w.capture = c
-	w.grant(platform.CaptureEvent{Window: w, Keys: c.Keys, Pointer: c.Pointer})
+	w.grant(platform.CaptureEvent{Window: w, Keys: c.Keys && !w.denyKeys, Pointer: c.Pointer,
+		NeedsPermission: c.Keys && w.denyKeys})
+}
+
+// DenyKeys makes the system refuse the keys of a capture as needing the
+// user's permission, as macOS does without it.
+func (w *Window) DenyKeys(deny bool) {
+	defer w.lock()()
+	w.denyKeys = deny
+	c := w.capture
+	w.grant(platform.CaptureEvent{Window: w, Keys: c.Keys && !deny, Pointer: c.Pointer, NeedsPermission: c.Keys && deny})
 }
 
 func (w *Window) grant(e platform.CaptureEvent) {
-	if e.Keys != w.granted.Keys || e.Pointer != w.granted.Pointer {
+	if e != w.granted {
 		w.granted = e
 		w.push(e)
 	}

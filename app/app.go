@@ -329,6 +329,7 @@ func (l *loop) event(e platform.Event) bool {
 	case platform.CaptureEvent:
 		env := w.Env()
 		env.Captured = ui.InputCapture{Keys: e.Keys, Pointer: e.Pointer}
+		env.CaptureNeedsPermission = e.NeedsPermission
 		w.Invalidate()
 	case platform.RelativeMotionEvent:
 		w.Event(ui.RelativeMotionEvent{Delta: paint.Pt(e.DX/s, e.DY/s), Raw: paint.Pt(e.RawDX, e.RawDY), Time: e.Time})

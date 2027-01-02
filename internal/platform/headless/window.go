@@ -45,6 +45,7 @@ type Window struct {
 
 	capture   platform.Capture
 	granted   platform.CaptureEvent
+	denyKeys  bool // DenyKeys
 	cursorImg image.Image
 	cursorHot image.Point
 	drag      dragState

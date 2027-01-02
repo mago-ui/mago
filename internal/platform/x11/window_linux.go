@@ -40,6 +40,7 @@ type Window struct {
 	cfg        platform.ConfigEvent
 	dropData   map[string][]byte   // the data of the last drop, until FinishDrop
 	dropAccept platform.DropAction // the application's answer to the drag over the window
+	shape      platform.Cursor     // the cursor asked for
 
 	// pmu guards the frame, drawn on the application's goroutine.
 	pmu      sync.Mutex
@@ -57,6 +58,7 @@ type Window struct {
 	preedit bool                  // the input method's preedit is shown
 	buttons platform.Buttons
 	inside  bool
+	cap     windowCapture
 }
 
 var (
@@ -250,6 +252,9 @@ func (w *Window) resized(width, height int) {
 	w.mu.Unlock()
 	w.configure()
 	w.placeIM() // the window may have moved
+	if w.cap.pointer {
+		w.applyCapture() // the new size: the area and the center
+	}
 }
 
 func (w *Window) setMapped(on bool) {
@@ -411,6 +416,8 @@ func (w *Window) focused(on bool) {
 	}
 	d.q.Push(platform.FocusEvent{Window: w, Focused: on})
 	w.applyIM()
+	w.cap.retries = 0
+	w.applyCapture()
 }
 
 // Pointer.
@@ -461,6 +468,9 @@ func (w *Window) button(detail xproto.Button, state uint16, x, y int16, pressed 
 }
 
 func (w *Window) motion(kind platform.PointerKind, state uint16, x, y int16) {
+	if kind == platform.PointerMove && w.lockedMotion(x, y) {
+		return
+	}
 	switch kind {
 	case platform.PointerEnter:
 		w.inside = true
@@ -542,14 +552,10 @@ func (w *Window) Invalidate() {
 
 // SetCursor implements platform.Window.
 func (w *Window) SetCursor(c platform.Cursor) {
-	w.d.post(func() {
-		w.mu.Lock()
-		closed := w.closed
-		w.mu.Unlock()
-		if !closed {
-			xproto.ChangeWindowAttributes(w.d.c, w.id, xproto.CwCursor, []uint32{uint32(w.d.cursor(c))})
-		}
-	})
+	w.mu.Lock()
+	w.shape = c
+	w.mu.Unlock()
+	w.d.post(w.showCursor)
 }
 
 // SetTextInput implements platform.Window: the input method (Fcitx 5 or
@@ -645,6 +651,7 @@ func (w *Window) destroy() {
 	if _, ok := w.d.windows[w.id]; !ok {
 		return
 	}
+	w.releaseCapture()
 	delete(w.d.windows, w.id)
 	if w.d.focus == w {
 		w.d.focus = nil

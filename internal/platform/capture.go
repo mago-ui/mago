@@ -55,6 +55,10 @@ type CaptureEvent struct {
 	Window  Window
 	Keys    bool
 	Pointer PointerCapture
+	// NeedsPermission is set when the keys are refused until the user
+	// allows them: on macOS, the application in System Settings,
+	// Privacy & Security, Accessibility.
+	NeedsPermission bool
 }
 
 // RelativeMotionEvent is motion of the pointer device not bound by the

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/render"
 	"github.com/jezek/xgb/screensaver"
 	"github.com/jezek/xgb/xfixes"
 	"github.com/jezek/xgb/xproto"
@@ -56,6 +57,7 @@ type Driver struct {
 	time    xproto.Timestamp // of the last input event
 
 	cursorFont xproto.Font
+	argb       render.Pictformat // for cursors of images; 0 until one is made
 	cursors    map[platform.Cursor]xproto.Cursor
 
 	im       imdbus.Context // the input method; nil if none
@@ -597,11 +599,11 @@ func (d *Driver) event(ev xgb.Event) {
 			w.motion(platform.PointerLeave, e.State, e.EventX, e.EventY)
 		}
 	case xproto.FocusInEvent:
-		if w := d.windows[e.Event]; w != nil && e.Detail != xproto.NotifyDetailPointer && e.Mode != xproto.NotifyModeGrab {
+		if w := d.windows[e.Event]; w != nil && e.Detail != xproto.NotifyDetailPointer && !grabMode(e.Mode) {
 			w.focused(true)
 		}
 	case xproto.FocusOutEvent:
-		if w := d.windows[e.Event]; w != nil && e.Detail != xproto.NotifyDetailPointer && e.Mode != xproto.NotifyModeGrab {
+		if w := d.windows[e.Event]; w != nil && e.Detail != xproto.NotifyDetailPointer && !grabMode(e.Mode) {
 			w.focused(false)
 		}
 	case xproto.ConfigureNotifyEvent:
@@ -693,4 +695,11 @@ func readXauth() []byte {
 	}
 	b, _ := os.ReadFile(path)
 	return b
+}
+
+// grabMode reports focus events a grab makes as it starts or ends: the
+// focus stays where it was. A focus moved during a grab comes with
+// NotifyModeWhileGrabbed and counts.
+func grabMode(mode byte) bool {
+	return mode == xproto.NotifyModeGrab || mode == xproto.NotifyModeUngrab
 }

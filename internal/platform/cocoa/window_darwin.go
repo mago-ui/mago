@@ -60,6 +60,7 @@ type Window struct {
 	cursorImage  objc.ID // NSCursor of SetCursorImage, 0 if none
 	locked       bool    // the pointer is locked (PointerLock granted)
 	granted      platform.Capture
+	denied       bool // the keys need the user's permission for accessibility
 	liveResize   bool
 	dragActions  platform.DropAction // what a drag out allows
 	// The input method: the preedit, and the events of the key being

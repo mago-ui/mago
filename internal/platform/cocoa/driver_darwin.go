@@ -34,6 +34,11 @@ type Driver struct {
 	lazy      func(string) ([]byte, error)
 	lazyTypes map[string]string
 	provider  objc.ID // the MagoPasteboardProvider, made once
+	// tap is the event tap (CFMachPort) that sends the system's
+	// shortcuts to tapWin, made the first time a window asks. Main
+	// thread.
+	tap    uintptr
+	tapWin *Window
 }
 
 var running atomic.Pointer[Driver]

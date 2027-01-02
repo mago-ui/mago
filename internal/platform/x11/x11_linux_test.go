@@ -310,3 +310,58 @@ func TestClipboardKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestCapture grabs the keyboard and confines the pointer while the
+// window has the focus, shows a cursor of an image, and lets go.
+func TestCapture(t *testing.T) {
+	if !Available() {
+		t.Skip("no X server")
+	}
+	d := New()
+	err := d.Run(func() {
+		pw, err := d.NewWindow(platform.Options{Title: "mago x11 capture", Size: image.Pt(200, 120)})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		w := pw.(*Window)
+		defer w.Close()
+		if _, ok := next[platform.FrameEvent](d, 5*time.Second, nil); !ok {
+			t.Error("no first frame")
+			return
+		}
+		d.post(func() { xproto.SetInputFocus(d.c, xproto.InputFocusParent, w.id, xproto.TimeCurrentTime) })
+		if _, ok := next[platform.FocusEvent](d, 3*time.Second, func(e platform.FocusEvent) bool { return e.Focused }); !ok {
+			t.Log("the window got no focus: nothing to capture")
+			return
+		}
+		w.SetCapture(platform.Capture{Keys: true, Pointer: platform.PointerConfine, Area: image.Rect(10, 10, 60, 60)})
+		g, ok := next[platform.CaptureEvent](d, 6*time.Second, func(e platform.CaptureEvent) bool {
+			return e.Keys && e.Pointer == platform.PointerConfine
+		})
+		if !ok {
+			t.Errorf("capture not granted: %+v", g)
+			return
+		}
+		img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+		for i := range img.Pix {
+			img.Pix[i] = 0xff
+		}
+		w.SetCursorImage(img, image.Pt(2, 3))
+		var cursor xproto.Cursor
+		var area xproto.Window
+		if err := d.call(func() { cursor, area = w.cap.cursor, w.cap.area }); err != nil {
+			t.Error(err)
+		}
+		if cursor == 0 || area == 0 {
+			t.Errorf("cursor %v, area window %v", cursor, area)
+		}
+		w.SetCapture(platform.Capture{})
+		if g, ok := next[platform.CaptureEvent](d, 3*time.Second, nil); !ok || g.Keys || g.Pointer != platform.PointerFree {
+			t.Errorf("not released: %+v %v", g, ok)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

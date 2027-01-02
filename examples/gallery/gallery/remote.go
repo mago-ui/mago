@@ -9,7 +9,6 @@ import (
 
 	"github.com/mago-ui/mago/m3"
 	"github.com/mago-ui/mago/ui"
-	"github.com/mago-ui/mago/ui/key"
 	"github.com/mago-ui/mago/x/terminal"
 )
 
@@ -113,25 +112,22 @@ func (r *remote) section() []ui.Node {
 				r.fb.Fill(image.Rect(p.X-6, p.Y-6, p.X+6, p.Y+6), color.RGBA{0, 0, 0, 255})
 			}
 		},
-		// The right Ctrl gives the keys and the pointer back, as the
-		// host key of a virtual machine does.
-		OnKey: func(k ui.KeyEvent) {
-			if k.Pressed && k.Key == key.ControlRight {
-				r.capture = false
-			}
-		},
 		OnRelative: func(m ui.RelativeMotionEvent) {
 			r.pen = r.pen.Add(image.Pt(int(m.Delta.X), int(m.Delta.Y)))
 			r.pen.X, r.pen.Y = min(max(r.pen.X, 0), 639), min(max(r.pen.Y, 0), 359)
 			r.fb.Fill(image.Rect(r.pen.X-2, r.pen.Y-2, r.pen.X+2, r.pen.Y+2), color.RGBA{20, 20, 20, 255})
 		}}}
 	status := ui.Builder(func(cx *ui.Ctx) ui.Node {
-		got := cx.Env().Captured
+		env := cx.Env()
+		got, release := env.Captured, ui.CaptureRelease{}.Label(env.Behavior)
 		text := "Capture is off."
 		switch {
-		case r.capture && (got.Keys || got.Pointer != ui.PointerFree):
-			text = fmt.Sprintf("The system gave: keys %v, pointer %v. The right Ctrl gives them back.", yesNo(got.Keys), yesNo(got.Pointer == ui.PointerLock))
-		case r.capture:
+		case !r.capture:
+		case env.CaptureNeedsPermission:
+			text = "The system's shortcuts need this application allowed in System Settings, Privacy & Security, Accessibility."
+		case got.Keys || got.Pointer != ui.PointerFree:
+			text = fmt.Sprintf("The system gave: keys %v, pointer %v. %s gives them back.", yesNo(got.Keys), yesNo(got.Pointer == ui.PointerLock), release)
+		default:
 			text = "Click the screen: the capture holds while it has the focus."
 		}
 		return m3.Text{Text: text}
